@@ -20,6 +20,7 @@ from app.models.ai_governance import DomainEvent
 from app.models.domain_event_delivery import DomainEventDelivery
 from app.models.project import Project
 from app.services.domain_event_contracts import EventEnvelope
+from app.services.jobs.deferred import RetryLater
 from app.services.domain_event_handlers import (
     HANDLERS,
     HandlerSpec,
@@ -245,6 +246,8 @@ class DomainEventWorker:
                 return COMPLETED
         except WorkerInterrupted:
             raise
+        except RetryLater as deferred:
+            return self._defer(delivery_id, deferred.when)
         except BaseException as exc:
             # KeyboardInterrupt/SystemExit behave like a process death: leave
             # the committed lease untouched for expiry recovery.
@@ -293,6 +296,31 @@ class DomainEventWorker:
                 delivery.id, delivery.handler_name, delivery.handler_version, error_code, dead,
             )
             return delivery.status
+
+    def _defer(self, delivery_id: UUID, when: datetime) -> str:
+        """Schedule a delivery for later without spending an attempt.
+
+        A cooldown is planned waiting, not a failure: counting it against
+        `max_attempts` would dead-letter a trailing event after a few
+        backoffs, long before the cooldown ends.
+        """
+        with self.session_factory() as db:
+            delivery = db.execute(
+                select(DomainEventDelivery)
+                .where(DomainEventDelivery.id == delivery_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if delivery is None or delivery.status != RUNNING or delivery.lease_owner != self.worker_id:
+                return delivery.status if delivery is not None else DEAD_LETTER
+            delivery.status = RETRY
+            delivery.attempt_count = max(0, delivery.attempt_count - 1)
+            delivery.lease_owner = None
+            delivery.lease_expires_at = None
+            delivery.next_attempt_at = when
+            delivery.last_error_code = "DEFERRED_COOLDOWN"
+            delivery.last_error_detail = "Agent cooldown; trailing analysis remains pending."
+            db.commit()
+            return RETRY
 
     def _refresh_event_status(self, db: Session, event: DomainEvent) -> None:
         deliveries = db.execute(select(DomainEventDelivery).where(

@@ -22,8 +22,13 @@ EXPECTED = {
 
 
 def test_exactly_the_five_specified_agents_exist():
-    assert set(BY_NAME) == EXPECTED
-    assert len(AGENTS) == 5
+    # Five rule agents always; the LLM agent only when an operator enables it.
+    from app.core.config import settings
+    from app.services.agents.registry import RULE_AGENTS
+    assert {agent.name for agent in RULE_AGENTS} == EXPECTED
+    optional = {"project_intelligence_agent"} if settings.AI_REASONING_AGENT_ENABLED else set()
+    assert set(BY_NAME) == EXPECTED | optional
+    assert len(AGENTS) == 5 + len(optional)
 
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)

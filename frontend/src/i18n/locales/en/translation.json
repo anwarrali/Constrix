@@ -559,7 +559,9 @@
       "INFORMATION": "Information",
       "INFO": "Information"
     },
-    "refreshSucceeded": "Structured project intelligence refreshed"
+    "refreshSucceeded": "Structured project intelligence refreshed",
+    "showInformational": "Show informational notes",
+    "reasonedBadge": "AI reasoning"
   },
   "owner": {
     "dashboard": "Owner dashboard",

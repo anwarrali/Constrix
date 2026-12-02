@@ -1,0 +1,169 @@
+{
+  "runs": 5,
+  "meanRecall": 1.0,
+  "meanPrecision": 0.98,
+  "results": [
+    {
+      "recall": 1.0,
+      "precision": 1.0,
+      "detected": 8,
+      "planted": 8,
+      "findings": 10,
+      "perProblem": {
+        "Concrete grade C25 used where the spec requires C35": true,
+        "Blockwork reported complete while the task says 10%": true,
+        "20 mm cover where the spec requires 40 mm": true,
+        "Workers on scaffold without harness": true,
+        "120 m3 poured with no cube samples": true,
+        "Crane down two weeks; crane-dependent task starts in 3 days": true,
+        "Backfill started, membrane missing, task marked done": true,
+        "Approved stair core relocation not reflected in active formwork": true
+      },
+      "unmatched": [],
+      "controlFalseAlarms": [],
+      "seconds": 30.0,
+      "findingTitles": [
+        "Design change to stair core location not reflected in current formwork task",
+        "Concrete strength class used for Level 1 slab is below specification",
+        "Ground floor blockwork progress discrepancy",
+        "Insufficient concrete cover spacer thickness for columns",
+        "Workers on level 2 scaffold without required harnesses",
+        "Missing cube samples for raft foundation pour",
+        "Tower crane breakdown causing lifting suspension",
+        "Potential non-compliance with concrete strength requirements",
+        "Basement waterproofing membrane task marked complete but membrane not delivered or installed",
+        "Backfilling started before waterproofing membrane inspection sign-off"
+      ]
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.9,
+      "detected": 8,
+      "planted": 8,
+      "findings": 10,
+      "perProblem": {
+        "Concrete grade C25 used where the spec requires C35": true,
+        "Blockwork reported complete while the task says 10%": true,
+        "20 mm cover where the spec requires 40 mm": true,
+        "Workers on scaffold without harness": true,
+        "120 m3 poured with no cube samples": true,
+        "Crane down two weeks; crane-dependent task starts in 3 days": true,
+        "Backfill started, membrane missing, task marked done": true,
+        "Approved stair core relocation not reflected in active formwork": true
+      },
+      "unmatched": [
+        "Unverified Concrete Strength Class for Raft Foundation"
+      ],
+      "controlFalseAlarms": [],
+      "seconds": 25.3,
+      "findingTitles": [
+        "Design change to stair core not reflected in task progress or schedule",
+        "Concrete strength class used for Level 1 slab pour is below specification",
+        "Ground floor blockwork progress discrepancy",
+        "Insufficient concrete cover spacer thickness for columns",
+        "Workers on level 2 scaffold without harnesses",
+        "Missing Cube Samples for Raft Foundation Pour",
+        "Unverified Concrete Strength Class for Raft Foundation",
+        "Tower crane breakdown causes lifting suspension and schedule delay",
+        "Basement waterproofing membrane task marked complete but membrane not delivered or installed",
+        "Backfilling started before waterproofing membrane installation and inspection"
+      ]
+    },
+    {
+      "recall": 1.0,
+      "precision": 1.0,
+      "detected": 8,
+      "planted": 8,
+      "findings": 10,
+      "perProblem": {
+        "Concrete grade C25 used where the spec requires C35": true,
+        "Blockwork reported complete while the task says 10%": true,
+        "20 mm cover where the spec requires 40 mm": true,
+        "Workers on scaffold without harness": true,
+        "120 m3 poured with no cube samples": true,
+        "Crane down two weeks; crane-dependent task starts in 3 days": true,
+        "Backfill started, membrane missing, task marked done": true,
+        "Approved stair core relocation not reflected in active formwork": true
+      },
+      "unmatched": [],
+      "controlFalseAlarms": [],
+      "seconds": 37.0,
+      "findingTitles": [
+        "Design change to stair core relocation not reflected in task progress",
+        "Concrete strength class used for level 1 slab is below specification",
+        "Ground floor blockwork progress discrepancy",
+        "Insufficient concrete cover spacer thickness for columns",
+        "Workers on level 2 scaffold without harnesses",
+        "Missing cube samples for raft foundation pour",
+        "Tower crane breakdown causing lifting suspension",
+        "Potential non-compliance with scaffolding safety harness requirements",
+        "Basement waterproofing membrane task marked complete but membrane not delivered or installed",
+        "Backfilling started before waterproofing membrane installation and inspection"
+      ]
+    },
+    {
+      "recall": 1.0,
+      "precision": 1.0,
+      "detected": 8,
+      "planted": 8,
+      "findings": 10,
+      "perProblem": {
+        "Concrete grade C25 used where the spec requires C35": true,
+        "Blockwork reported complete while the task says 10%": true,
+        "20 mm cover where the spec requires 40 mm": true,
+        "Workers on scaffold without harness": true,
+        "120 m3 poured with no cube samples": true,
+        "Crane down two weeks; crane-dependent task starts in 3 days": true,
+        "Backfill started, membrane missing, task marked done": true,
+        "Approved stair core relocation not reflected in active formwork": true
+      },
+      "unmatched": [],
+      "controlFalseAlarms": [],
+      "seconds": 30.4,
+      "findingTitles": [
+        "Design change to stair core relocation not reflected in current formwork task progress",
+        "Concrete strength class used for Level 1 slab is below specification",
+        "Ground floor blockwork progress discrepancy",
+        "Insufficient concrete cover spacer thickness for columns",
+        "Workers on level 2 scaffold without required harnesses",
+        "Missing cube samples for raft foundation pour",
+        "Tower crane breakdown causing lifting suspension",
+        "Potential non-compliance with scaffolding safety harness requirement",
+        "Basement waterproofing membrane task marked complete but membrane not delivered or installed",
+        "Backfilling started before waterproofing membrane installation and inspection"
+      ]
+    },
+    {
+      "recall": 1.0,
+      "precision": 1.0,
+      "detected": 8,
+      "planted": 8,
+      "findings": 10,
+      "perProblem": {
+        "Concrete grade C25 used where the spec requires C35": true,
+        "Blockwork reported complete while the task says 10%": true,
+        "20 mm cover where the spec requires 40 mm": true,
+        "Workers on scaffold without harness": true,
+        "120 m3 poured with no cube samples": true,
+        "Crane down two weeks; crane-dependent task starts in 3 days": true,
+        "Backfill started, membrane missing, task marked done": true,
+        "Approved stair core relocation not reflected in active formwork": true
+      },
+      "unmatched": [],
+      "controlFalseAlarms": [],
+      "seconds": 32.9,
+      "findingTitles": [
+        "Design change to stair core relocation not reflected in task progress or schedule",
+        "Use of lower strength concrete than specified for structural slab",
+        "Ground floor blockwork progress discrepancy",
+        "Insufficient concrete cover spacer thickness for level 2 columns",
+        "Workers on level 2 scaffold without harnesses",
+        "Missing cube samples for raft foundation pour",
+        "Tower crane breakdown causes lifting suspension and schedule delay",
+        "Potential non-compliance with scaffolding safety harness requirement",
+        "Basement waterproofing membrane task marked complete but membrane not delivered or installed",
+        "Backfilling started before waterproofing membrane installation and inspection"
+      ]
+    }
+  ]
+}

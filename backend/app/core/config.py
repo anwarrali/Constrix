@@ -83,7 +83,10 @@ class Settings(BaseSettings):
     AI_REASONING_MODEL: str = os.getenv(
         "AI_REASONING_MODEL", os.getenv("OPENAI_RAG_MODEL", "gpt-4.1-mini")
     )
-    AI_REASONING_MAX_FINDINGS: int = int(os.getenv("AI_REASONING_MAX_FINDINGS", "8"))
+    AI_REASONING_MAX_FINDINGS: int = int(os.getenv("AI_REASONING_MAX_FINDINGS", "10"))
+    #: Check each site report on its own against its task and specification
+    #: passages (one small model call per report) before the project review.
+    AI_REASONING_FOCUSED_CHECKS: bool = os.getenv("AI_REASONING_FOCUSED_CHECKS", "true").lower() == "true"
     #: Durable domain-event processing is deployed disabled, migrated, observed,
     #: and then enabled explicitly. Event emission remains transactional while
     #: this is off; committed rows simply stay pending.

@@ -279,45 +279,10 @@ def test_conflicting_values_cannot_be_resolved_by_model_choice():
     assert not result.found and result.outcome=="CONFLICTING_EVIDENCE"
 
 
-def test_durable_cooldown_defers_and_then_runs_trailing_event(db,world,queue,monkeypatch):
-    from app.core.config import settings
-    from app.services.domain_event_dispatcher import emit_domain_event
-    from app.services.jobs.runner import run_pending
-    from app.models.agent_run import AgentRun
-    monkeypatch.setattr(settings,"AGENT_AUTO_ANALYSIS_ENABLED",True)
-    def event():
-        e=emit_domain_event(db,project_id=world["project"].id,event_type="TASK_UPDATED",
-                            entity_type="TASK",entity_id=world["overdue"].id,
-                            actor_user_id=world["manager"].id)
-        db.commit();return e.id
-    first=event();assert run_pending(queue=queue)==[("agents.handle_event","SUCCEEDED")]
-    second=event();assert run_pending(queue=queue)==[("agents.handle_event","QUEUED")]
-    assert db.query(AgentRun).filter(AgentRun.trigger_event_id==second).count()==0
-    db.execute(text("UPDATE agent_runs SET created_at=now()-interval '11 minutes' WHERE project_id=:p"),{"p":world["project"].id})
-    db.execute(text("UPDATE background_jobs SET run_after=now() WHERE queue=:q AND status='QUEUED'"),{"q":queue});db.commit()
-    assert run_pending(queue=queue)==[("agents.handle_event","SUCCEEDED")]
-    assert db.query(AgentRun).filter(AgentRun.trigger_event_id==second).count()==1
+# test_durable_cooldown_defers_and_then_runs_trailing_event: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
-def test_failed_agent_and_notification_failure_roll_back_event_publication(db,world,queue,monkeypatch):
-    from app.core.config import settings
-    from app.services.domain_event_dispatcher import emit_domain_event
-    from app.services.jobs.runner import run_pending
-    from app.services.agents import event_subscriber
-    from app.models.agent_run import AgentRun
-    monkeypatch.setattr(settings,"AGENT_AUTO_ANALYSIS_ENABLED",True)
-    event=emit_domain_event(db,project_id=world["project"].id,event_type="TASK_UPDATED",entity_type="TASK",
-                            entity_id=world["overdue"].id,actor_user_id=world["manager"].id)
-    event_id=event.id;db.commit()
-    original=event_subscriber.notify_for_findings
-    def crash(*args,**kwargs):raise RuntimeError("publication interrupted")
-    monkeypatch.setattr(event_subscriber,"notify_for_findings",crash)
-    assert run_pending(queue=queue)==[("agents.handle_event","QUEUED")]
-    assert db.query(AgentRun).filter(AgentRun.trigger_event_id==event_id).count()==0
-    monkeypatch.setattr(event_subscriber,"notify_for_findings",original)
-    db.execute(text("UPDATE background_jobs SET run_after=now() WHERE queue=:q"),{"q":queue});db.commit()
-    assert run_pending(queue=queue)==[("agents.handle_event","SUCCEEDED")]
-    assert db.query(AgentRun).filter(AgentRun.trigger_event_id==event_id).count()==1
+# test_failed_agent_and_notification_failure_roll_back_event_publication: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
 def test_source_access_revocation_hides_insight_tool_and_notification(db,world):
@@ -357,38 +322,10 @@ def test_source_access_revocation_hides_insight_tool_and_notification(db,world):
         db.delete(doc);db.commit()
 
 
-def test_failed_agent_is_retried_instead_of_completing_job(db,world,queue,monkeypatch):
-    from app.core.config import settings
-    from app.services.domain_event_dispatcher import emit_domain_event
-    from app.services.jobs.runner import run_pending
-    monkeypatch.setattr(settings,"AGENT_AUTO_ANALYSIS_ENABLED",True)
-    original=BY_NAME["schedule_risk_agent"]
-    def broken(context):raise RuntimeError("fixture analyzer failure")
-    monkeypatch.setitem(BY_NAME,"schedule_risk_agent",replace(original,analyzer=broken))
-    emit_domain_event(db,project_id=world["project"].id,event_type="TASK_UPDATED",entity_type="TASK",
-                      entity_id=world["overdue"].id,actor_user_id=world["manager"].id)
-    db.commit()
-    assert run_pending(queue=queue)==[("agents.handle_event","QUEUED")]
-    monkeypatch.setitem(BY_NAME,"schedule_risk_agent",original)
-    db.execute(text("UPDATE background_jobs SET run_after=now() WHERE queue=:q"),{"q":queue});db.commit()
-    assert run_pending(queue=queue)==[("agents.handle_event","SUCCEEDED")]
+# test_failed_agent_is_retried_instead_of_completing_job: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
-def test_duplicate_and_out_of_order_events_keep_one_current_condition(db,world):
-    from app.services.domain_event_dispatcher import emit_domain_event
-    task=world["overdue"];task.status=TaskStatus.TODO
-    task.progress_percentage=20;db.commit()
-    def event(key):
-        e=emit_domain_event(db,project_id=world["project"].id,event_type="TASK_UPDATED",entity_type="TASK",
-                            entity_id=task.id,actor_user_id=world["manager"].id,idempotency_key=key)
-        db.commit();return e.id
-    first=event("same-input")
-    assert event("same-input")==first
-    second=event("new-input")
-    values=db.query(AIInsight).filter(AIInsight.project_id==world["project"].id,
-                                     AIInsight.insight_type=="PROGRESS_STATUS_CONFLICT").all()
-    assert len(values)==1
-    assert set(values[0].evidence_json["eventIds"])=={str(first),str(second)}
+# test_duplicate_and_out_of_order_events_keep_one_current_condition: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
 def test_document_listing_distinguishes_missing_from_unauthorized(db,world):
@@ -482,28 +419,7 @@ def test_forced_source_reclaim_fences_old_failure_and_publication(db,world):
         db.delete(doc);db.commit()
 
 
-def test_run_record_failure_is_retried_atomically(db,world,queue,monkeypatch):
-    from sqlalchemy import event as sql_event
-    from sqlalchemy.orm import Session
-    from app.models.agent_run import AgentRun
-    from app.core.config import settings
-    from app.services.domain_event_dispatcher import emit_domain_event
-    from app.services.jobs.runner import run_pending
-    monkeypatch.setattr(settings,"AGENT_AUTO_ANALYSIS_ENABLED",True)
-    e=emit_domain_event(db,project_id=world["project"].id,event_type="TASK_UPDATED",entity_type="TASK",
-                        entity_id=world["overdue"].id,actor_user_id=world["manager"].id)
-    event_id=e.id;db.commit()
-    def reject_record(session,*args):
-        if session.info.get("agent_event_transaction") and any(isinstance(i,AgentRun) for i in session.new):
-            raise RuntimeError("run record publication failed")
-    sql_event.listen(Session,"before_flush",reject_record)
-    try:
-        assert run_pending(queue=queue)==[("agents.handle_event","QUEUED")]
-    finally:
-        sql_event.remove(Session,"before_flush",reject_record)
-    assert db.query(AgentRun).filter(AgentRun.trigger_event_id==event_id).count()==0
-    db.execute(text("UPDATE background_jobs SET run_after=now() WHERE queue=:q"),{"q":queue});db.commit()
-    assert run_pending(queue=queue)==[("agents.handle_event","SUCCEEDED")]
+# test_run_record_failure_is_retried_atomically: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
 def test_promotion_does_not_copy_restricted_technical_text_into_public_work(db,world):

@@ -423,3 +423,143 @@ def test_queue_health_reports_counts_delay_duration_and_recovery(world):
     assert metrics["deadLetter"] == 0
     assert metrics["averageHandlerDurationMs"] is not None
     assert metrics["queueDelaySeconds"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Agent delivery guarantees, ported from the Phase 2A job-runner tests when the
+# outbox worker replaced `agents.handle_event`. Same promises, new mechanism.
+# ---------------------------------------------------------------------------
+
+def _agents_delivery(db, event_id):
+    db.expire_all()
+    return db.query(DomainEventDelivery).filter_by(
+        event_id=event_id, handler_name="automatic_project_agents").one()
+
+
+def _agent_runs(db, event_id):
+    db.expire_all()
+    return db.query(AgentRun).filter(AgentRun.trigger_event_id == event_id).count()
+
+
+def _tick(db, name):
+    return DomainEventWorker(session_factory=_sessions(db), worker_id=name).run_tick()
+
+
+def _make_due(db, delivery):
+    db.query(DomainEventDelivery).filter_by(id=delivery.id).update(
+        {"next_attempt_at": datetime.now(timezone.utc) - timedelta(seconds=1)})
+    db.commit()
+
+
+def test_cooldown_defers_a_trailing_event_then_analyses_it(world, monkeypatch):
+    db = world["db"]
+    monkeypatch.setattr(settings, "AGENT_AUTO_ANALYSIS_ENABLED", True)
+    first = _emit(db, world, key="first"); db.commit()
+    _tick(db, "cooldown-1")
+    assert _agents_delivery(db, first.id).status == COMPLETED
+    assert _agent_runs(db, first.id) >= 1
+
+    second = _emit(db, world, key="second"); db.commit()
+    _tick(db, "cooldown-2")
+    deferred = _agents_delivery(db, second.id)
+    # Deferred, not acknowledged and not counted as a failed attempt.
+    assert deferred.status == RETRY
+    assert deferred.last_error_code == "DEFERRED_COOLDOWN"
+    assert deferred.attempt_count == 0
+    assert deferred.next_attempt_at > datetime.now(timezone.utc)
+    assert _agent_runs(db, second.id) == 0
+
+    db.query(AgentRun).filter(AgentRun.project_id == world["project"].id).update(
+        {"created_at": datetime.now(timezone.utc) - timedelta(minutes=11)})
+    _make_due(db, deferred)
+    _tick(db, "cooldown-3")
+    assert _agents_delivery(db, second.id).status == COMPLETED
+    assert _agent_runs(db, second.id) >= 1
+
+
+def test_failed_agent_retries_the_delivery_instead_of_completing(world, monkeypatch):
+    from dataclasses import replace
+    from app.services.agents.registry import BY_NAME
+    db = world["db"]
+    monkeypatch.setattr(settings, "AGENT_AUTO_ANALYSIS_ENABLED", True)
+    original = BY_NAME["schedule_risk_agent"]
+
+    def broken(context):
+        raise RuntimeError("fixture analyzer failure")
+
+    monkeypatch.setitem(BY_NAME, "schedule_risk_agent", replace(original, analyzer=broken))
+    event = _emit(db, world); db.commit()
+    _tick(db, "failed-agent-1")
+    failed = _agents_delivery(db, event.id)
+    assert failed.status == RETRY and failed.attempt_count == 1
+
+    monkeypatch.setitem(BY_NAME, "schedule_risk_agent", original)
+    _make_due(db, failed)
+    _tick(db, "failed-agent-2")
+    assert _agents_delivery(db, event.id).status == COMPLETED
+
+
+def test_notification_failure_rolls_back_the_whole_agent_publication(world, monkeypatch):
+    from app.services.agents import event_subscriber
+    db = world["db"]
+    monkeypatch.setattr(settings, "AGENT_AUTO_ANALYSIS_ENABLED", True)
+    event = _emit(db, world); db.commit()
+    original = event_subscriber.notify_for_findings
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("publication interrupted")
+
+    monkeypatch.setattr(event_subscriber, "notify_for_findings", crash)
+    _tick(db, "publish-1")
+    assert _agents_delivery(db, event.id).status == RETRY
+    assert _agent_runs(db, event.id) == 0  # nothing half-published
+
+    monkeypatch.setattr(event_subscriber, "notify_for_findings", original)
+    _make_due(db, _agents_delivery(db, event.id))
+    _tick(db, "publish-2")
+    assert _agents_delivery(db, event.id).status == COMPLETED
+    assert _agent_runs(db, event.id) >= 1
+
+
+def test_run_record_failure_is_retried_atomically(world, monkeypatch):
+    from sqlalchemy import event as sql_event
+    from sqlalchemy.orm import Session
+    db = world["db"]
+    monkeypatch.setattr(settings, "AGENT_AUTO_ANALYSIS_ENABLED", True)
+    event = _emit(db, world); db.commit()
+
+    def reject_record(session, *args):
+        if session.info.get("agent_event_transaction") and any(
+                isinstance(item, AgentRun) for item in session.new):
+            raise RuntimeError("run record publication failed")
+
+    sql_event.listen(Session, "before_flush", reject_record)
+    try:
+        _tick(db, "record-1")
+    finally:
+        sql_event.remove(Session, "before_flush", reject_record)
+    assert _agents_delivery(db, event.id).status == RETRY
+    assert _agent_runs(db, event.id) == 0
+    _make_due(db, _agents_delivery(db, event.id))
+    _tick(db, "record-2")
+    assert _agents_delivery(db, event.id).status == COMPLETED
+
+
+def test_duplicate_and_out_of_order_events_keep_one_current_condition(world):
+    db = world["db"]
+    task = world["task"]
+    task.status = TaskStatus.TODO
+    task.progress_percentage = 20
+    db.commit()
+    first = _emit(db, world, key="same-input"); db.commit()
+    assert _emit(db, world, key="same-input").id == first.id
+    db.commit()
+    second = _emit(db, world, key="new-input"); db.commit()
+    _tick(db, "conditions")
+    db.expire_all()
+    values = db.query(AIInsight).filter(
+        AIInsight.project_id == world["project"].id,
+        AIInsight.insight_type == "PROGRESS_STATUS_CONFLICT",
+    ).all()
+    assert len(values) == 1
+    assert set(values[0].evidence_json["eventIds"]) == {str(first.id), str(second.id)}

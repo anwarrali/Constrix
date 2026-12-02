@@ -165,6 +165,11 @@ def _record(
             db.flush()
     except Exception:
         logger.exception("[Orchestrator] could not record the run of %s", agent_name)
+        if db.info.get("agent_event_transaction"):
+            # A durable event delivery retries as a whole. Completing it
+            # without its run record would lose the analysis history and the
+            # cooldown that depends on it.
+            raise
 
 
 def orchestrate_for_event(

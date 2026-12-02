@@ -56,6 +56,10 @@ def _automatic_agents(
     # API transaction, now decides whether a failure is retried.
     from app.services.agents.event_subscriber import handle_event
 
+    # Durable delivery: an agent in cooldown must defer this event (RetryLater)
+    # rather than skip it, or a second report filed within the cooldown window
+    # would be acknowledged without ever being analysed.
+    db.info["agent_event_transaction"] = True
     result = handle_event(db, event)
     if result.get("agentsFailed"):
         raise TransientHandlerError("One or more bounded agents failed")

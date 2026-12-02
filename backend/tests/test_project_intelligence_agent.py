@@ -110,8 +110,13 @@ class FakeModel:
 
 
 def _contradiction(prompt):
-    task_ref = re.search(r'\[(T\d+)\] Task "Pour ground slab"', prompt).group(1)
-    report_ref = re.search(r"\[(R\d+)\] Site report[^\n]*reported progress=80", prompt).group(1)
+    # Called for every focused report check and for the project review; only
+    # a prompt holding both records can support the contradiction.
+    task = re.search(r'\[(T\d+)\] Task "Pour ground slab"', prompt)
+    report = re.search(r"\[(R\d+)\] Site report[^\n]*reported progress=80", prompt)
+    if not (task and report):
+        return []
+    task_ref, report_ref = task.group(1), report.group(1)
     return [
         _raw(title="Site reports 80% on a task recorded at 20%",
              evidence=[{"ref": task_ref, "quote": "progress=20.0%"},
@@ -135,7 +140,8 @@ def test_agent_reads_project_and_stores_only_verified_findings(db, world, enable
     db.commit()
 
     assert run.ok, run.error
-    prompt = model.prompts[0]
+    # The project review sees everything; the focused checks see one report each.
+    prompt = next(p for p in model.prompts if "## Design changes" in p)
     assert '"Pour ground slab"' in prompt and "Relocate riser shaft" in prompt
     assert "Concrete delivery delayed again" in prompt
     assert len(run.findings) == 1  # the hallucinated hazard is gone
@@ -194,3 +200,53 @@ def test_every_agent_subscription_reaches_the_event_worker():
     subscribed = {event for agent in registry.RULE_AGENTS + (registry.PROJECT_INTELLIGENCE_AGENT,)
                   for event in agent.subscribes_to}
     assert subscribed <= AGENT_EVENT_TYPES, subscribed - AGENT_EVENT_TYPES
+
+
+def test_a_restated_problem_updates_the_earlier_finding():
+    # The model renamed and re-categorised the same problem on a second run.
+    from app.services.agents.intelligence import PriorFinding, match_prior
+    first = verify(_raw(), _registry())
+    stored = PriorFinding.from_tool({"title": first.title, "affected": first.affected})
+    again = verify(_raw(category="SCHEDULE_RISK", title="Schedule does not match field progress"),
+                   _registry())
+    assert again.identity_key != first.identity_key
+    assert match_prior(again, [stored]) == first.identity_key
+    unrelated = verify(_raw(title="Concrete grade below specification",
+                            evidence=[{"ref": "P1", "quote": "grade C35 minimum"}]), _registry())
+    assert match_prior(unrelated, [stored]) is None
+
+
+def test_each_site_report_gets_its_own_focused_check(db, world, enabled, monkeypatch):
+    model = FakeModel(lambda prompt: [])
+    monkeypatch.setattr(intelligence, "client_factory", lambda: model)
+    run_agent(db, user=world["manager"], project_id=world["project"].id, name=AGENT, persist=False)
+    db.rollback()
+    focused = [p for p in model.prompts if "## Design changes" not in p]
+    # The fixture's three task-linked reports are each checked on their own,
+    # with their task beside them.
+    assert len(focused) >= 3
+    assert all(p.count("Site report") == 1 for p in focused)
+    assert all('Task "Pour ground slab"' in p for p in focused)
+
+
+def test_a_failed_report_check_does_not_sink_the_review(db, world, enabled, monkeypatch):
+    def respond(prompt):
+        if "## Design changes" not in prompt:
+            raise RuntimeError("provider hiccup on one report")
+        return _contradiction(prompt)
+    monkeypatch.setattr(intelligence, "client_factory", lambda: FakeModel(respond))
+    run = run_agent(db, user=world["manager"], project_id=world["project"].id, name=AGENT, persist=False)
+    db.rollback()
+    assert run.ok and [f.code for f in run.findings] == ["AI_PROGRESS_CONTRADICTION"]
+
+
+def test_same_statement_cited_with_and_without_its_requirement_is_one_problem():
+    from app.services.agents.intelligence import PriorFinding, match_prior
+    full = verify(_raw(category="SAFETY_RISK", title="Workers on scaffold without harness",
+                       evidence=[{"ref": "R1", "quote": "reported progress=80.0%"},
+                                 {"ref": "P1", "quote": "grade C35 minimum"}]), _registry())
+    alone = verify(_raw(category="SPEC_NONCOMPLIANCE", title="Potential harness non-compliance",
+                        evidence=[{"ref": "R1", "quote": "reported progress=80.0%"}]), _registry())
+    stored = PriorFinding(full.identity_key, frozenset(), frozenset(
+        f"{e.source_type}:{e.source_id}" for e in full.evidence))
+    assert match_prior(alone, [stored]) == full.identity_key

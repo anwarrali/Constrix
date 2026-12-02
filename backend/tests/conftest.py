@@ -17,6 +17,28 @@ import pytest
 
 from app.core.config import settings
 
+# The Project Intelligence Agent sends project data to a paid model. A
+# developer `.env` may enable it for demos; the suite must not inherit that.
+# Set before any test module imports the agent registry, which reads it once.
+settings.AI_REASONING_AGENT_ENABLED = False
+# Likewise the proactive switches: tests that need them turn them on locally.
+settings.AGENT_AUTO_ANALYSIS_ENABLED = False
+settings.DOMAIN_EVENT_WORKER_ENABLED = False
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_reasoning_model_calls():
+    """Tests that exercise the agent inject a fake model; nothing reaches OpenAI."""
+    from app.services.agents import intelligence
+
+    def refuse():
+        raise intelligence.ReasoningUnavailable("tests never call the model provider")
+
+    previous = intelligence.client_factory
+    intelligence.client_factory = refuse
+    yield
+    intelligence.client_factory = previous
+
 
 @pytest.fixture(autouse=True, scope="session")
 def _deterministic_voice_replies():

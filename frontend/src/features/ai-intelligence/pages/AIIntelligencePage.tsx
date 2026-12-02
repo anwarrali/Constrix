@@ -57,6 +57,11 @@ const useInsightText = () => {
   };
 };
 
+const isInformational=(item:AIInsight)=>(item.evidenceJson as {certainty?:string}|undefined)?.certainty==="UNCERTAIN";
+const isReasoned=(item:AIInsight)=>(item.affectedJson as {analysisMethod?:string}|undefined)?.analysisMethod==="LLM_REASONING";
+const SEVERITY_ORDER=["CRITICAL","HIGH","WARNING","MEDIUM","LOW","SUGGESTION","INFO"];
+const severityRank=(value:string)=>{const index=SEVERITY_ORDER.indexOf(value);return index<0?SEVERITY_ORDER.length:index;};
+
 export const AIIntelligencePage=()=>{
   const {t}=useTranslation();const vocabulary=useVocabulary();
   /* Insight categories are stored enum values; show the catalogue label. */
@@ -70,6 +75,9 @@ export const AIIntelligencePage=()=>{
   const [overview,setOverview]=useState<AIIntelligenceOverview>();const [items,setItems]=useState<AIInsight[]>([]);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState("");
   const [filters,setFilters]=useState({status:"",severity:"",category:""});
   const [search,setSearch]=useState("");const [discipline,setDiscipline]=useState("");
+  /* "Could not assess" notes are kept for audit but hidden by default: they are
+     not problems, and a queue full of them buries the findings that are. */
+  const [showInformational,setShowInformational]=useState(false);
   const [searchParams,setSearchParams]=useSearchParams();const focusedInsightId=searchParams.get("insightId");
   const severityOptions=useMemo(()=>SEVERITIES.filter(value=>items.some(item=>item.severity===value)),[items]);
   const categoryOptions=useMemo(()=>Array.from(new Set(items.map(item=>item.category))).sort(),[items]);
@@ -80,9 +88,13 @@ export const AIIntelligencePage=()=>{
     // A deep link from a notification or activity row opens that one finding.
     if(focusedInsightId){const match=items.filter(item=>item.id===focusedInsightId);if(match.length)return match;}
     return items.filter(item=>
-      (!discipline||(item.affectedJson?.disciplines||[]).includes(discipline))
-      &&(!needle||[item.title,item.description,item.reason,item.insightType].some(value=>(value||"").toLowerCase().includes(needle))));
-  },[items,search,discipline,focusedInsightId]);
+      (showInformational||!isInformational(item))
+      &&(!discipline||(item.affectedJson?.disciplines||[]).includes(discipline))
+      &&(!needle||[item.title,item.description,item.reason,item.insightType].some(value=>(value||"").toLowerCase().includes(needle))))
+      /* AI reasoning findings first, then by severity. */
+      .sort((a,b)=>Number(isReasoned(b))-Number(isReasoned(a))||severityRank(a.severity)-severityRank(b.severity));
+  },[items,search,discipline,focusedInsightId,showInformational]);
+  const hiddenInformational=useMemo(()=>showInformational?0:items.filter(isInformational).length,[items,showInformational]);
   const load=useCallback(async()=>{if(!projectId)return;setLoading(true);try{const [summary,insights]=await Promise.all([api.aiIntelligence.overview(projectId),api.aiIntelligence.insights(projectId,filters)]);setOverview(summary);setItems(insights);}catch(error){toast.error(errorMessage(error,t("errors.intelligenceLoadFailed")));}finally{setLoading(false);}},[filters,projectId]);
   useEffect(()=>{void load();},[load]);
   // Matches the `action` handler below: the specific backend reason (e.g. a
@@ -107,14 +119,14 @@ export const AIIntelligencePage=()=>{
       <select className={selectClass} value={filters.category} onChange={e=>setFilters(v=>({...v,category:e.target.value}))} aria-label={t("common.category")}><option value="">{t("ai.allCategories")}</option>{categoryOptions.map(v=><option key={v} value={v}>{insightCategory(v)}</option>)}</select>
       {!!disciplineOptions.length&&<select className={selectClass} value={discipline} onChange={e=>setDiscipline(e.target.value)} aria-label={t("common.discipline")}><option value="">{t("ai.allDisciplines")}</option>{disciplineOptions.map(v=><option key={v} value={v}>{vocabulary.discipline(v)}</option>)}</select>}
     </div></div>
-    <p className="mt-3 text-xs text-muted-foreground">{t("ai.showingCount",{visible:visible.length,total:items.length})}</p>{focusedInsightId&&<p className="mt-2 text-xs"><b>{t("ai.openedFromLink")}</b> <button className="font-medium text-primary underline" onClick={()=>{const next=new URLSearchParams(searchParams);next.delete("insightId");setSearchParams(next,{replace:true});}}>{t("ai.showAllFindings")}</button></p>}</Card>
+    <div className="mt-3 flex flex-wrap items-center gap-4"><p className="text-xs text-muted-foreground">{t("ai.showingCount",{visible:visible.length,total:items.length})}</p><label className="flex items-center gap-2 text-xs" htmlFor="show-informational"><input id="show-informational" type="checkbox" checked={showInformational} onChange={e=>setShowInformational(e.target.checked)}/>{t("ai.showInformational",{defaultValue:"Show informational notes",count:hiddenInformational})}{hiddenInformational>0&&<span className="text-muted-foreground">({hiddenInformational})</span>}</label></div>{focusedInsightId&&<p className="mt-2 text-xs"><b>{t("ai.openedFromLink")}</b> <button className="font-medium text-primary underline" onClick={()=>{const next=new URLSearchParams(searchParams);next.delete("insightId");setSearchParams(next,{replace:true});}}>{t("ai.showAllFindings")}</button></p>}</Card>
     {!visible.length ? (
       <Card><div className="py-10 text-center"><Bot className="mx-auto text-muted-foreground"/><p className="mt-3 font-semibold">{t("empty.noInsights")}</p><p className="text-sm text-muted-foreground">{t("ai.reviewQueueHint")}</p></div></Card>
     ) : (
       <div className="grid gap-4 xl:grid-cols-2">{visible.map(item => {
         const affectedLocations = [...(item.affectedJson?.buildings || []), ...(item.affectedJson?.storeys || []), ...(item.affectedJson?.spaces || [])];
         return <Card key={item.id} className={item.severity === "CRITICAL" ? "border-state-overdue/30" : item.severity === "WARNING" ? "border-state-review/30" : ""}>
-          <div className="flex items-start justify-between gap-3"><div className="flex gap-3">{item.category === "SUGGESTED_TASK" ? <ClipboardList className="mt-1 text-primary"/> : <AlertTriangle className="mt-1 text-state-review"/>}<div><div className="flex flex-wrap gap-2"><Badge variant={severityVariant(item.severity)}>{t("ai.severity." + item.severity, { defaultValue: labelize(item.severity) })}</Badge><Badge>{insightCategory(item.category)}</Badge><Badge variant="info">{t("ai.confidence", { value: Math.round(item.confidence * 100) })}</Badge></div><h3 className="mt-3 text-lg font-bold">{insightText(item, "title")}</h3></div></div><Badge variant={["OPEN", "NEW"].includes(item.status) ? "warning" : item.status === "RESOLVED" ? "success" : "neutral"}>{t("ai.reviewState." + item.status, { defaultValue: REVIEW_STATES.find(state => state.value === item.status)?.label || labelize(item.status) })}</Badge></div>
+          <div className="flex items-start justify-between gap-3"><div className="flex gap-3">{item.category === "SUGGESTED_TASK" ? <ClipboardList className="mt-1 text-primary"/> : <AlertTriangle className="mt-1 text-state-review"/>}<div><div className="flex flex-wrap gap-2"><Badge variant={severityVariant(item.severity)}>{t("ai.severity." + item.severity, { defaultValue: labelize(item.severity) })}</Badge>{isReasoned(item)?<Badge variant="info">{t("ai.reasonedBadge",{defaultValue:"AI reasoning"})}</Badge>:<Badge>{insightCategory(item.category)}</Badge>}<Badge variant="info">{t("ai.confidence", { value: Math.round(item.confidence * 100) })}</Badge></div><h3 className="mt-3 text-lg font-bold">{insightText(item, "title")}</h3></div></div><Badge variant={["OPEN", "NEW"].includes(item.status) ? "warning" : item.status === "RESOLVED" ? "success" : "neutral"}>{t("ai.reviewState." + item.status, { defaultValue: REVIEW_STATES.find(state => state.value === item.status)?.label || labelize(item.status) })}</Badge></div>
           <p className="mt-4 text-sm leading-6">{insightText(item, "description")}</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs font-semibold">{t("ai.whyDetected")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "reason")}</p></div><div className="rounded-lg bg-primary/5 p-3"><p className="text-xs font-semibold">{t("ai.recommendedAction")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "recommendedAction")}</p></div>{item.potentialImpact && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.potentialImpact")}</p><p className="mt-1 text-xs text-muted-foreground">{item.potentialImpact}</p></div>}{affectedLocations.length > 0 && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.affectedLocation")}</p><p className="mt-1 text-xs text-muted-foreground">{affectedLocations.join(" · ")}</p></div>}</div>
           {(item.relatedIssueIdsJson.length > 0 || item.relatedTaskIdsJson.length > 0) && <div className="mt-3 flex flex-wrap gap-1"><span className="me-1 text-xs font-semibold">{t("ai.relatedRecords")}</span>{item.relatedIssueIdsJson.map(id => <Badge key={id} size="sm">{t("ai.relatedIssue", { id: id.slice(0, 8) })}</Badge>)}{item.relatedTaskIdsJson.map(id => <Badge key={id} size="sm">{t("ai.relatedTask", { id: id.slice(0, 8) })}</Badge>)}</div>}
