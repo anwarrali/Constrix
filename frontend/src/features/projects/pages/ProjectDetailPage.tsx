@@ -20,6 +20,11 @@ import { Select } from "../../../components/ui/Select";
 import { useRole } from "../../../hooks/useRole";
 import { useProjectWorkspace } from "../context/ProjectWorkspaceContext";
 
+const ATTENTION_COLUMNS: Record<number, string> = {
+  0: "", 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3",
+  4: "sm:grid-cols-2 lg:grid-cols-4", 5: "sm:grid-cols-2 lg:grid-cols-5",
+};
+
 export const ProjectDetailPage = () => {
   const { t } = useTranslation();
   const vocabulary = useVocabulary();
@@ -131,7 +136,9 @@ export const ProjectDetailPage = () => {
             <AlertTriangle size={15} className="text-state-review" aria-hidden />
             <h2 id="attention-title" className="text-[13px] font-semibold">{t("projectDetail.needs_attention")}</h2>
           </div>
-          <div className="attention-grid sm:grid-cols-2 lg:grid-cols-5">
+          {/* Columns follow the number of alerts: a fixed five left one alert
+              beside four empty cells of grid background. */}
+          <div className={`attention-grid ${ATTENTION_COLUMNS[Math.min(attention.length, 5)]}`}>
             {attention.map((item) => {
               const body = <>
                 <span className={`decision-kicker ${item.tone}`}>{t(`projectDetail.stat.${item.key}`)}</span>
