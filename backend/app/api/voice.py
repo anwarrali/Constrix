@@ -17,11 +17,13 @@ from app.ai.exceptions import (
 from app.ai.construction_analysis_service import ConstructionVoiceAnalysisService
 from app.ai.transcription_service import validate_audio
 from app.core.config import settings
-from app.core.deps import get_current_user, user_has_project_access
+from app.core.deps import accessible_project_ids, get_current_user, user_has_project_access
 from app.services import rbac
 from app.db.database import get_db
 from app.models.attachment import Attachment
 from app.models.enums import VoiceAnalysisStatus
+from app.models.project import Project
+from app.models.site_report import SiteReport
 from app.models.task import Task
 from app.models.user import User
 from app.models.voice_action import VoiceActionDraft, VoiceClarification, VoiceExecutionLog
@@ -40,7 +42,10 @@ from app.schemas.voice_command import (
     VoiceTaskCandidateOut,
     VoiceTaskCandidatesOut,
     VoiceTranscriptCommandCreate,
+    VoiceUpdateSaveRequest,
+    VoiceConversationReply,
 )
+from app.schemas.site_report import SiteReportOut, VoiceReportDraftRequest
 from app.services.audit_service import record_audit
 from app.services.file_storage import save_private_upload
 from app.services.voice_analysis_authorization import (
@@ -61,6 +66,12 @@ from app.services.voice_capabilities import DESTRUCTIVE
 from app.services.voice_conversation_service import find_open_request
 from app.services.voice_language import reply_language
 from app.services.voice_task_matcher import MAX_CANDIDATES, match_task
+from app.services.authorization import require
+from app.services import work_scope
+from app.services.site_report_generation import (
+    active_template, apply_structured_values, missing_required_fields, voice_report_values,
+)
+from app.services.adaptive_report_planner import plan_report
 
 
 logger = logging.getLogger(__name__)
@@ -93,6 +104,10 @@ async def create_voice_command(
     duration_seconds: int | None = Form(default=None, ge=1),
     idempotency_key: str | None = Form(default=None, min_length=8, max_length=100),
     audio: UploadFile = File(...),
+    conversation_id: UUID | None = Form(default=None),
+    new_conversation: bool = Form(default=False),
+    output_language: str = Form(default="en", pattern="^(ar|en)$"),
+    report_preview: bool = Form(default=False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -106,6 +121,11 @@ async def create_voice_command(
             VoiceAnalysis.idempotency_key == idempotency_key,
         ).first()
         if existing:
+            if existing.status == VoiceAnalysisStatus.FAILED:
+                from app.api.ai import retry_voice_analysis
+                existing = await retry_voice_analysis(existing.id, db=db, current_user=current_user)
+            if existing.status != VoiceAnalysisStatus.FAILED and (existing.provider_metadata or {}).get("replyTo"):
+                return _command(db, UUID(existing.provider_metadata["replyTo"]), current_user, owner_only=True)
             return existing
     recent_count = db.query(VoiceAnalysis.id).filter(
         VoiceAnalysis.user_id == current_user.id,
@@ -119,6 +139,9 @@ async def create_voice_command(
     task = db.get(Task, task_id) if task_id else None
     if not can_create_voice_analysis(db, current_user, project_id, task):
         raise HTTPException(status_code=403, detail="Voice reporting is not allowed in this context")
+    if conversation_id:
+        from app.services.voice_dialogue import session_command
+        session_command(db, conversation_id, current_user, project_id)
     content = await _read_limited_audio(audio)
     filename = audio.filename or "recording.m4a"
     content_type = audio.content_type or "application/octet-stream"
@@ -150,6 +173,10 @@ async def create_voice_command(
         idempotency_key=idempotency_key,
         status=VoiceAnalysisStatus.UPLOADED,
         retention_policy=f"{settings.VOICE_AUDIO_RETENTION_DAYS}_DAYS",
+        provider_metadata={"replyTo": str(conversation_id) if conversation_id else None,
+                           "explicitConversation": bool(conversation_id or new_conversation),
+                           "reportPreviewEnabled": report_preview,
+                           "outputLanguage": output_language},
     )
     db.add_all([attachment, command])
     db.flush()
@@ -172,7 +199,28 @@ async def create_voice_command(
     await _process_analysis(
         db, command, current_user, filename, content_type, content,
     )
-    return db.get(VoiceAnalysis, command.id)
+    command = db.get(VoiceAnalysis, command.id)
+    if command.status != VoiceAnalysisStatus.FAILED and (command.provider_metadata or {}).get("replyTo"):
+        return _command(db, UUID(command.provider_metadata["replyTo"]), current_user, owner_only=True)
+    return command
+
+
+@router.post("/commands/{command_id}/reply", response_model=VoiceCommandOut)
+async def reply_to_voice_conversation(
+    command_id: UUID, data: VoiceConversationReply,
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    from app.services.voice_dialogue import reply, session_command
+    command = session_command(db, command_id, current_user)
+    if data.request_id in (command.provider_metadata or {}).get("replyRequests", []):
+        return command
+    assert_version(command, data.row_version)
+    try:
+        return await reply(db, command, current_user, text=data.text, action=data.action,
+                           output_language=data.output_language, request_id=data.request_id, row_version=data.row_version)
+    except (AIConfigurationError, AIProviderTimeoutError, AIProviderError, ValueError) as exc:
+        db.rollback()
+        raise HTTPException(503, "Could not process your reply. Your earlier observations are preserved; retry your reply.") from exc
 
 
 @router.post("/commands/from-transcript", response_model=VoiceCommandOut, status_code=201)
@@ -422,12 +470,20 @@ def voice_command_history(
 ):
     query = db.query(VoiceAnalysis).filter(VoiceAnalysis.user_id == current_user.id)
     if project_id:
+        if not user_has_project_access(db, current_user, project_id):
+            raise HTTPException(status_code=403, detail="Voice command project is not accessible")
         query = query.filter(VoiceAnalysis.project_id == project_id)
+    else:
+        allowed_projects = accessible_project_ids(db, current_user)
+        if allowed_projects is not None:
+            query = query.filter(VoiceAnalysis.project_id.in_(allowed_projects))
     total = query.count()
+    items = query.order_by(VoiceAnalysis.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    from app.services.voice_dialogue import allowed_actions
+    for item in items:
+        item.provider_metadata = {**(item.provider_metadata or {}), "offeredActions": allowed_actions(db, item, current_user)}
     return VoiceCommandPage(
-        items=query.order_by(VoiceAnalysis.created_at.desc()).offset(
-            (page - 1) * page_size
-        ).limit(page_size).all(),
+        items=items,
         page=page,
         page_size=page_size,
         total=total,
@@ -440,7 +496,179 @@ def get_voice_command(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return _command(db, command_id, current_user)
+    command = _command(db, command_id, current_user)
+    from app.services.voice_dialogue import allowed_actions
+    command.provider_metadata = {**(command.provider_metadata or {}), "offeredActions":
+        allowed_actions(db, command, current_user) if command.user_id == current_user.id else []}
+    return command
+
+
+@router.patch("/commands/{command_id}/save-update", response_model=VoiceCommandOut)
+async def save_voice_update(
+    command_id: UUID,
+    data: VoiceUpdateSaveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Finalize a durable Voice Update after transcript review.
+
+    The raw transcript is never overwritten. A corrected transcript is
+    re-interpreted through the same validated voice schema before the update is
+    marked saved, so report fields can never silently lag behind the text the
+    engineer approved.
+    """
+    command = _command(db, command_id, current_user, owner_only=True)
+    assert_version(command, data.row_version)
+    if command.status in {
+        VoiceAnalysisStatus.UPLOADED, VoiceAnalysisStatus.TRANSCRIBING,
+        VoiceAnalysisStatus.ANALYZING, VoiceAnalysisStatus.EXECUTING,
+        VoiceAnalysisStatus.CONFIRMED, VoiceAnalysisStatus.EXECUTED,
+        VoiceAnalysisStatus.PARTIALLY_EXECUTED, VoiceAnalysisStatus.CANCELLED,
+    }:
+        raise HTTPException(status_code=409, detail="This voice update is not editable in its current state")
+
+    corrected = data.transcript.strip()
+    previous = (command.normalized_transcript or command.raw_transcript or "").strip()
+    needs_reprocessing = corrected != previous or command.status == VoiceAnalysisStatus.FAILED
+    if needs_reprocessing:
+        if db.query(SiteReport.id).filter(SiteReport.voice_analysis_id == command.id).first():
+            raise HTTPException(status_code=409, detail="This update already has a report draft; edit the report instead")
+        history = list(command.correction_history or [])
+        if corrected != previous:
+            history.append({
+                "previous": previous, "corrected": corrected,
+                "correctedAt": datetime.now(timezone.utc).isoformat(),
+                "correctedById": str(current_user.id),
+            })
+        command.correction_history = history
+        db.query(VoiceActionDraft).filter(VoiceActionDraft.voice_analysis_id == command.id).delete(synchronize_session=False)
+        db.query(VoiceClarification).filter(VoiceClarification.voice_analysis_id == command.id).delete(synchronize_session=False)
+        command.status = VoiceAnalysisStatus.ANALYZING
+        command.error_code = None
+        command.error_detail = None
+        command.normalized_transcript = corrected
+        command.is_saved_update = False
+        command.saved_at = None
+        command.row_version += 1
+        db.flush()
+        try:
+            context = VoiceContextBuilder().build(
+                db, user=current_user, project_id=command.project_id,
+                task_id=command.task_id, pending=None,
+            )
+            result = await run_in_threadpool(
+                ConstructionVoiceAnalysisService().analyze,
+                transcript=corrected,
+                user_role=_provider_role(db, current_user),
+                authorized_tasks=context["tasks"],
+                application_context=context,
+            )
+            command.structured_result = result.model_dump(mode="json", by_alias=True, exclude_none=True)
+            command.detected_language = result.detected_language or command.detected_language
+            interpret_command(db, command=command, result=result, user=current_user)
+        except (AIConfigurationError, AIProviderTimeoutError, AIProviderError, ValueError) as error:
+            db.rollback()
+            command = db.get(VoiceAnalysis, command_id)
+            command.status = VoiceAnalysisStatus.FAILED
+            command.normalized_transcript = corrected
+            command.correction_history = history
+            command.is_saved_update = False
+            command.saved_at = None
+            command.error_code = "CORRECTION_REPROCESSING_FAILED"
+            command.error_detail = "The corrected transcript could not be processed. Retry without re-recording."
+            command.row_version += 1
+            db.commit()
+            logger.warning("voice update correction could not be processed for %s: %s", command_id, type(error).__name__)
+            return command
+
+    command = db.get(VoiceAnalysis, command_id)
+    command.is_saved_update = True
+    command.update_category = data.category
+    command.saved_at = datetime.now(timezone.utc)
+    command.row_version += 1
+    record_audit(
+        db, actor_id=current_user.id, action="voice_update_saved",
+        entity_type="voice_analysis", entity_id=command.id, project_id=command.project_id,
+        details={"category": data.category, "corrected": corrected != previous},
+    )
+    db.commit()
+    return db.get(VoiceAnalysis, command_id)
+
+
+@router.post("/commands/{command_id}/site-report-draft", response_model=SiteReportOut, status_code=201)
+def create_site_report_draft_from_voice(
+    command_id: UUID,
+    data: VoiceReportDraftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Create one normal, editable SiteReport draft from a saved update."""
+    command = _command(db, command_id, current_user, owner_only=True)
+    if not command.is_saved_update:
+        raise HTTPException(status_code=409, detail="Review and save the voice update before creating a report")
+    existing = db.query(SiteReport).filter(SiteReport.voice_analysis_id == command.id).first()
+    if existing:
+        return existing
+    require(db, current_user, "site_report.submit", command.project_id)
+    if not work_scope.sees_all_tasks(db, current_user, command.project_id) and not work_scope.is_site_engineer(
+        db, current_user, command.project_id,
+    ):
+        raise HTTPException(status_code=403, detail="Only members carrying site responsibility can file field reports")
+    project = db.get(Project, command.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    template, snapshot = active_template(db, project.company_id, project.id)
+    structured, trace = voice_report_values(command, date.today())
+    if data.output_language:
+        transcript = (command.normalized_transcript or command.raw_transcript or "").strip()
+        if not transcript:
+            raise HTTPException(status_code=422, detail="A reviewed transcript is required for an adaptive report")
+        try:
+            from app.schemas.report_document import ReportDocument
+            preview = data.report_document.model_dump(mode="json") if data.report_document else (command.structured_result or {}).get("reportDocument")
+            if preview and preview.get("language") == data.output_language:
+                document = ReportDocument.model_validate(preview)
+            else:
+                document = plan_report(transcript, data.output_language)
+        except (AIConfigurationError, AIProviderTimeoutError, AIProviderError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        structured["reportDocument"] = document.model_dump(mode="json")
+        snapshot = {**snapshot, "language": data.output_language, "documentMode": "adaptive"}
+        trace["reportDocument"] = {
+            "source": "ai_organization_of_reviewed_transcript",
+            "voiceAnalysisId": str(command.id), "confidence": "ai_draft_unconfirmed",
+        }
+    trace["draftRequest"] = {
+        "source": "explicit_user_action", "userId": str(current_user.id),
+        "idempotencyKey": data.idempotency_key,
+    }
+    report = SiteReport(
+        project_id=command.project_id, task_id=command.task_id,
+        submitted_by_id=current_user.id, report_date=date.fromisoformat(structured["reportDate"]),
+        review_status="draft", voice_analysis_id=command.id,
+        template_id=template.id if template else None, template_version=int(snapshot["version"]),
+        template_snapshot=snapshot, structured_data=structured, source_trace=trace,
+        missing_required_fields=missing_required_fields(snapshot, structured),
+        discipline_id=work_scope.report_discipline_id(
+            db, current_user, command.project_id, db.get(Task, command.task_id) if command.task_id else None,
+        ),
+    )
+    apply_structured_values(report, structured)
+    db.add(report)
+    db.flush()
+    record_audit(
+        db, actor_id=current_user.id, action="voice_site_report_draft_created",
+        entity_type="site_report", entity_id=report.id, project_id=report.project_id,
+        details={"voice_analysis_id": str(command.id), "template_version": report.template_version},
+    )
+    from app.services.domain_event_dispatcher import emit_domain_event
+    emit_domain_event(
+        db, project_id=report.project_id, event_type="SITE_REPORT_CREATED",
+        entity_type="SITE_REPORT", entity_id=report.id, actor_user_id=current_user.id,
+    )
+    db.commit()
+    db.refresh(report)
+    return report
 
 
 @router.put(

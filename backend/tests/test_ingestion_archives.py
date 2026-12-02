@@ -55,7 +55,6 @@ def inspect(buffer):
         return archives.inspect(archive)
 
 
-# --- Path traversal ---------------------------------------------------------
 
 @pytest.mark.parametrize(
     "name",
@@ -115,7 +114,6 @@ def test_a_nested_directory_name_survives_as_a_label():
     assert entry.directory == "ARCH/GF"
 
 
-# --- Expansion --------------------------------------------------------------
 
 def test_a_zip_bomb_is_refused_on_its_compression_ratio(monkeypatch):
     monkeypatch.setattr(settings, "INGESTION_ZIP_MAX_RATIO", 10)
@@ -161,7 +159,6 @@ def test_reading_an_entry_is_bounded_independently_of_its_declared_size():
     assert refusal.value.code == ARCHIVE_EXPANSION_LIMIT
 
 
-# --- Ordinary packages ------------------------------------------------------
 
 def test_a_real_package_is_read_and_its_noise_is_skipped_not_refused():
     inspection = inspect(build([

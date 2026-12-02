@@ -12,6 +12,7 @@ document ids the caller may read; the store's `search` requires both, so an
 unscoped query cannot be written.
 """
 
+import re
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -44,11 +45,26 @@ from app.services.authorization import require
 from app.services.rag import maintenance, text_source
 from app.services.rag.answering import AnswerError, AnswerService
 from app.services.rag.embeddings import EmbeddingError, EmbeddingService
+from app.services.rag.pdf_text import DocumentTextError
+from app.services.rag.xlsx_analysis import SpreadsheetAnalysisError, answer_workbook
+from app.services.private_storage import private_storage
 from app.models.ifc import IFCModelVersion
 from app.models.site_report import SiteReport
 from app.services.knowledge_router import SourceAvailability, route_question
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
+
+CONFLICT_REVIEW_TOP_K = 20
+_CONFLICT_REVIEW = re.compile(
+    r"\b(?:conflicts?|conflicting|discrepancy|discrepancies|differences?|compare|comparison|contrast)\b|"
+    r"(?:تعارضات?|اختلافات?|تناقضات?|فروقات|قارن|مقارنة)",
+    re.IGNORECASE,
+)
+
+
+def _retrieval_limit(query: str) -> int | None:
+    """Bring enough evidence for a bounded cross-document conflict review."""
+    return max(settings.RAG_TOP_K, CONFLICT_REVIEW_TOP_K) if _CONFLICT_REVIEW.search(query) else None
 
 
 def _require_enabled() -> None:
@@ -188,7 +204,7 @@ def index_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Index one PDF so it can be queried.
+    """Index one supported PDF or XLSX document so it can be queried.
 
     Explicit by design: indexing is never triggered by upload, so nobody
     spends embedding credits on every drawing that lands in a project.
@@ -279,6 +295,42 @@ def query_documents(
         # An explicitly named document is an explicit instruction. Routing is
         # for questions where nobody said where to look.
         routing = None
+
+        # Spreadsheet metadata and table aggregates are deterministic
+        # operations, not semantic guesses.  Running them directly over the
+        # authorized source file gives complete-sheet coverage and auditable
+        # cell ranges; vector top-k alone cannot prove a maximum or total.
+        if document.detected_format == "XLSX" and document.storage_key:
+            try:
+                with private_storage.local_path(document.storage_key) as path:
+                    structured = answer_workbook(path, payload.query)
+            except (DocumentTextError, SpreadsheetAnalysisError) as error:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=f"The workbook could not be analyzed safely: {error}",
+                ) from error
+            if structured is not None:
+                return RagQueryResponse(
+                    answer=structured.answer,
+                    found=bool(structured.evidence),
+                    verified=bool(structured.evidence),
+                    outcome=structured.outcome,
+                    citations=[
+                        RagCitation(
+                            source_type="DOCUMENT",
+                            document_id=document.id,
+                            title=document.title,
+                            page=item.page,
+                            snippet=item.snippet,
+                            sheet=item.sheet,
+                            cell_range=item.cell_range,
+                        )
+                        for item in structured.evidence
+                    ],
+                    chunks_used=0,
+                    route="DOCUMENTS",
+                    route_reason="A deterministic spreadsheet operation answered the scoped question.",
+                )
     else:
         routing = route_question(
             payload.query,
@@ -331,6 +383,7 @@ def query_documents(
             readable_document_ids=allowed_ids,
             readable_ingested_file_ids=allowed_file_ids,
             query=payload.query,
+            k=_retrieval_limit(payload.query),
             embedding_service=EmbeddingService(),
         )
         answer = AnswerService().answer(payload.query, retrieved)
@@ -344,6 +397,7 @@ def query_documents(
     return RagQueryResponse(
         answer=answer.answer,
         found=answer.found,
+        verified=answer.verified,
         outcome=answer.outcome,
         citations=[
             RagCitation(
@@ -353,6 +407,8 @@ def query_documents(
                 title=citation.title,
                 page=citation.page,
                 snippet=citation.snippet,
+                sheet=citation.sheet,
+                cell_range=citation.cell_range,
             )
             for citation in answer.citations
         ],
@@ -363,7 +419,6 @@ def query_documents(
     )
 
 
-# --- Project re-indexing ----------------------------------------------------
 
 
 def _reindex_status(db: Session, project_id, job) -> RagReindexStatus:

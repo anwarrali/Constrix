@@ -139,7 +139,6 @@ class VoiceResponseComposer:
         self._client = client
         self._model = model or settings.OPENAI_RESPONSE_MODEL
 
-    # -- capabilities -------------------------------------------------------
 
     @property
     def available(self) -> bool:
@@ -227,7 +226,6 @@ class VoiceResponseComposer:
             fallback=fallback,
         )
 
-    # -- provider -----------------------------------------------------------
 
     @staticmethod
     def _prompt(template: str, language: str) -> str:

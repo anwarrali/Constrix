@@ -10,18 +10,18 @@ rule or OTP flow was changed by this task.
 Before writing anything I read every screen under `mobile_app/lib/` and compared
 it against the current web build. The findings, in the order they mattered:
 
-| # | Finding | Severity |
-|---|---------|----------|
-| 1 | **The app was not Struct IQ.** The title was "Construction Field", the login screen read `CONSTRUCTION FIELD`, and the brand mark was a bronze rounded square containing `Icons.domain_rounded` — neither the brand colour nor the brand shape. | Blocker |
-| 2 | **The launcher icon and cold-start splash were stock Flutter.** The first thing a user saw on every launch was the Flutter logo. | Blocker |
-| 3 | **Colours were a private palette**, unrelated to the web tokens: bronze/amber accents, a warm off-white ground, Material's default blues showing through anywhere the theme was silent. | High |
-| 4 | **No shared status vocabulary.** Each screen coloured statuses ad hoc, so the same status could be green on one screen and blue on another. | High |
-| 5 | **Radii were consumer-app rounded** (pills, 16–24dp) against the web's tight 3/5/8/12 drawing-sheet scale. | Medium |
-| 6 | **Notification priority from Task 3 was not surfaced at all** — every notification looked the same. | High |
-| 7 | **Forwarded messages and shared entities from Tasks 2/2.1 rendered as raw text.** No quoted origin, no attribution, no entity chip. | High |
-| 8 | **Localisation was not wired up.** No `flutter_localizations`, no `supportedLocales`; an Arabic device got an LTR app. | High |
-| 9 | Typography was Material defaults; no monospace treatment for measured values, which the web uses to mark quantities. | Medium |
-| 10 | Empty and error states were inconsistent — some used a shared `MessageView`, one was a bare sentence in white space. | Low |
+| #   | Finding                                                                                                                                                                                                                                         | Severity |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | **The app was not Struct IQ.** The title was "Construction Field", the login screen read `CONSTRUCTION FIELD`, and the brand mark was a bronze rounded square containing `Icons.domain_rounded` — neither the brand colour nor the brand shape. | Blocker  |
+| 2   | **The launcher icon and cold-start splash were stock Flutter.** The first thing a user saw on every launch was the Flutter logo.                                                                                                                | Blocker  |
+| 3   | **Colours were a private palette**, unrelated to the web tokens: bronze/amber accents, a warm off-white ground, Material's default blues showing through anywhere the theme was silent.                                                         | High     |
+| 4   | **No shared status vocabulary.** Each screen coloured statuses ad hoc, so the same status could be green on one screen and blue on another.                                                                                                     | High     |
+| 5   | **Radii were consumer-app rounded** (pills, 16–24dp) against the web's tight 3/5/8/12 drawing-sheet scale.                                                                                                                                      | Medium   |
+| 6   | **Notification priority from Task 3 was not surfaced at all** — every notification looked the same.                                                                                                                                             | High     |
+| 7   | **Forwarded messages and shared entities from Tasks 2/2.1 rendered as raw text.** No quoted origin, no attribution, no entity chip.                                                                                                             | High     |
+| 8   | **Localisation was not wired up.** No `flutter_localizations`, no `supportedLocales`; an Arabic device got an LTR app.                                                                                                                          | High     |
+| 9   | Typography was Material defaults; no monospace treatment for measured values, which the web uses to mark quantities.                                                                                                                            | Medium   |
+| 10  | Empty and error states were inconsistent — some used a shared `MessageView`, one was a bare sentence in white space.                                                                                                                            | Low      |
 
 ---
 
@@ -32,19 +32,19 @@ eyeballing screenshots, and transcribed the values with their HSL originals kept
 in comments so the two can be diffed:
 
 - `frontend/src/index.css` — colour tokens, radii, tracking
-- `frontend/src/components/brand/StructIQLogo.tsx` — the approved mark geometry
+- `frontend/src/components/brand/ConstrixLogo.tsx` — the approved mark geometry
 - `frontend/src/features/tasks/components/TaskCard.tsx` — the authoritative
   status→tone table
 
 Core palette carried across:
 
-| Token | Web | Flutter |
-|---|---|---|
-| Architectural Navy (`brand-ink`) | `216 60% 15%` | `AppColors.brandInk` `#0F2340` |
-| Verdant Data (`brand-accent`) | `134 28% 43%` | `AppColors.brandAccent` `#4F8C5D` |
-| Nav surface | `--nav-surface` | `AppColors.navSurface` `#0F1D2F` |
-| Radii | 3 / 5 / 8 / 12 | `AppRadius.chip/control/panel/sheet` |
-| Semantic ramp | six hues | `StatusTone` (verified/progress/review/overdue/blocked/idle) |
+| Token                            | Web             | Flutter                                                      |
+| -------------------------------- | --------------- | ------------------------------------------------------------ |
+| Architectural Navy (`brand-ink`) | `216 60% 15%`   | `AppColors.brandInk` `#0F2340`                               |
+| Verdant Data (`brand-accent`)    | `134 28% 43%`   | `AppColors.brandAccent` `#4F8C5D`                            |
+| Nav surface                      | `--nav-surface` | `AppColors.navSurface` `#0F1D2F`                             |
+| Radii                            | 3 / 5 / 8 / 12  | `AppRadius.chip/control/panel/sheet`                         |
+| Semantic ramp                    | six hues        | `StatusTone` (verified/progress/review/overdue/blocked/idle) |
 
 ---
 
@@ -57,7 +57,7 @@ accent — then scales it. Drawing it rather than shipping a bitmap means that i
 the web mark changes, the diff here is the same set of numbers, and the mark
 stays crisp at every density.
 
-One lockup (`StructIQLogo`) serves the app bar, splash and sign-in; only the
+One lockup (`ConstrixLogo`) serves the app bar, splash and sign-in; only the
 variant changes. The wordmark never mirrors — it is fixed artwork, exactly as on
 the web.
 
@@ -73,15 +73,15 @@ attributes were added so the cold start shows the mark on brand ink.
 Everything below lives in `lib/core/` and is consumed by the screens; no screen
 defines its own colour, radius or badge.
 
-| File | What it owns |
-|---|---|
-| `theme/app_colors.dart` | Every colour in the app, with the web HSL in a comment |
-| `theme/app_radius.dart` | The four radii |
-| `theme/app_theme.dart` | Material theme: nav-surface app bar, elevation-0 hairline cards, verdant focus ring, 52dp buttons, `AppTheme.measured` (tabular monospace for quantities), `AppTheme.label`, FAB theme |
-| `widgets/brand_mark.dart` | Mark, wordmark, lockup |
-| `widgets/status_badge.dart` | `StatusTone` ramp + `StatusBadge` + `PriorityBadge` |
-| `widgets/mobile_shell.dart` | Bottom navigation shell |
-| `widgets/async_views.dart` | `LoadingView` / `MessageView` for loading, empty and error states |
+| File                        | What it owns                                                                                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theme/app_colors.dart`     | Every colour in the app, with the web HSL in a comment                                                                                                                                 |
+| `theme/app_radius.dart`     | The four radii                                                                                                                                                                         |
+| `theme/app_theme.dart`      | Material theme: nav-surface app bar, elevation-0 hairline cards, verdant focus ring, 52dp buttons, `AppTheme.measured` (tabular monospace for quantities), `AppTheme.label`, FAB theme |
+| `widgets/brand_mark.dart`   | Mark, wordmark, lockup                                                                                                                                                                 |
+| `widgets/status_badge.dart` | `StatusTone` ramp + `StatusBadge` + `PriorityBadge`                                                                                                                                    |
+| `widgets/mobile_shell.dart` | Bottom navigation shell                                                                                                                                                                |
+| `widgets/async_views.dart`  | `LoadingView` / `MessageView` for loading, empty and error states                                                                                                                      |
 
 ---
 
@@ -201,7 +201,7 @@ English LTR.
    `TaskCard.tsx`: `under_review` is warning (was info), `rework_required` is
    danger (was warning), `cancelled` is neutral (was danger). Fixed and pinned
    with a named test.
-9. **Issue cards showed no state at all** — status was only a *fallback* for the
+9. **Issue cards showed no state at all** — status was only a _fallback_ for the
    subtitle text, so any issue with a description lost it. Status and high
    severity now get ramp chips.
 10. **The messages empty state was a bare sentence** while every other empty

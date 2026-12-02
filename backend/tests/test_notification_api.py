@@ -105,7 +105,6 @@ def _make_notification(db, user, title="Task assigned", **kwargs):
     return notification
 
 
-# --- authentication ---------------------------------------------------------
 
 
 def test_every_notification_route_refuses_an_anonymous_caller(client):
@@ -123,7 +122,6 @@ def test_every_notification_route_refuses_an_anonymous_caller(client):
         assert response.status_code == 401, f"{method.upper()} {path} → {response.status_code}"
 
 
-# --- reading ----------------------------------------------------------------
 
 
 def test_history_is_paginated_and_newest_first(db, client, people):
@@ -181,7 +179,6 @@ def test_fetching_one_notification_that_is_not_yours_is_a_404(db, client, people
     ).status_code == 200
 
 
-# --- read state -------------------------------------------------------------
 
 
 def test_marking_read_works_through_both_patch_and_put(db, client, people):
@@ -227,7 +224,6 @@ def test_read_all_stops_at_the_callers_own_rows(db, client, people):
     assert theirs.is_read is False
 
 
-# --- devices ----------------------------------------------------------------
 
 
 def _register(client, headers, token, platform="android", **extra):
@@ -332,7 +328,6 @@ def test_signing_out_retires_the_device(db, client, people):
     assert row.deactivated_reason == "signed out"
 
 
-# --- the development-only trigger -------------------------------------------
 
 
 def test_the_dev_trigger_is_absent_unless_explicitly_enabled(client, people):

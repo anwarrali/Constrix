@@ -18,10 +18,13 @@ feature safe to ship with the provider switched off.
 """
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
+
+from fastapi import HTTPException
 
 from app.ai.response_composer import sanitize_facts
 from app.models.enums import TaskStatus, UserStatus, VoiceAnalysisStatus
@@ -101,6 +104,8 @@ def command(**overrides):
         "provider_metadata": {},
         "status": VoiceAnalysisStatus.ANALYZING,
         "row_version": 1,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
         "action_drafts": [],
         "clarifications": [],
     }
@@ -568,6 +573,32 @@ class NoSilentStateTests(TestCase):
             )
         self.assertTrue(needs_interpretation)
         self.assertEqual(question.answer_text, "المواد الكهربائية تأخرت.")
+
+    def test_an_expired_clarification_cancels_without_applying_the_answer(self):
+        db = MagicMock()
+        question = SimpleNamespace(
+            id=uuid4(), voice_analysis_id=None, voice_action_draft_id=None,
+            field_path="intent", expected_answer_type="TEXT",
+            answer_text=None, answer_source=None, answered_at=None,
+        )
+        subject = self._clarified(clarifications=[question])
+        subject.updated_at = datetime.now(timezone.utc) - timedelta(minutes=31)
+        subject.user_id = uuid4()
+        question.voice_analysis_id = subject.id
+        user = SimpleNamespace(id=subject.user_id, status=UserStatus.ACTIVE)
+
+        with patch.object(
+            voice_command_service, "assert_command_access", return_value=None
+        ), self.assertRaises(HTTPException) as raised:
+            voice_command_service.answer_clarification(
+                db, command=subject, clarification=question,
+                answer="المواد الكهربائية تأخرت.", user=user,
+            )
+
+        self.assertEqual(raised.exception.status_code, 410)
+        self.assertEqual(subject.status, VoiceAnalysisStatus.CANCELLED)
+        self.assertIsNone(question.answer_text)
+        db.commit.assert_called_once()
 
 
 class ClarifiedRequestNeverEndsInSilence(TestCase):

@@ -68,7 +68,6 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     notify_by_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notify_by_telegram: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    # Relationships
     #: Read-only companions to `org_role_id` / `user_disciplines`, so a
     #: response schema can render the configured model without every endpoint
     #: assembling it by hand. Neither is a write path: roles are assigned

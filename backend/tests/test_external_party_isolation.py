@@ -186,9 +186,7 @@ def world(db):
     }
 
 
-# ---------------------------------------------------------------------------
 # Documents: deny by default
-# ---------------------------------------------------------------------------
 
 def test_a_contractor_added_to_a_project_reads_no_documents(db, world):
     """The headline property. Membership is not access."""
@@ -282,9 +280,7 @@ def test_rag_retrieval_cannot_widen_what_the_contractor_reads(db, world):
     assert ids == query_ids == []
 
 
-# ---------------------------------------------------------------------------
 # Permissions: the office-wide ceiling
-# ---------------------------------------------------------------------------
 
 def test_no_external_participant_holds_an_office_wide_permission(db, world):
     for key in ("contractor_person", "subcontractor_person", "client_person"):
@@ -315,9 +311,6 @@ def test_an_external_participant_cannot_reach_another_project(db, world):
     assert other.id not in reachable
 
 
-# ---------------------------------------------------------------------------
-# Role assignment rules
-# ---------------------------------------------------------------------------
 
 def test_external_role_templates_carry_no_office_wide_permission(db, world):
     for code in ("contractor_representative", "subcontractor_representative",

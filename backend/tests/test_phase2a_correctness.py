@@ -44,16 +44,27 @@ def test_delay_fields_are_read_independently():
     assert any(f.code == "SITE_REPORTED_DELAYS" for f in findings)
 
 
+#: Not a plainly labelled fact, so the answer must come from the model and
+#: pass the validator. The concrete-grade question is answered by the
+#: deterministic excerpt shortcut instead and would never test validation.
+GENERAL = "What does the specification say?"
+
+
 def test_unsupported_number_cannot_be_accepted():
-    assert not answer("Concrete grade C90 [1].").found
+    assert not answer("Concrete grade C90 [1].", question=GENERAL).found
+
+
+def test_plain_fact_shortcut_never_returns_the_model_invention():
+    result = answer("Concrete grade C90 [1].")
+    assert "C90" not in result.answer and "C30" in result.answer
 
 
 def test_non_numeric_unsupported_claim_is_rejected():
-    assert not answer("Concrete is approved for construction [1].").found
+    assert not answer("Concrete is approved for construction [1].", question=GENERAL).found
 
 
 def test_invalid_citation_cannot_be_accepted():
-    assert not answer("Concrete grade C30 [999].").found
+    assert not answer("Concrete grade C30 [999].", question=GENERAL).found
 
 
 def test_supported_quote_remains_usable():
@@ -66,7 +77,8 @@ def test_omitted_negation_or_applicability_is_not_a_supported_excerpt():
 
 
 def test_invalid_structured_output_is_not_an_answer():
-    assert not answer('{"claims": [{"quote": "C30", "citations": [999]}], "verified": true}').found
+    assert not answer('{"claims": [{"quote": "C30", "citations": [999]}], "verified": true}',
+                      question=GENERAL).found
 
 
 def test_selected_citation_markers_match_returned_citation_list():

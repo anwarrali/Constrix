@@ -46,11 +46,7 @@
 }
 
 @layer components {
-  /* ══════════════════════════════════════════════════════════
-     SHEET — the page ground.
-     Content sits on a sheet with generous margins, the way a drawing
-     sits inside its border.
-     ══════════════════════════════════════════════════════════ */
+  
   .page-container {
     @apply mx-auto w-full max-w-[1680px] px-4 py-5 md:px-6 lg:px-8;
   }
@@ -62,11 +58,7 @@
     @apply mx-0 max-w-none px-0 py-0;
   }
 
-  /* ══════════════════════════════════════════════════════════
-     TITLE BLOCK — the header device of the product.
-     Borrowed from the title block of a drawing sheet: identity on the
-     left, measured metadata in a precise row beneath, actions right.
-     ══════════════════════════════════════════════════════════ */
+  
   .title-block {
     @apply relative flex flex-col gap-3 pb-4 lg:flex-row lg:items-end lg:justify-between;
     border-bottom: var(--rule-edge) solid hsl(var(--border-strong));
@@ -81,7 +73,7 @@
     @apply mt-1;
   }
 
-  /* ── PAGE HEADER ── the shared title block (components/ui/PageHeader). */
+  
   .page-header {
     @apply flex flex-col gap-3 pb-3 sm:flex-row sm:items-end sm:justify-between;
     border-bottom: var(--rule-edge) solid hsl(var(--border-strong));
@@ -117,10 +109,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ══════════════════════════════════════════════════════════
-     PANEL — a sheet of paper. Replaces the old .card.
-     One hairline, a whisper of lift, no heavy shadow.
-     ══════════════════════════════════════════════════════════ */
+  
   .panel {
     @apply border bg-card;
   }
@@ -160,11 +149,7 @@
     background: hsl(var(--well));
   }
 
-  /* ══════════════════════════════════════════════════════════
-     METRIC — a measured read-out, not a "stat card".
-     Presented as a labelled quantity over a rule, the way a schedule
-     of quantities is set out.
-     ══════════════════════════════════════════════════════════ */
+  
   .metric {
     @apply relative flex flex-col gap-1.5 py-1;
   }
@@ -196,9 +181,7 @@
   .stat-value { @apply metric-value; }
   .stat-label { @apply metric-label; }
 
-  /* ══════════════════════════════════════════════════════════
-     RULES — the structural device.
-     ══════════════════════════════════════════════════════════ */
+  
   .rule-hair { border-top: var(--rule-hair) solid hsl(var(--border)); }
   .rule-edge { border-top: var(--rule-edge) solid hsl(var(--border-strong)); }
   .rule-cut  { border-top: var(--rule-cut) solid hsl(var(--border-strong)); }
@@ -218,9 +201,7 @@
     letter-spacing: var(--tracking-label);
   }
 
-  /* ══════════════════════════════════════════════════════════
-     DATA ROWS — lists read as a schedule, divided by hairlines.
-     ══════════════════════════════════════════════════════════ */
+  
   .data-list > * + * {
     border-top: var(--rule-hair) solid hsl(var(--border));
   }
@@ -236,10 +217,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ══════════════════════════════════════════════════════════
-     STATUS — chips carry a state colour and a leading tick, so state
-     is legible without relying on colour alone.
-     ══════════════════════════════════════════════════════════ */
+  
   /* A status tag: square, edged in its own colour, with a leading square
      so state is never carried by hue alone. */
   .chip {
@@ -270,10 +248,7 @@
   .badge-info    { @apply chip-progress; }
   .badge-neutral { @apply chip-idle; }
 
-  /* ══════════════════════════════════════════════════════════
-     GAUGE — progress drawn as a measured bar with tick marks, the way
-     a scale bar is drawn, rather than a rounded pill.
-     ══════════════════════════════════════════════════════════ */
+  
   .gauge {
     @apply relative h-1.5 w-full overflow-hidden bg-muted;
   }
@@ -292,9 +267,7 @@
     );
   }
 
-  /* ══════════════════════════════════════════════════════════
-     BLUEPRINT — texture, used in a small number of places only.
-     ══════════════════════════════════════════════════════════ */
+  
   .blueprint-field {
     background-image:
       linear-gradient(hsl(var(--grid-line) / var(--grid-alpha)) var(--rule-hair), transparent var(--rule-hair)),
@@ -312,9 +285,7 @@
     background-size: 140px 140px, 140px 140px, 28px 28px, 28px 28px;
   }
 
-  /* ══════════════════════════════════════════════════════════
-     NAVIGATION
-     ══════════════════════════════════════════════════════════ */
+  
   .nav-link {
     @apply relative flex h-8 items-center gap-2.5 px-3 text-[13px] font-medium transition-colors;
     color: hsl(var(--sidebar-foreground));
@@ -339,9 +310,7 @@
   .sidebar-link { @apply nav-link; }
   .sidebar-link-active { @apply nav-link nav-link-active; }
 
-  /* ══════════════════════════════════════════════════════════
-     EMPTY STATES — a drawn placeholder, not a giant emoji.
-     ══════════════════════════════════════════════════════════ */
+  
   .empty-state {
     @apply flex flex-col items-center justify-center border border-dashed border-border-strong px-6 py-12 text-center;
   }
@@ -354,10 +323,7 @@
     @apply mt-1 max-w-sm text-sm text-muted-foreground;
   }
 
-  /* ══════════════════════════════════════════════════════════
-     TABLES — set as a schedule: hairline rows, a ruled header, mono
-     figures. No zebra striping.
-     ══════════════════════════════════════════════════════════ */
+  
   .table-responsive { @apply w-full overflow-x-auto; }
 
   .table-container { @apply overflow-hidden border bg-card; }
@@ -400,11 +366,7 @@
   }
 }
 
-/* ══════════════════════════════════════════════════════════════════════
-   CONTROLS
-   Redrawn in the drawing-set language: precise radii, hairline edges,
-   weight carried by tone rather than by heavy fills.
-   ══════════════════════════════════════════════════════════════════════ */
+
 @layer components {
   .btn {
     @apply inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap border border-transparent px-3.5 text-[13px] font-medium transition-colors duration-150;
@@ -438,7 +400,6 @@
   .btn-lg { @apply h-10 px-5 text-sm; }
   .btn-icon { @apply h-9 w-9 p-0; }
 
-  /* ── Forms ── */
   .form-group { @apply mb-4 space-y-1.5; }
 
   .form-label {
@@ -460,7 +421,6 @@
     box-shadow: inset 0 0 0 1px hsl(var(--ring));
   }
 
-  /* ── Dialogs ── */
   .dialog-overlay {
     @apply fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-2 sm:p-4;
     background: hsl(218 24% 6% / 0.58);
@@ -501,7 +461,6 @@
     .dialog-content { max-height: calc(100dvh - 2rem); }
   }
 
-  /* ── Dropdowns ── */
   .dropdown-content {
     @apply z-50 min-w-[9rem] overflow-hidden border border-border-strong bg-popover py-1 text-popover-foreground;
     box-shadow: var(--shadow-float);
@@ -513,7 +472,7 @@
   }
   .dropdown-item:hover { @apply bg-muted; }
 
-  /* ── Progress: the same measured bar as .gauge ── */
+  
   .progress-bar { @apply gauge; }
   .progress-fill { @apply gauge-fill; }
   .progress-fill-success { @apply gauge-fill; background: hsl(var(--state-verified)); }
@@ -521,14 +480,7 @@
   .progress-fill-danger  { @apply gauge-fill; background: hsl(var(--state-overdue)); }
 }
 
-/* ══════════════════════════════════════════════════════════════════════
-   STRUCTIQ — composition devices
 
-   These exist so a dashboard can be built from something other than a
-   grid of cards. Each one is a different way of presenting a relationship,
-   which is the actual subject matter of the product: what blocks what,
-   what is slipping, what is waiting on a person.
-   ══════════════════════════════════════════════════════════════════════ */
 @layer components {
 
   /* ── ATTENTION BAND ───────────────────────────────────────
@@ -579,10 +531,7 @@
     font-family: var(--font-mono);
   }
 
-  /* ── DISCIPLINE BAR ───────────────────────────────────────
-     A labelled quantity read against a common baseline. Used for
-     progress by discipline, workload by team, budget by package. Reads
-     as a schedule of quantities rather than as a chart widget. */
+  
   .bar-row {
     @apply grid grid-cols-[minmax(6rem,9rem)_1fr_auto] items-center gap-3 py-1.5;
   }
@@ -606,10 +555,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ── DEPENDENCY NODE ──────────────────────────────────────
-     One activity in a critical-path chain. The state is carried by the
-     leading rule; float is set in the technical face because it is a
-     measured engineering quantity, not a label. */
+  
   .dep-node {
     @apply relative border bg-card px-3 py-2;
     border-inline-start-width: 3px;
@@ -637,10 +583,7 @@
     border-color: hsl(var(--border-strong));
   }
 
-  /* ── INSIGHT SURFACE ──────────────────────────────────────
-     Something the platform worked out, not something a person verified.
-     The dashed edge is the distinction: a suggestion is drawn in
-     construction line until somebody accepts it. */
+  
   .insight {
     @apply relative px-4 py-3;
     background: hsl(var(--accent-wash));
@@ -665,9 +608,7 @@
     @apply mt-2 text-[13px] leading-relaxed text-foreground/85;
   }
 
-  /* ── TAB NAVIGATION ───────────────────────────────────────
-     For switching view within a page. Marked by a rule beneath rather
-     than a filled pill, so it stays quiet next to real content. */
+  
   .tab-bar {
     @apply flex items-center gap-1 overflow-x-auto;
     border-bottom: var(--rule-hair) solid hsl(var(--border));
@@ -687,8 +628,7 @@
     background: hsl(var(--primary));
   }
 
-  /* ── SEGMENTED CONTROL ────────────────────────────────────
-     For sorting and small mutually-exclusive choices. */
+  
   .segmented {
     @apply inline-flex items-stretch border border-input bg-card;
   }
@@ -720,16 +660,13 @@
     background: hsl(var(--primary));
   }
 
-  /* ── TOOLBAR ──────────────────────────────────────────────
-     The strip of filters and view controls above a table or schedule.
-     One ruled row, controls aligned on a common height. */
+  
   .toolbar {
     @apply flex flex-wrap items-center gap-2 border bg-card px-3 py-2;
   }
   .toolbar-spacer { @apply ms-auto; }
 
-  /* ── KEY / VALUE ──────────────────────────────────────────
-     Technical metadata set as a two-column schedule. */
+  
   .kv {
     @apply grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-[13px];
   }

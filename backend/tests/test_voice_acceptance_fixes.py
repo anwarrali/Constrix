@@ -69,9 +69,6 @@ from app.services.voice_rules_engine import VoiceRulesEngine
 from tests.test_voice_conversation import command, interpret, project_tasks, result
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 def site_report(**overrides):
     """One filed site report, with the fields an answer is allowed to state."""
@@ -123,9 +120,7 @@ def spoken_result(transcript, **overrides):
     return result(**values)
 
 
-# ---------------------------------------------------------------------------
 # 1 & 2. Site reports, and telling them apart from a project summary
-# ---------------------------------------------------------------------------
 
 class LatestSiteReportTests(TestCase):
     """A request for the filed report is answered from the filed report."""
@@ -248,9 +243,7 @@ class SiteReportIsNotAProjectSummaryTests(TestCase):
         )
 
 
-# ---------------------------------------------------------------------------
 # 3. A question, a statement, and a belief are three different things
-# ---------------------------------------------------------------------------
 
 def uncertain(transcript, **overrides):
     values = {
@@ -372,9 +365,7 @@ class UncertaintyIsAQuestionTests(TestCase):
         self.assertIn("Read the whole sentence, not one word", SYSTEM_PROMPT)
 
 
-# ---------------------------------------------------------------------------
 # 4. Who the engineer meant
-# ---------------------------------------------------------------------------
 
 def assignment(transcript, people, tasks=None):
     tasks = tasks or project_tasks()
@@ -532,9 +523,7 @@ class AssignableTeamTests(TestCase):
         self.assertIn("مين", raised.exception.text_ar)
 
 
-# ---------------------------------------------------------------------------
 # 5. A failure that says what failed
-# ---------------------------------------------------------------------------
 
 class ExecutionFeedbackTests(TestCase):
     """The engineer must learn what failed, why, and what to do next."""
@@ -611,9 +600,7 @@ class ExecutionFeedbackTests(TestCase):
         self.assertNotIn("Target task is unavailable", failure.text_ar)
 
 
-# ---------------------------------------------------------------------------
 # 6. The date conversation, in one breath and in three
-# ---------------------------------------------------------------------------
 
 def schedule_action(payload=None, target_id=None):
     return SuggestedAction(
@@ -836,9 +823,7 @@ class DateUpdateTests(TestCase):
         self.assertEqual(second.action_drafts[0].action_type, "CREATE_ISSUE")
 
 
-# ---------------------------------------------------------------------------
 # 7. Conversational state, which all of the above depends on
-# ---------------------------------------------------------------------------
 
 class NoSilentStateTests(TestCase):
     """Whatever happened, the engineer is looking at something."""

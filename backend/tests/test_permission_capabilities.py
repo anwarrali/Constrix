@@ -70,7 +70,6 @@ def _task_count(db, project_id) -> int:
     return db.query(Task).filter(Task.project_id == project_id).count()
 
 
-# --- Defect A: Add Task -----------------------------------------------------------
 
 
 def test_rana_granted_task_create_creates_a_task_and_loses_it_on_revoke(client, db, site, office_admin):
@@ -139,7 +138,6 @@ def test_denying_task_create_to_the_assigned_manager_stops_them(client, db, site
     assert _create(client, _auth(client, manager), project_id).status_code == 200
 
 
-# --- The rest of the task lifecycle -----------------------------------------------
 
 
 def test_task_edit_granted_to_an_engineer_edits_and_deletes(client, db, site, office_admin):
@@ -217,7 +215,6 @@ def test_issue_resolve_lets_an_engineer_manage_somebody_elses_issue(client, db, 
     assert db.get(Issue, issue.id).title == "Edited"
 
 
-# --- Defect B: Delete Project -------------------------------------------------------
 
 
 @pytest.fixture()
@@ -375,7 +372,6 @@ def test_a_party_from_another_project_cannot_be_shared_with(client, db, site):
         db.commit()
 
 
-# --- The editor states the prerequisites the server checks ---------------------------
 
 
 def test_the_catalogue_names_prerequisites(client, office_admin):
@@ -389,7 +385,6 @@ def test_the_catalogue_names_prerequisites(client, office_admin):
     assert set(PREREQUISITES) <= set(BY_CODE)
 
 
-# --- The read side of the catalogue, one row per permission ------------------------
 # For each code: the endpoint whose answer it decides, called as engineer Rana.
 # If her role grants the code there, a person-level deny must close the
 # endpoint at the next request and removing the deny must reopen it; if her

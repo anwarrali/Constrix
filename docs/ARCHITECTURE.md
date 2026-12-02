@@ -452,7 +452,10 @@ performed.**
 4. **~~Heavy work runs in the API process.~~ Resolved.** IFC parsing and
    geometry, ingestion, indexing and agent analysis run on a durable job queue
    in PostgreSQL, on a dedicated `worker` service under Compose; the ceiling is
-   enforced fleet-wide. See [JOBS.md](JOBS.md).
+   enforced fleet-wide. The durable domain-event receipt scheduler is also
+   post-commit, lease-backed and retryable, but currently ticks from an API
+   scheduler process when enabled. See [JOBS.md](JOBS.md) and
+   [DOMAIN_EVENT_WORKER_RUNBOOK.md](DOMAIN_EVENT_WORKER_RUNBOOK.md).
 5. **File storage is host-local.** Uploads live in named Docker volumes, so the
    backend cannot be horizontally scaled as it stands. `PrivateStorage` is a
    Protocol ready for S3/R2 and `PRIVATE_STORAGE_BACKEND` exists, but only the

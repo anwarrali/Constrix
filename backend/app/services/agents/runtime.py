@@ -169,24 +169,16 @@ def run_agent(db: Session, *, user: User, project_id, name: str, persist: bool =
     if run.coverage_reasons:
         run.completeness = "PARTIAL"
     if persist:
-        # Storing is a separate failure domain from analysing. An agent that
-        # reasoned correctly and then hit a database problem must not take the
-        # rest of the pass down with it, so this is caught here rather than
-        # allowed to escape into the orchestrator.
-        savepoint = db.begin_nested() if db.info.get("agent_event_transaction") else None
+        # A savepoint isolates one agent's persistence without taking ownership
+        # of the caller's transaction. Manual API routes and the durable event
+        # worker each commit at their own boundary.
         try:
-            for finding in findings:
-                run.stored_insight_ids.append(str(_store(db, agent, project_id, finding).id))
-            if savepoint is not None:
-                savepoint.commit()
-            else:
-                db.commit()
+            with db.begin_nested():
+                for finding in findings:
+                    run.stored_insight_ids.append(str(_store(db, agent, project_id, finding).id))
+                db.flush()
         except Exception:
             logger.exception("[Agents] %s could not store its findings", name)
-            if savepoint is not None:
-                savepoint.rollback()
-            else:
-                db.rollback()
             run.ok = False
             run.error_code = "PERSIST_FAILED"
             run.error = "The agent produced findings but they could not be stored"

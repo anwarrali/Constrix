@@ -1,5 +1,5 @@
 /**
- * StructIQ brand mark.
+ * Constrix brand mark.
  *
  * The symbol is a chamfered structural frame — the plan of a braced core, the
  * cut corner of a section detail — with a two-node connection tail leaving its
@@ -17,7 +17,6 @@
 
 import { useTranslation } from "react-i18next";
 
-
 type MarkProps = {
   /** Rendered size in px. The mark is on a 32-unit grid and scales cleanly. */
   size?: number;
@@ -34,7 +33,7 @@ type MarkProps = {
  * Below roughly 20px the ring in the tail closes up visually, which is fine —
  * it degrades to a dot and a node, and the silhouette still reads.
  */
-export const StructIQMark = ({
+export const ConstrixMark = ({
   size = 32,
   frameClassName = "text-brand-ink",
   tailClassName = "text-brand-accent",
@@ -46,7 +45,7 @@ export const StructIQMark = ({
     viewBox="0 0 32 32"
     fill="none"
     role="img"
-    aria-label="StructIQ"
+    aria-label="Constrix"
     className={`shrink-0 ${className}`}
   >
     {/* The structural frame: a square with both diagonals cut, drawn as a
@@ -86,7 +85,10 @@ type WordmarkProps = {
  * wordmark is the brand in both locales, which is normal practice for
  * engineering software sold across scripts.
  */
-export const StructIQWordmark = ({ size = 20, className = "" }: WordmarkProps) => (
+export const ConstrixWordmark = ({
+  size = 20,
+  className = "",
+}: WordmarkProps) => (
   <span
     className={`font-semibold leading-none tracking-heading ${className}`}
     style={{ fontSize: size, fontFamily: "Inter, system-ui, sans-serif" }}
@@ -112,7 +114,7 @@ type LockupProps = {
  * header; only the variant changes. That is what stops the product picking up
  * three slightly different logos in three different places.
  */
-export const StructIQLogo = ({
+export const ConstrixLogo = ({
   variant = "compact",
   size = 28,
   inverted = false,
@@ -123,12 +125,14 @@ export const StructIQLogo = ({
   const word = inverted ? "text-white" : "text-brand-ink";
 
   if (variant === "symbol") {
-    return <StructIQMark size={size} frameClassName={frame} className={className} />;
+    return (
+      <ConstrixMark size={size} frameClassName={frame} className={className} />
+    );
   }
 
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <StructIQMark size={size} frameClassName={frame} />
+      <ConstrixMark size={size} frameClassName={frame} />
       <span className="flex flex-col justify-center">
         <span
           className="font-semibold leading-none tracking-heading"
@@ -142,9 +146,14 @@ export const StructIQLogo = ({
             className={`mt-1.5 whitespace-nowrap font-semibold uppercase leading-none ${
               inverted ? "text-white/55" : "text-muted-foreground"
             }`}
-            style={{ fontSize: Math.max(8, size * 0.245), letterSpacing: "0.14em" }}
+            style={{
+              fontSize: Math.max(8, size * 0.245),
+              letterSpacing: "0.14em",
+            }}
           >
-            {t("brand.descriptor", { defaultValue: "Smart Construction Management" })}
+            {t("brand.descriptor", {
+              defaultValue: "Smart Construction Management",
+            })}
           </span>
         )}
       </span>

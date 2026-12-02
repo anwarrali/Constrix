@@ -157,7 +157,6 @@ def codes(result):
     return {finding.code for finding in result.findings}
 
 
-# --- Each agent runs and reports something grounded -------------------------
 
 @pytest.mark.parametrize("agent", sorted(BY_NAME))
 def test_every_agent_runs_without_error(db, world, agent):
@@ -181,7 +180,6 @@ def test_every_finding_carries_evidence_or_declares_uncertainty(db, world, agent
         assert finding.evidence, f"{agent}/{finding.code} asserts without evidence"
 
 
-# --- The findings each agent exists to make ---------------------------------
 
 def test_the_site_report_agent_finds_the_reported_delays(db, world):
     result = run(db, world, "site_report_agent", persist=False)
@@ -331,7 +329,6 @@ def test_a_task_the_agent_reported_on_is_untouched(db, world):
     assert world["overdue"].status is TaskStatus.IN_PROGRESS
 
 
-# --- Findings land where a person already reviews them -----------------------
 
 def test_findings_are_stored_as_reviewable_insights(db, world):
     result = run(db, world, "schedule_risk_agent")

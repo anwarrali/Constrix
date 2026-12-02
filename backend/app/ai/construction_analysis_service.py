@@ -21,35 +21,6 @@ from app.schemas.voice_analysis import (
 )
 
 
-# v4 added the request_kind decision, v5 made a question's topic mandatory, and
-# v6 separates REASONING from QUESTION: "ليش في تأخير؟" needs the dependency
-# graph, the open issues and the schedule combined, which is a different answer
-# shape from reading one task's status.
-#
-# v7 changes what an *incomplete* request produces. The model used to be told to
-# propose nothing when a required field was unsaid, which turned "بدي أرفع مشكلة
-# عن شغل اليوم" — an unmistakable intent — into an unclassifiable utterance and,
-# a step later, an error. It now proposes the action it heard with the unsaid
-# fields left null, and the backend asks for them. v7 also tells the model when
-# a question is already outstanding, so "المهمة السادسة" is read as the answer
-# it is rather than as a fragment.
-# v8 makes the prompt *per speaker*. The old prompt described the platform in
-# prose — "for contractor engineers, actions may include…" — which meant every
-# new operation needed a sentence, and the model was told about operations the
-# person in front of it could not perform. The capability catalogue is now
-# rendered from `app.services.voice_capabilities` for this speaker and this
-# project, with real examples of how people ask, so the assistant generalizes
-# to phrasings nobody wrote down and never offers what the backend would refuse.
-# v9 fixes three misclassifications found in acceptance testing, all of the same
-# shape — a request that had nowhere correct to go, so it went somewhere plausible:
-#   * a filed site report had no topic, so "اعطيني آخر تقرير موقع" came back as a
-#     project summary. LATEST_SITE_REPORT and SITE_REPORTS now exist and the prompt
-#     separates them from PROJECT_PROGRESS and REPORT_READINESS explicitly.
-#   * a hedged belief ("أتوقع إنه في مشكلة") was read as an asserted fact, so a
-#     suspicion was treated as something to record. Uncertainty is now a question.
-#   * "حدّث المهمة" was pinned to progress by an example, so a sentence carrying a
-#     date asked for a percentage. The bare verb still means progress; a sentence
-#     that says what to change is decided by what it says.
 PROMPT_VERSION = "construction_voice_assistant_v10"
 _SYSTEM_PROMPT_TEMPLATE = """You interpret Arabic, Palestinian/Levantine Arabic, English, and mixed-language construction voice notes.
 Return only the supplied strict schema (schema version 2.0). Preserve technical terminology and factual uncertainty.
@@ -315,12 +286,7 @@ class ConstructionVoiceAnalysisService:
             str(item["id"])
             for item in (application_context or {}).get("candidateRecipients", [])
         }
-        # Scrubbed before it is validated. A model that names somebody outside
-        # the project has misheard a name, and failing the entire analysis over
-        # it costs the engineer their whole sentence — where dropping the id
-        # leaves an action the backend simply asks "لمين؟" about. The
-        # validation below still runs, so anything the scrubber misses is
-        # caught rather than executed.
+
         result = scrub_unauthorized_people(result, authorized_people)
         validate_recipient_scope(result, authorized_people)
         result = result.model_copy(update={

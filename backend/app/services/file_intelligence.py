@@ -25,7 +25,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-# --- IDENTIFY ---------------------------------------------------------------
 
 #: Magic-byte signatures, as (offset, bytes) pairs that must all match. This is
 #: the single source of truth: `file_storage._matches_signature` validates a
@@ -104,7 +103,6 @@ def _looks_like_text(content: bytes) -> bool:
         return False
 
 
-# --- THE REGISTRY -----------------------------------------------------------
 
 @dataclass(frozen=True)
 class FormatCapability:
@@ -161,12 +159,13 @@ REGISTRY: dict[str, FormatCapability] = {
         ),
     ),
     "XLSX": FormatCapability(
-        "XLSX", "Excel workbook", text_extractable=False, indexable=False,
+        "XLSX", "Excel workbook", text_extractable=True, indexable=True,
         destination="ingested_files.metadata_json",
         handler="services.ingestion.processors.office",
         limitation=(
-            "Sheet names only. Cell values are not read, so a BOQ or schedule is "
-            "identified and stored, not parsed. That needs a spreadsheet library."
+            "Cell values, formula text and stored cached formula results are read in "
+            "bounded read-only mode. Formulas are never evaluated and visual layout "
+            "such as charts and drawings is not interpreted."
         ),
     ),
     "DXF": FormatCapability(
@@ -215,7 +214,6 @@ def capability_for(format_id: str) -> FormatCapability:
     )
 
 
-# --- CLASSIFY ---------------------------------------------------------------
 
 #: Construction document kinds, and the wording that identifies each. Arabic
 #: terms sit beside English because the platform is used in both, and a

@@ -95,23 +95,24 @@ void main() {
       await tester.pumpWidget(
         _host(FilledButton(onPressed: () {}, child: const Text('Save'))),
       );
-      expect(tester.getSize(find.byType(FilledButton)).height,
-          greaterThanOrEqualTo(48));
+      expect(
+        tester.getSize(find.byType(FilledButton)).height,
+        greaterThanOrEqualTo(48),
+      );
     });
   });
 
   group('brand mark', () {
     testWidgets('renders at the requested size', (tester) async {
-      await tester.pumpWidget(_host(const StructIQMark(size: 48)));
-      expect(tester.getSize(find.byType(StructIQMark)), const Size(48, 48));
+      await tester.pumpWidget(_host(const ConstrixMark(size: 48)));
+      expect(tester.getSize(find.byType(ConstrixMark)), const Size(48, 48));
     });
 
     testWidgets('the wordmark splits Struct / IQ across ink and accent', (
       tester,
     ) async {
-      await tester.pumpWidget(_host(const StructIQWordmark()));
-      final span = tester.widget<Text>(find.byType(Text)).textSpan!
-          as TextSpan;
+      await tester.pumpWidget(_host(const ConstrixWordmark()));
+      final span = tester.widget<Text>(find.byType(Text)).textSpan! as TextSpan;
       final parts = span.children!.cast<TextSpan>();
       expect(parts[0].text, 'Struct');
       expect(parts[0].style!.color, AppColors.brandInk);
@@ -123,7 +124,7 @@ void main() {
       // The Latin wordmark is the brand in both locales; a mirrored lockup
       // would read as a different logo.
       await tester.pumpWidget(
-        _host(const StructIQLogo(), direction: TextDirection.rtl),
+        _host(const ConstrixLogo(), direction: TextDirection.rtl),
       );
       final row = tester.widget<Row>(find.byType(Row).first);
       expect(row.textDirection, TextDirection.ltr);
@@ -289,9 +290,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Arabic text renders in the shared components', (
-      tester,
-    ) async {
+    testWidgets('Arabic text renders in the shared components', (tester) async {
       await tester.pumpWidget(
         _host(
           Column(
@@ -319,8 +318,11 @@ void main() {
         final text = entity.readAsStringSync().toLowerCase();
         if (text.contains('construction field')) offenders.add(entity.path);
       }
-      expect(offenders, isEmpty,
-          reason: 'use the shared StructIQLogo lockup instead');
+      expect(
+        offenders,
+        isEmpty,
+        reason: 'use the shared ConstrixLogo lockup instead',
+      );
     });
   });
 
@@ -350,8 +352,7 @@ void main() {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (accent != null)
-                    Container(width: 3, color: accent),
+                  if (accent != null) Container(width: 3, color: accent),
                   const Expanded(child: Text('Task overdue')),
                   PriorityBadge(priority),
                 ],

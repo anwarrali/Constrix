@@ -209,7 +209,6 @@ def test_the_summary_reports_what_was_analysed(db, processed):
     assert report["skippedReason"] is None
 
 
-# --- Re-running -------------------------------------------------------------
 
 def test_re_running_does_not_duplicate_findings(db, processed):
     service.run_interference_analysis(db, processed["version"].id)
@@ -258,7 +257,6 @@ def test_metadata_quality_findings_keep_full_confidence(db, processed):
     assert quality.confidence == pytest.approx(1.0)
 
 
-# --- What a reviewer is handed ---------------------------------------------
 
 def _listed(db, processed):
     """The reviewer's findings, unwrapped from the page around them.

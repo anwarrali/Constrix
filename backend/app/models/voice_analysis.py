@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID, ENUM as PG_ENUM
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -75,6 +75,12 @@ class VoiceAnalysis(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     retention_policy: Mapped[str] = mapped_column(
         String(30), nullable=False, default="PRESERVE", server_default="PRESERVE",
     )
+    is_saved_update: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false", index=True,
+    )
+    update_category: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    correction_history: Mapped[list | None] = mapped_column(JSONB, nullable=True)
 
     project: Mapped["Project"] = relationship()
     user: Mapped["User"] = relationship(foreign_keys=[user_id])

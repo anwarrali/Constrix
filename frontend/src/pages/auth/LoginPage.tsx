@@ -8,7 +8,7 @@ import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { useAuth } from "../../hooks/useAuth";
 import { ROUTES } from "../../utils/constants";
-import { StructIQLogo } from "../../components/brand/StructIQLogo";
+import { ConstrixLogo } from "../../components/brand/ConstrixLogo";
 
 export const LoginPage = () => {
   const { t } = useTranslation();
@@ -28,7 +28,10 @@ export const LoginPage = () => {
     }
     try {
       const user = await login({ email: identity.trim(), password });
-      navigate(user.mustChangePassword ? ROUTES.CHANGE_PASSWORD : ROUTES.DASHBOARD, { replace: true });
+      navigate(
+        user.mustChangePassword ? ROUTES.CHANGE_PASSWORD : ROUTES.DASHBOARD,
+        { replace: true },
+      );
     } catch (err: unknown) {
       setError(errorMessage(err, t("auth.invalidCredentials")));
     }
@@ -42,27 +45,42 @@ export const LoginPage = () => {
       <div className="mb-7 flex justify-center">
         <Link
           to={ROUTES.HOME}
-          aria-label={t("auth.backToHome", { defaultValue: "StructIQ — back to home" })}
-          title={t("auth.backToHome", { defaultValue: "StructIQ — back to home" })}
+          aria-label={t("auth.backToHome", {
+            defaultValue: "Constrix — back to home",
+          })}
+          title={t("auth.backToHome", {
+            defaultValue: "Constrix — back to home",
+          })}
           className="rounded-control transition-opacity hover:opacity-80"
         >
-          <StructIQLogo variant="full" size={38} />
+          <ConstrixLogo variant="full" size={38} />
         </Link>
       </div>
 
       <div className="text-center">
         <h1 className="text-[1.6rem] font-semibold">{t("auth.loginTitle")}</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">{t("authAside.credentialsHint")}</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          {t("authAside.credentialsHint")}
+        </p>
       </div>
 
       {/* The sheet the form sits on. */}
       <div className="panel relative mt-7 p-6 shadow-lift">
         {/* Corner registration marks — a quiet drafting detail. */}
-        <span aria-hidden className="pointer-events-none absolute -top-px -start-px h-3 w-3 rounded-ss-panel border-s-2 border-t-2 border-accent/70" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-px -end-px h-3 w-3 rounded-ee-panel border-b-2 border-e-2 border-accent/70" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-px -start-px h-3 w-3 rounded-ss-panel border-s-2 border-t-2 border-accent/70"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -bottom-px -end-px h-3 w-3 rounded-ee-panel border-b-2 border-e-2 border-accent/70"
+        />
 
         {error && (
-          <div role="alert" className="mb-5 rounded-control border border-destructive/25 bg-destructive/[0.07] px-3.5 py-2.5 text-sm text-destructive">
+          <div
+            role="alert"
+            className="mb-5 rounded-control border border-destructive/25 bg-destructive/[0.07] px-3.5 py-2.5 text-sm text-destructive"
+          >
             {error}
           </div>
         )}
@@ -99,12 +117,21 @@ export const LoginPage = () => {
           />
 
           <div className="flex justify-end">
-            <Link to={ROUTES.FORGOT_PASSWORD} className="text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+            <Link
+              to={ROUTES.FORGOT_PASSWORD}
+              className="text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+            >
               {t("auth.forgotPassword")}
             </Link>
           </div>
 
-          <Button id="login-submit-btn" type="submit" fullWidth isLoading={isLoading} className="h-11">
+          <Button
+            id="login-submit-btn"
+            type="submit"
+            fullWidth
+            isLoading={isLoading}
+            className="h-11"
+          >
             {t("auth.login")} <ArrowRight size={16} className="rtl-flip" />
           </Button>
         </form>

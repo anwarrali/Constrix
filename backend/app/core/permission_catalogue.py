@@ -88,7 +88,6 @@ def _p(code, group, label, description, *, project_scoped=True,
 
 
 CATALOGUE: tuple[Permission, ...] = (
-    # --- Platform administration -------------------------------------------
     _p("platform.manage_users", "platform", "Manage user accounts",
        "Create, edit, activate and deactivate accounts.",
        project_scoped=False, admin_locked=True),
@@ -129,7 +128,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Open the tasks, documents, models and reports of any project without being on its team.",
        project_scoped=False),
 
-    # --- Project setup ------------------------------------------------------
     _p("project.manage_members", "project", "Manage the project team",
        "Add or remove people from a project and set their role on it.",
        office_only=True, never_external=True, registry=True),
@@ -163,7 +161,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Permanently delete a project and everything recorded against it.", office_only=True, never_external=True,
        registry=True),
 
-    # --- Tasks and scheduling ----------------------------------------------
     # Descriptive entry: `list_tasks` / `get_tasks_by_project` in app.api.tasks
     # do not gate on this code. Visibility is row-level, not role-level — an
     # Engineer sees only tasks they are assigned to, a Consultant Engineer sees
@@ -222,7 +219,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Shift planned dates and cascade the effect downstream.",
        office_only=True),
 
-    # --- Site work ----------------------------------------------------------
     _p("site_visit.schedule", "field", "Schedule site visits",
        "Book a site visit and notify its participants."),
     # Filing a report is field work: the endpoint accepted the Project Manager
@@ -241,7 +237,6 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("issue.create", "field", "Raise issues", "Open a project issue."),
     _p("issue.resolve", "field", "Resolve issues", "Close or resolve a project issue.", office_only=True),
 
-    # --- Client communication ----------------------------------------------
     _p("owner_request.create", "requests", "Submit client requests",
        "Raise a request on behalf of the client."),
     # Descriptive entry: `update_owner_request` in app.api.collaboration checks
@@ -268,7 +263,6 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("design_change.approve", "requests", "Approve design changes",
        "Give a design change its official approval.", office_only=True, never_external=True),
 
-    # --- Models and documents ----------------------------------------------
     # ifc.view / ifc.upload / ifc.manage_version are descriptive entries.
     # Enforcement for IFC endpoints is `can_ifc` in app.services.ifc_policy,
     # which is strictly richer than a role check: it also gates on the
@@ -284,7 +278,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Activate, supersede or remove a model revision."),
     _p("document.upload", "models", "Upload documents", "Add drawings and documents."),
 
-    # --- AI decision support ------------------------------------------------
     # The frontend has always routed Owner to the AI Intelligence page
     # (RoleGuard allows admin/owner/project_manager/engineer/consultant) and the
     # endpoint has always allowed it via the IFC "VIEW" verb; the catalogue entry
@@ -306,7 +299,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Open the project Agents page, run the agents and read their run history.",
        office_only=True),
 
-    # --- Office administration (RBAC v2) ------------------------------------
     # The consulting office configures itself: roles, disciplines and its own
     # settings. Defaults reproduce what the endpoints these replace already
     # required — `/company/settings` was `require_admin`, so is this.
@@ -319,7 +311,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Change office details, branding and report templates.",
        project_scoped=False),
 
-    # --- External parties (RBAC v2) -----------------------------------------
     # A project's client, main contractor and subcontractors are recorded on
     # the project, not in the office's staff directory. Managing them is the
     # same authority that already manages the project team.
@@ -350,7 +341,6 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("project.view_all_disciplines", "models", "See work in every discipline",
        "Read the project's documents, reports and issues without discipline narrowing."),
 
-    # --- Field evidence (RBAC v2) -------------------------------------------
     # These replace `is_worker()` and the main-contractor-engineer reviewer
     # gate. Both are INTENTIONAL behaviour changes — worker accounts are being
     # removed and site engineers take over the submitting side — so the
@@ -362,7 +352,6 @@ CATALOGUE: tuple[Permission, ...] = (
        "Confirm or reject a submitted field evidence package.",
        office_only=True, never_external=True),
 
-    # --- IFC verbs that had no catalogue entry ------------------------------
     # `can_ifc` used to hold these as a private role dict. The defaults below
     # are copied from that dict verbatim so switching the gate over changes
     # nobody's access; an administrator can then configure them.
@@ -381,7 +370,6 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("ifc.manage_link", "models", "Link model elements to work",
        "Connect a model element to a task, issue or document."),
 
-    # --- Opening a project module (RBAC v2) ---------------------------------
     # Four codes that name a question the platform never wrote down: "may this
     # person open the Documents / Site Reports / Issues / Design Changes part
     # of a project at all".
@@ -421,7 +409,6 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("client_portal.view", "requests", "Open the client portal",
        "See the executive project overview prepared for the client."),
 
-    # --- Operations Voice performed with no catalogue permission ------------
     # Four voice capabilities carried `permission_code=None` and were gated by
     # the registry's own role set alone — the second authorization system this
     # redesign removes. Defaults mirror the role sets they replace

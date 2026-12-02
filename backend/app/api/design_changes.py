@@ -167,7 +167,6 @@ def create_design_change(
     )
     db.add(new_change)
     db.flush()
-    # Create affected discipline records
     for discipline in change_data.affected_disciplines:
         aff = DesignChangeAffectedDiscipline(
             design_change_id=new_change.id,
@@ -216,7 +215,6 @@ def create_design_change(
         db, project_id=new_change.project_id, event_type="DESIGN_CHANGE_CREATED",
         entity_type="DESIGN_CHANGE", entity_id=new_change.id, actor_user_id=current_user.id,
         payload={
-            "title": new_change.title,
             "disciplines": sorted(relevant_disciplines),
         },
         correlation_id=f"design_change:{new_change.id}",

@@ -288,7 +288,6 @@ def test_sharing_a_document_does_not_modify_it(db, world):
     assert document.uploaded_by_id == world["manager"].id
 
 
-# --- Every supported entity carries real context -----------------------------
 
 @pytest.mark.parametrize("entity_key,entity_type,expected,recipient_key", [
     # The Task row goes to its own assignee: an unassigned Engineer legitimately

@@ -47,6 +47,7 @@ from app.services.voice_action_policy import action_risk
 #: Categories exist for one reason: to group the rendered capability list so a
 #: speaker's prompt reads as sections rather than as thirty flat lines.
 TASKS = "tasks"
+PROJECTS = "projects"
 ISSUES = "issues"
 REPORTS = "reports"
 MESSAGING = "messaging"
@@ -110,7 +111,12 @@ DESTRUCTIVE: frozenset[SuggestedActionType] = frozenset({
 
 
 CAPABILITIES: tuple[Capability, ...] = (
-    # -- tasks --------------------------------------------------------------
+    Capability(
+        SuggestedActionType.CREATE_PROJECT, PROJECTS,
+        "create a new construction project",
+        ("أنشئ مشروع جديد اسمه عمارة النور", "create a new project called Al Noor Building"),
+        "platform.create_project",
+    ),
     Capability(
         SuggestedActionType.CREATE_TASK, TASKS,
         "add a new task to the project",
@@ -215,7 +221,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         "task.add_note",
         needs_task=True,
     ),
-    # -- issues -------------------------------------------------------------
     Capability(
         SuggestedActionType.CREATE_ISSUE, ISSUES,
         "record a problem on site",
@@ -246,7 +251,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         needs_issue=True,
         requires_project_management=True,
     ),
-    # -- field evidence and reports ----------------------------------------
     Capability(
         SuggestedActionType.CREATE_FIELD_SUBMISSION, REPORTS,
         "record what was done on site for the engineer to verify",
@@ -271,7 +275,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         ("في تغيير بمسار الكهرباء", "report a design change on the duct routing"),
         "design_change.propose",
     ),
-    # -- messaging ----------------------------------------------------------
     Capability(
         SuggestedActionType.SEND_PROJECT_MESSAGE, MESSAGING,
         "send a message to someone on the project",
@@ -299,7 +302,6 @@ CAPABILITIES: tuple[Capability, ...] = (
         "task.comment",
         needs_task=True,
     ),
-    # -- reviews ------------------------------------------------------------
     Capability(
         SuggestedActionType.PREPARE_CONSULTANT_REVIEW, REVIEWS,
         "record a consultant's review decision",
@@ -375,6 +377,9 @@ def is_available(
         db, user, project_id
     ):
         return False
+    if capability.action == SuggestedActionType.CREATE_SITE_REPORT_DRAFT:
+        from app.services import work_scope
+        return work_scope.sees_all_tasks(db, user, project_id) or work_scope.is_site_engineer(db, user, project_id)
     if capability.membership_flag and not _has_membership_flag(
         db, user, project_id, capability.membership_flag
     ):
@@ -400,7 +405,7 @@ def render_catalogue(capabilities: list[Capability]) -> str:
     if not capabilities:
         return "This speaker currently has no executable capabilities. Answer questions only."
     lines = ["CAPABILITIES YOU MAY PROPOSE FOR THIS SPEAKER (nothing else is executable):"]
-    for category in (TASKS, ISSUES, REPORTS, MESSAGING, REVIEWS):
+    for category in (PROJECTS, TASKS, ISSUES, REPORTS, MESSAGING, REVIEWS):
         group = [item for item in capabilities if item.category == category]
         if not group:
             continue

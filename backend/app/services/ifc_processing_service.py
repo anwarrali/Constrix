@@ -367,6 +367,7 @@ def process_version(db: Session, version_id, actor_id=None) -> None:
             payload={
                 "compatibilityFindingCodes": [item.code for item in compatibility_findings],
                 "elementCount": len(parsed.elements),
+                **({"parentVersionId": str(version.parent_version_id)} if version.parent_version_id else {}),
             },
             correlation_id=f"ifc:{version.id}",
             idempotency_key=f"IFC_PROCESSED:{version.id}",

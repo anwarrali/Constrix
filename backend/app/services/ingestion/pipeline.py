@@ -68,7 +68,6 @@ registry = build_registry()
 CLASSIFY_HEAD_BYTES = 1024 * 1024
 
 
-# --- REGISTER ---------------------------------------------------------------
 
 def _storage_key(filename: str) -> str:
     return f"{INGEST_CATEGORY}/{uuid.uuid4()}_{filename}"
@@ -242,7 +241,6 @@ def register_bytes(
     return file
 
 
-# --- QUEUE ------------------------------------------------------------------
 
 def queue(db: Session, file: IngestedFile) -> IngestionJob:
     """Move a classified file into the queue and record the job.
@@ -281,7 +279,6 @@ def queue(db: Session, file: IngestedFile) -> IngestionJob:
     return job
 
 
-# --- PROCESS ----------------------------------------------------------------
 
 def _settle(db: Session, file: IngestedFile, job: IngestionJob | None,
             outcome: ProcessorOutcome, started: float) -> None:

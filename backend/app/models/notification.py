@@ -65,7 +65,6 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     requires_action: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false", index=True)
     action_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
-    # --- Smart notification fields ------------------------------------------
     # Kept deliberately small: `category` already carries the DIRECT / WORKFLOW
     # / REMINDER / DEADLINE grouping (it is a plain String, so no new enum and
     # no migration is needed to name another one), and `related_entity_*`

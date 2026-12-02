@@ -105,7 +105,6 @@ def search(db, world, query, k=5):
     )
 
 
-# --- The schema -------------------------------------------------------------
 
 def test_the_embedding_column_is_a_real_vector_of_the_configured_width(db):
     row = db.execute(text(
@@ -137,7 +136,6 @@ def test_the_application_store_is_the_pgvector_one():
     assert isinstance(get_vector_store(), PgVectorStore)
 
 
-# --- Round trip -------------------------------------------------------------
 
 def test_a_vector_survives_the_round_trip_through_the_column(db, world):
     store_texts(db, world, ["Retention is five per cent."])
@@ -158,7 +156,6 @@ def test_the_recorded_dimension_matches_the_column(db, world):
     assert stored.embedding_model == STUB_MODEL
 
 
-# --- Ordering, now done by PostgreSQL ---------------------------------------
 
 def test_the_most_relevant_chunk_comes_back_first(db, world):
     store_texts(db, world, [
@@ -197,7 +194,6 @@ def test_the_limit_is_applied_by_the_database(db, world, monkeypatch):
     assert len(search(db, world, "concrete", k=3)) == 3
 
 
-# --- The dimension is enforced by the schema --------------------------------
 
 def test_a_mismatched_vector_is_refused_before_it_reaches_the_driver(db, world):
     store = PgVectorStore()
@@ -249,7 +245,6 @@ def test_an_empty_chunk_list_does_not_trip_the_dimension_check(db, world):
     ) == 0
 
 
-# --- Iterative scan ---------------------------------------------------------
 
 def test_iterative_scan_is_set_for_the_transaction(db, world):
     """Filtered HNSW post-filters by default, so a selective filter silently
@@ -283,7 +278,6 @@ def test_every_accepted_mode_is_a_real_pgvector_value(db, world):
     db.rollback()
 
 
-# --- Scoping still holds ----------------------------------------------------
 
 def test_an_empty_readable_set_still_means_zero_not_all(db, world):
     """The invariant that matters most, re-checked against the new backend."""
@@ -326,7 +320,6 @@ def test_deleting_a_source_removes_its_chunks(db, world):
     ).count() == 0
 
 
-# --- The shared stub --------------------------------------------------------
 
 def test_the_stub_pads_to_the_column_width_without_changing_ranking(db, world):
     """Zeros contribute nothing to a dot product or a norm, so the padded

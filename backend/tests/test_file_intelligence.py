@@ -122,7 +122,6 @@ def test_the_signature_gate_still_rejects_a_disguised_file():
     assert not _matches_signature(".png", JPEG)
 
 
-# --- Identification ---------------------------------------------------------
 
 @pytest.mark.parametrize("content, expected", [
     (PDF, "PDF"), (PNG, "PNG"), (JPEG, "JPEG"), (WEBP, "WEBP"), (WAV, "WAV"),
@@ -152,7 +151,6 @@ def test_ifc_is_recognised_despite_a_byte_order_mark_and_leading_whitespace():
     assert identify_format(b"\xef\xbb\xbf\n  " + IFC) == "IFC"
 
 
-# --- The registry -----------------------------------------------------------
 
 def test_every_registered_format_either_has_a_destination_or_explains_why_not():
     """The gate's "extracted information has a clear destination", enforced.
@@ -195,18 +193,18 @@ def test_dwg_is_declared_as_stored_but_not_extracted():
     assert "DXF" in dwg.limitation
 
 
-def test_a_spreadsheet_is_honest_about_not_being_parsed():
-    """Sheet names are read now; the numbers still are not, and it says so.
+def test_a_spreadsheet_is_honest_about_what_is_read():
+    """Cell values are read now (openpyxl, read-only); formulas never run.
 
-    Updated when the ingestion pipeline gave XLSX a real (if shallow) reader:
-    the workbook part is opened for its sheet names, so a destination exists.
-    The assertion that matters is unchanged — a BOQ is identified, not parsed.
+    Updated when XLSX gained a cell reader for RAG. The honesty that matters
+    moved: the limitation must say formulas are not evaluated and that charts
+    and drawings are not interpreted.
     """
     xlsx = capability_for("XLSX")
     assert xlsx.destination == "ingested_files.metadata_json"
-    assert xlsx.indexable is False
-    assert "BOQ" in xlsx.limitation
-    assert "Cell values are not read" in xlsx.limitation
+    assert xlsx.indexable is True
+    assert "Formulas are never evaluated" in xlsx.limitation
+    assert "charts" in xlsx.limitation
 
 
 def test_a_word_document_now_declares_the_text_it_can_actually_give_up():
@@ -236,7 +234,6 @@ def test_auxiliary_formats_are_deliberately_outside_the_registry():
     assert not AUXILIARY_FORMATS & set(REGISTRY)
 
 
-# --- Classification ---------------------------------------------------------
 
 def classify(**kwargs) -> Classification:
     kwargs.setdefault("filename", None)

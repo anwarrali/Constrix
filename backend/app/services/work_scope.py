@@ -54,9 +54,6 @@ ALL_DISCIPLINES = "project.view_all_disciplines"
 ALL_TASKS = "task.view_all"
 
 
-# ---------------------------------------------------------------------------
-# Discipline scope
-# ---------------------------------------------------------------------------
 
 def sees_all_disciplines(db: Session, user: User, project_id: uuid.UUID) -> bool:
     """Whether this person's view is *not* narrowed to their own disciplines.
@@ -106,9 +103,6 @@ def task_is_in_scope(db: Session, user: User, project_id, task: Task | None) -> 
     return (task.discipline or None) in codes
 
 
-# ---------------------------------------------------------------------------
-# Task scope
-# ---------------------------------------------------------------------------
 
 def sees_all_tasks(db: Session, user: User, project_id: uuid.UUID) -> bool:
     return has_permission(db, user, ALL_TASKS, project_id)
@@ -202,9 +196,6 @@ def report_discipline_id(db: Session, user: User, project_id, task: Task | None)
     return None
 
 
-# ---------------------------------------------------------------------------
-# Responsibility on a project
-# ---------------------------------------------------------------------------
 
 def is_site_engineer(db: Session, user: User, project_id: uuid.UUID) -> bool:
     """Whether this person carries site responsibility on this project.

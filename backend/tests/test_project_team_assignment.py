@@ -132,7 +132,6 @@ def _assign(db, world, person, *, site_engineer=False, actor="admin"):
     return add_project_member(world["project"].id, payload, db=db, current_user=world[actor])
 
 
-# --- Who the administrator is offered --------------------------------------
 
 def test_consultant_role_accounts_are_offered_under_their_role(db, world):
     """Both consultant shapes are found by filtering on the role each holds."""
@@ -163,7 +162,6 @@ def test_unfiltered_list_includes_every_assignable_account(db, world):
             world["engineer"].id} <= offered
 
 
-# --- What the assignment endpoint accepts -----------------------------------
 
 def test_project_wide_consultant_can_be_assigned(db, world):
     member = _assign(db, world, "pure_consultant")

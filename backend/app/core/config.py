@@ -1,8 +1,7 @@
-# app/core/config.py
 import os
 from typing import Optional
 from pydantic import model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #: Deployments where development-only switches may be turned on. `qa` is the
 #: internal QA environment; `staging` is deliberately absent — it is the
@@ -10,7 +9,11 @@ from pydantic_settings import BaseSettings
 DEVELOPMENT_ENVIRONMENTS = frozenset({"development", "local", "test", "qa"})
 
 class Settings(BaseSettings):
-    # JWT Settings
+    # The repository's .env files also carry deployment/frontend keys. They are
+    # not application settings and must not prevent Alembic or tests from
+    # importing the model; every declared backend setting remains validated.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -40,7 +43,7 @@ class Settings(BaseSettings):
         "VOICE_TRANSCRIPT_SIMULATION_ENABLED", "false"
     ).lower() == "true"
     VOICE_MAX_FILE_MB: int = int(os.getenv("VOICE_MAX_FILE_MB", "25"))
-    VOICE_MAX_DURATION_SECONDS: int = int(os.getenv("VOICE_MAX_DURATION_SECONDS", "180"))
+    VOICE_MAX_DURATION_SECONDS: int = int(os.getenv("VOICE_MAX_DURATION_SECONDS", "600"))
     VOICE_AUDIO_RETENTION_DAYS: int = int(os.getenv("VOICE_AUDIO_RETENTION_DAYS", "30"))
     VOICE_MIN_EXECUTION_CONFIDENCE: float = float(
         os.getenv("VOICE_MIN_EXECUTION_CONFIDENCE", "0.80")
@@ -70,6 +73,41 @@ class Settings(BaseSettings):
     #: queues, and turning that on is an operator's decision rather than a
     #: deployment default. See `services/agents/event_subscriber.py`.
     AGENT_AUTO_ANALYSIS_ENABLED: bool = os.getenv("AGENT_AUTO_ANALYSIS_ENABLED", "false").lower() == "true"
+    #: The Project Intelligence Agent: a language model that reads the whole
+    #: project (tasks, site reports, issues, design changes) together with the
+    #: specification passages retrieved from pgvector, and reports cross-source
+    #: problems the rule-based agents cannot see. Off by default because every
+    #: run sends project data to the model provider; see
+    #: `services/agents/intelligence.py`.
+    AI_REASONING_AGENT_ENABLED: bool = os.getenv("AI_REASONING_AGENT_ENABLED", "false").lower() == "true"
+    AI_REASONING_MODEL: str = os.getenv(
+        "AI_REASONING_MODEL", os.getenv("OPENAI_RAG_MODEL", "gpt-4.1-mini")
+    )
+    AI_REASONING_MAX_FINDINGS: int = int(os.getenv("AI_REASONING_MAX_FINDINGS", "8"))
+    #: Durable domain-event processing is deployed disabled, migrated, observed,
+    #: and then enabled explicitly. Event emission remains transactional while
+    #: this is off; committed rows simply stay pending.
+    DOMAIN_EVENT_WORKER_ENABLED: bool = os.getenv(
+        "DOMAIN_EVENT_WORKER_ENABLED", "false"
+    ).lower() == "true"
+    DOMAIN_EVENT_WORKER_INTERVAL_SECONDS: int = int(os.getenv(
+        "DOMAIN_EVENT_WORKER_INTERVAL_SECONDS", "10"
+    ))
+    DOMAIN_EVENT_WORKER_BATCH_SIZE: int = int(os.getenv(
+        "DOMAIN_EVENT_WORKER_BATCH_SIZE", "20"
+    ))
+    DOMAIN_EVENT_LEASE_SECONDS: int = int(os.getenv(
+        "DOMAIN_EVENT_LEASE_SECONDS", "300"
+    ))
+    DOMAIN_EVENT_MAX_ATTEMPTS: int = int(os.getenv(
+        "DOMAIN_EVENT_MAX_ATTEMPTS", "5"
+    ))
+    DOMAIN_EVENT_BACKOFF_BASE_SECONDS: int = int(os.getenv(
+        "DOMAIN_EVENT_BACKOFF_BASE_SECONDS", "10"
+    ))
+    DOMAIN_EVENT_BACKOFF_MAX_SECONDS: int = int(os.getenv(
+        "DOMAIN_EVENT_BACKOFF_MAX_SECONDS", "900"
+    ))
     # `RBAC_REQUIRE_DB_ROLES` stood here and is retired: every account holds a
     # database role because `users.org_role_id` is NOT NULL.
     IFC_FEATURE_ENABLED: bool = os.getenv("IFC_FEATURE_ENABLED", "true").lower() == "true"
@@ -100,7 +138,6 @@ class Settings(BaseSettings):
     #: ceiling rather than a throughput dial; see `app.services.jobs.queue`.
     IFC_MAX_CONCURRENT_PROCESSING: int = int(os.getenv("IFC_MAX_CONCURRENT_PROCESSING", "2"))
     IFC_ENGINEER_UPLOAD_ENABLED: bool = os.getenv("IFC_ENGINEER_UPLOAD_ENABLED", "false").lower() == "true"
-    # --- Background jobs ----------------------------------------------------
     # The durable queue heavy work runs on (app/services/jobs/). How many jobs
     # run at once is IFC_MAX_CONCURRENT_PROCESSING, enforced across every
     # worker process together rather than per process.
@@ -123,7 +160,6 @@ class Settings(BaseSettings):
     # development default; an S3/R2 backend plugs in behind the same interface.
     PRIVATE_STORAGE_BACKEND: str = os.getenv("PRIVATE_STORAGE_BACKEND", "local")
 
-    # --- Unified file ingestion ---------------------------------------------
     # The common entry point for documents, drawings, models and design
     # packages. See app/services/ingestion/ and docs/FILE_INGESTION.md.
     #
@@ -159,7 +195,6 @@ class Settings(BaseSettings):
     REMINDER_SCHEDULER_ENABLED: bool = os.getenv("REMINDER_SCHEDULER_ENABLED", "true").lower() == "true"
     REMINDER_SCHEDULER_INTERVAL_SECONDS: int = int(os.getenv("REMINDER_SCHEDULER_INTERVAL_SECONDS", "300"))
 
-    # --- Step-up authentication (OTP) ---------------------------------------
     # Every security threshold lives here rather than being spelled out at the
     # call sites, so tightening a limit is a configuration change, not a hunt
     # through the codebase.
@@ -195,7 +230,6 @@ class Settings(BaseSettings):
     #: *not* development — a development-only switch needs it said out loud.
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "").strip().lower()
 
-    # --- Realtime (Server-Sent Events) --------------------------------------
     # Keeps an open application synchronized. Distinct from push: SSE is for a
     # tab that is already open, FCM is for reaching someone who is elsewhere.
     # With this off, the stream endpoints report unavailable and every REST
@@ -217,7 +251,6 @@ class Settings(BaseSettings):
     #: listener — safe only because events are hints and the client refetches.
     REALTIME_MAX_QUEUE: int = int(os.getenv("REALTIME_MAX_QUEUE", "100"))
 
-    # --- RAG (document question answering) ----------------------------------
     # Off by default, and the application must start cleanly with it off:
     # every RAG route reports itself unavailable rather than erroring, and no
     # other feature observes any difference.
@@ -256,7 +289,6 @@ class Settings(BaseSettings):
     #: default post-filtering behaviour. Empty disables the setting entirely,
     #: which is what a deployment on pgvector < 0.8 needs.
     RAG_HNSW_ITERATIVE_SCAN: str = os.getenv("RAG_HNSW_ITERATIVE_SCAN", "strict_order")
-    # --- Re-embedding and index maintenance ---------------------------------
 
     #: How long a row may sit in INDEXING before the reaper treats the run as
     #: dead. Must comfortably exceed the slowest legitimate index — a 300-page
@@ -289,7 +321,6 @@ class Settings(BaseSettings):
     #: embedding calls.
     RAG_MAX_PAGES: int = int(os.getenv("RAG_MAX_PAGES", "300"))
 
-    # --- MCP tool surface ---------------------------------------------------
     # Exposes the existing AI tool layer over the Model Context Protocol, one
     # server per project. Off by default: it is a new externally-reachable
     # protocol, and turning one on is an operator's decision rather than a
@@ -315,7 +346,6 @@ class Settings(BaseSettings):
         os.getenv("MCP_RATE_LIMIT_WINDOW_SECONDS", "60")
     )
 
-    # --- MCP client tokens --------------------------------------------------
     # Long-lived, project-scoped credentials for desktop MCP clients, which run
     # for weeks and cannot refresh a minutes-long access token. Always bounded:
     # a credential with no end is one nobody gets round to revoking.
@@ -344,7 +374,7 @@ class Settings(BaseSettings):
     PUSH_TIMEOUT_SECONDS: float = float(os.getenv("PUSH_TIMEOUT_SECONDS", "10"))
     #: Must match the channel the Flutter app creates at startup. Android 8+
     #: drops a notification whose channel id does not exist on the device.
-    PUSH_ANDROID_CHANNEL_ID: str = os.getenv("PUSH_ANDROID_CHANNEL_ID", "structiq_default")
+    PUSH_ANDROID_CHANNEL_ID: str = os.getenv("PUSH_ANDROID_CHANNEL_ID", "Constrix_default")
     #: Icon shown on browser notifications, resolved against FRONTEND_URL.
     PUSH_WEB_ICON_PATH: str = os.getenv("PUSH_WEB_ICON_PATH", "/favicon.svg")
     #: Deliver on the calling thread instead of a background one. For tests and
@@ -358,12 +388,10 @@ class Settings(BaseSettings):
         "NOTIFICATION_DEV_TEST_ENABLED", "false"
     ).lower() == "true"
 
-    # --- Login brute-force protection ---------------------------------------
     # The audit found no rate limiting of any kind; these are the first.
     LOGIN_MAX_ATTEMPTS: int = int(os.getenv("LOGIN_MAX_ATTEMPTS", "10"))
     LOGIN_ATTEMPT_WINDOW_MINUTES: int = int(os.getenv("LOGIN_ATTEMPT_WINDOW_MINUTES", "15"))
     
-    # Database
     DATABASE_URL: str
 
     @model_validator(mode="after")
@@ -399,6 +427,28 @@ class Settings(BaseSettings):
             raise ValueError("JOB_MAX_ATTEMPTS must be between 1 and 10")
         if self.JOB_MAX_EXECUTION_SECONDS < 1:
             raise ValueError("JOB_MAX_EXECUTION_SECONDS must be positive")
+        if not 1 <= self.DOMAIN_EVENT_WORKER_INTERVAL_SECONDS <= 3600:
+            raise ValueError(
+                "DOMAIN_EVENT_WORKER_INTERVAL_SECONDS must be between 1 and 3600"
+            )
+        if not 1 <= self.DOMAIN_EVENT_WORKER_BATCH_SIZE <= 1000:
+            raise ValueError("DOMAIN_EVENT_WORKER_BATCH_SIZE must be between 1 and 1000")
+        if not 30 <= self.DOMAIN_EVENT_LEASE_SECONDS <= 86400:
+            raise ValueError("DOMAIN_EVENT_LEASE_SECONDS must be between 30 and 86400")
+        if not 1 <= self.DOMAIN_EVENT_MAX_ATTEMPTS <= 100:
+            raise ValueError("DOMAIN_EVENT_MAX_ATTEMPTS must be between 1 and 100")
+        if not 1 <= self.DOMAIN_EVENT_BACKOFF_BASE_SECONDS <= 86400:
+            raise ValueError(
+                "DOMAIN_EVENT_BACKOFF_BASE_SECONDS must be between 1 and 86400"
+            )
+        if not (
+            self.DOMAIN_EVENT_BACKOFF_BASE_SECONDS
+            <= self.DOMAIN_EVENT_BACKOFF_MAX_SECONDS
+            <= 604800
+        ):
+            raise ValueError(
+                "DOMAIN_EVENT_BACKOFF_MAX_SECONDS must be at least the base and at most 604800"
+            )
         # Refuse to boot on a step-up configuration that would be insecure,
         # rather than silently accepting it: a one-digit code or a step-up
         # window measured in hours defeats the point of the whole feature.
@@ -480,7 +530,4 @@ class Settings(BaseSettings):
             raise ValueError("REALTIME_MAX_QUEUE must be between 10 and 10000")
         return self
     
-    class Config:
-        env_file = ".env"
-
 settings = Settings()

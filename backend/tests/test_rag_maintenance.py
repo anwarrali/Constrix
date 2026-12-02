@@ -146,7 +146,6 @@ def _purge(db, project_ids, user_ids):
     db.commit()
 
 
-# --- builders ---------------------------------------------------------------
 
 
 def make_document(db, project, owner, *, status=ingestion.STATUS_READY, title="Contract"):
@@ -197,7 +196,6 @@ def chunks_for(db, source):
     return db.query(DocumentChunk).filter(column == source.id).all()
 
 
-# --- Staleness detection ----------------------------------------------------
 
 def test_a_source_on_the_current_model_is_not_stale(db, world):
     document = make_document(db, world["a"], world["manager"])
@@ -270,7 +268,6 @@ def test_the_summary_never_counts_another_projects_chunks(db, world):
     assert summary["staleChunks"] == 0
 
 
-# --- Source selection -------------------------------------------------------
 
 def test_the_stale_scope_selects_only_outdated_sources(db, world):
     current = make_document(db, world["a"], world["manager"], title="Current")
@@ -333,7 +330,6 @@ def test_an_unknown_scope_is_refused(db, world):
         maintenance.eligible_sources(db, world["a"].id, scope="EVERYTHING")
 
 
-# --- Job creation and duplicate prevention ----------------------------------
 
 def test_requesting_a_reindex_records_what_it_will_do(db, world):
     stale = make_document(db, world["a"], world["manager"])
@@ -569,7 +565,6 @@ def test_the_recovery_report_counts_what_it_touched(db, world, monkeypatch):
     assert any(str(document.id) in detail for detail in after.details)
 
 
-# --- The API ----------------------------------------------------------------
 
 def _request(db, world, user, project=None, scope=None):
     return rag_api.reindex_project(
@@ -685,7 +680,6 @@ def test_an_explicit_scope_is_honoured(db, world, no_pool):
     assert failed.id
 
 
-# --- The run ----------------------------------------------------------------
 
 def test_a_run_over_a_project_with_nothing_stale_completes_immediately(db, world):
     document = make_document(db, world["a"], world["manager"])
@@ -735,7 +729,6 @@ def test_a_run_past_the_attempt_limit_gives_up(db, world, monkeypatch):
     assert settled.failure_code == maintenance.ERROR_ATTEMPT_LIMIT
 
 
-# --- Per-source outcomes ----------------------------------------------------
 
 def test_a_source_that_vanished_is_skipped_not_failed(db, world):
     outcome = maintenance.reindex_source(
@@ -783,7 +776,6 @@ def test_a_failing_source_is_reported_and_leaves_the_session_usable(db, world):
     assert document.index_status == ingestion.STATUS_FAILED
 
 
-# --- Concurrency ------------------------------------------------------------
 
 def test_the_run_is_queued_on_the_shared_job_queue(no_background_pool):
     """Not a new executor. `IFC_MAX_CONCURRENT_PROCESSING` stays one ceiling."""

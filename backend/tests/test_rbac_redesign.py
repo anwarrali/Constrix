@@ -159,9 +159,6 @@ def migrated(db, legacy_world):
     return {**legacy_world, "report": report}
 
 
-# ---------------------------------------------------------------------------
-# Where everybody lands
-# ---------------------------------------------------------------------------
 
 #: The office role each legacy account must end up on.
 LANDS_ON = {
@@ -200,9 +197,6 @@ def test_external_accounts_hold_none_of_the_office_authority(db, migrated):
         assert not {code for code in granted if BY_CODE[code].office_only}, key
 
 
-# ---------------------------------------------------------------------------
-# Worker removal
-# ---------------------------------------------------------------------------
 
 def test_worker_accounts_survive_with_no_permissions(db, migrated):
     worker = migrated["worker_a"]
@@ -230,9 +224,6 @@ def test_field_evidence_permission_replaces_the_worker_role(db, migrated):
     assert not has_permission(db, migrated["worker_a"], "field_evidence.submit", project_id)
 
 
-# ---------------------------------------------------------------------------
-# Internal vs external
-# ---------------------------------------------------------------------------
 
 def test_contractor_engineers_become_external_participants(db, migrated):
     member = db.query(ProjectMember).filter(
@@ -325,9 +316,7 @@ def test_contractor_document_access_is_carried_over_explicitly(db, migrated):
     assert shared == {document.id for document in migrated["documents"]}
 
 
-# ---------------------------------------------------------------------------
 # Roles: configurable, and bounded
-# ---------------------------------------------------------------------------
 
 def test_a_new_role_grants_a_permission_with_no_code_change(db, migrated):
     """Acceptance criterion 1, executed.
@@ -426,9 +415,6 @@ def test_the_backfill_folds_retired_role_overrides_into_the_roles(db, legacy_wor
     assert granted not in rbac.role_permission_codes(db, office_staff.id)
 
 
-# ---------------------------------------------------------------------------
-# Disciplines
-# ---------------------------------------------------------------------------
 
 def test_one_person_can_cover_two_disciplines(db, migrated):
     """The structure `EngineerProfile.discipline` could not express."""
@@ -482,9 +468,6 @@ def test_discipline_is_never_an_input_to_a_permission_check(db, migrated):
     assert civil == electrical
 
 
-# ---------------------------------------------------------------------------
-# Site engineers
-# ---------------------------------------------------------------------------
 
 def test_a_project_supports_several_site_engineers_of_different_disciplines(db, migrated):
     members = db.query(ProjectMember).filter(
@@ -505,9 +488,6 @@ def test_a_project_supports_several_site_engineers_of_different_disciplines(db, 
     assert disciplines == {"civil", "electrical"}
 
 
-# ---------------------------------------------------------------------------
-# Backfill mechanics
-# ---------------------------------------------------------------------------
 
 def test_the_backfill_is_idempotent(db, migrated):
     before = {
@@ -555,9 +535,6 @@ def test_a_contractor_organization_is_a_label_not_a_parent(db, migrated):
     assert not hasattr(party, "organization_id")
 
 
-# ---------------------------------------------------------------------------
-# Catalogue integrity
-# ---------------------------------------------------------------------------
 
 def test_every_template_permission_exists_in_the_catalogue():
     for template in TEMPLATES:

@@ -8,10 +8,10 @@ import { create } from "zustand";
  * blocked site data) fall back to the defaults instead of breaking the shell.
  */
 
-const RAIL_KEY = "structiq.rail.collapsed";
-const GROUPS_KEY = "structiq.nav.folded";
+const RAIL_KEY = "Constrix.rail.collapsed";
+const GROUPS_KEY = "Constrix.nav.folded";
 
-const read = <T,>(key: string, fallback: T): T => {
+const read = <T>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key);
     return raw === null ? fallback : (JSON.parse(raw) as T);
@@ -46,7 +46,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   },
   toggleGroup: (id) => {
     const folded = get().foldedGroups;
-    const foldedGroups = folded.includes(id) ? folded.filter((g) => g !== id) : [...folded, id];
+    const foldedGroups = folded.includes(id)
+      ? folded.filter((g) => g !== id)
+      : [...folded, id];
     write(GROUPS_KEY, foldedGroups);
     set({ foldedGroups });
   },

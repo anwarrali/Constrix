@@ -60,9 +60,6 @@ CANDIDATE_THRESHOLD = 0.18
 MAX_CANDIDATES = 5
 
 
-# ---------------------------------------------------------------------------
-# Text normalization
-# ---------------------------------------------------------------------------
 
 #: Arabic diacritics, superscript alef, and tatweel. Speech-to-text emits these
 #: inconsistently — the same dictated word arrives voweled in one utterance and
@@ -106,9 +103,6 @@ def tokens(value: str | None) -> set[str]:
     return {token for token in normalized.split() if len(token) > 1}
 
 
-# ---------------------------------------------------------------------------
-# Construction lexicon
-# ---------------------------------------------------------------------------
 
 #: concept id -> surface forms, already normalized by `normalize()`.
 #:
@@ -216,9 +210,6 @@ def concepts(value: str | None) -> set[str]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Scoring
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class SpokenReference:
@@ -559,9 +550,6 @@ def match_task(
     return MatchOutcome(None, ranked[: min(3, limit)], best.score)
 
 
-# ---------------------------------------------------------------------------
-# Positional references
-# ---------------------------------------------------------------------------
 #
 # "المهمة السادسة" is how people refer to work they are looking at on a screen,
 # and it is invisible to everything above: the scorer compares *words*, and the

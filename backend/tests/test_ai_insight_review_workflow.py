@@ -144,7 +144,6 @@ def _list(db, world, actor="manager", **kwargs):
     return list_insights(world["project"].id, db=db, current_user=world[actor], **kwargs)
 
 
-# --- The regression -------------------------------------------------------
 
 def test_review_queue_shows_only_the_current_revision(db, world):
     """Two rows exist; the reviewer sees the one that is still actionable."""
@@ -176,7 +175,6 @@ def test_overview_counts_match_the_listed_queue(db, world):
     assert overview["openInsights"] == len(_list(db, world))
 
 
-# --- The four actions -----------------------------------------------------
 
 def _review(db, world, status, note=None):
     return review_insight(world["project"].id, world["live"].id,

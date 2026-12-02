@@ -18,6 +18,7 @@ OpenAI is stubbed throughout; no test makes a network call or needs a key.
 from __future__ import annotations
 
 import uuid
+import shutil
 from pathlib import Path
 
 import pytest
@@ -52,7 +53,6 @@ PAGE_TWO = "Retention is five per cent of each interim payment certificate."
 PAGE_THREE = "Every worker on site shall wear a safety helmet at all times."
 
 
-# --- stubs ------------------------------------------------------------------
 
 
 # The embedding stub lives in `tests/embedding_stub.py`. It has to produce
@@ -79,7 +79,7 @@ def _stub_answer_client(reply: str):
             self.chat = self
             self.completions = self
 
-        def create(self, model, messages, temperature=None):
+        def create(self, model, messages, temperature=None, response_format=None):
             return completion
 
     return _Client()
@@ -111,7 +111,6 @@ def stub_openai(monkeypatch):
     monkeypatch.setattr(answering_module.AnswerService, "__init__", answer_init)
 
 
-# --- fixtures ---------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -288,7 +287,6 @@ def _index(client, headers, document_id, **params):
     return client.post(f"/api/v1/rag/documents/{document_id}/index", headers=headers, params=params)
 
 
-# --- feature flag and authentication ----------------------------------------
 
 
 def test_every_rag_route_refuses_an_anonymous_caller(client, world):
@@ -398,7 +396,6 @@ def test_an_unknown_document_is_a_404(client, world):
     assert response.status_code == 404
 
 
-# --- indexing ---------------------------------------------------------------
 
 
 def test_indexing_a_pdf_produces_page_aware_chunks(client, db, world):
@@ -419,6 +416,72 @@ def test_indexing_a_pdf_produces_page_aware_chunks(client, db, world):
     assert all(chunk.project_id == world["project_a"].id for chunk in chunks)
     retention = next(c for c in chunks if "Retention" in c.content)
     assert retention.page_number == 2, "the retention clause must cite page 2"
+
+
+def test_indexing_and_querying_an_xlsx_keeps_sheet_and_cell_provenance(
+    client, db, world, tmp_path, monkeypatch,
+):
+    """Full HTTP path: private XLSX -> chunks -> retrieval -> wire citation."""
+    private_root = tmp_path / "private"
+    stored = private_root / "documents" / "naples.xlsx"
+    stored.parent.mkdir(parents=True)
+    fixture = Path(__file__).parent / "fixtures" / "rag" / "Naples_Villa_BOQ_and_Schedule.xlsx"
+    shutil.copy2(fixture, stored)
+    monkeypatch.setattr(settings, "PRIVATE_UPLOAD_DIR", str(private_root))
+
+    document = Document(
+        project_id=world["project_a"].id,
+        uploaded_by_id=world["manager"].id,
+        title="Naples Villa BOQ and Schedule.xlsx",
+        document_type=DocumentType.BOQ,
+        file_url="private://documents/naples.xlsx",
+        storage_key="documents/naples.xlsx",
+        mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        detected_format="XLSX",
+        file_size_bytes=stored.stat().st_size,
+    )
+    db.add(document)
+    db.commit()
+
+    try:
+        headers = _auth(client, world["manager"])
+        indexed = _index(client, headers, document.id)
+        assert indexed.status_code == 202, indexed.text
+        assert indexed.json()["status"] == "READY"
+        assert indexed.json()["pageCount"] == 4
+
+        chunks = db.query(DocumentChunk).filter(
+            DocumentChunk.document_id == document.id
+        ).all()
+        corpus = "\n".join(item.content for item in chunks)
+        assert '[Sheet "BOQ" | Cells' in corpus
+        assert "326600" in corpus and "formula =SUM(E2:E5)" in corpus
+
+        response = client.post(
+            "/api/v1/rag/query",
+            headers=headers,
+            json={
+                "projectId": str(world["project_a"].id),
+                "documentId": str(document.id),
+                "query": "What is the total project cost?",
+            },
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["found"] is True
+        assert "326600" in body["answer"]
+        assert any(
+            citation["sheet"] == "BOQ" and citation["cellRange"]
+            for citation in body["citations"]
+        )
+    finally:
+        db.query(DocumentChunk).filter(DocumentChunk.document_id == document.id).delete(
+            synchronize_session=False
+        )
+        db.query(Document).filter(Document.id == document.id).delete(
+            synchronize_session=False
+        )
+        db.commit()
 
 
 def test_reindexing_leaves_no_duplicate_chunks(client, db, world):
@@ -498,7 +561,6 @@ def test_a_non_pdf_document_is_refused(client, db, world, tmp_path):
     assert "PDF" in response.json()["detail"]
 
 
-# --- status -----------------------------------------------------------------
 
 
 def test_status_reports_not_indexed_before_any_run(client, world):
@@ -540,7 +602,6 @@ def test_status_reports_counts_after_a_successful_run(client, world):
     assert body["error"] is None
 
 
-# --- query, grounding and citations -----------------------------------------
 
 
 def test_a_grounded_answer_cites_the_document_and_page(client, world):

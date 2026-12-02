@@ -19,6 +19,7 @@ from app.models.enums import ProjectStatus, UserStatus
 from app.models.notification import Notification
 from app.models.project import Project
 from app.models.user import User
+from app.core.config import settings
 from app.services import scheduler
 from app.services.reminder_service import (
     DEFAULT_INTERVALS,
@@ -241,12 +242,15 @@ def test_a_second_worker_skips_the_sweep_while_the_lock_is_held():
 def test_scheduler_status_reports_its_configuration():
     """The exact key set, so adding one is a conscious act rather than drift.
 
-    `ragReaper` joined it when the RAG stale-index sweep was added to this same
-    loop — one loop, two cadences, two advisory locks. See
+    `ragReaper` and `domainEvents` share this loop with separate cadences and
+    advisory locks. See
     `services/rag/maintenance.py`.
     """
     state = scheduler.status()
-    assert set(state) == {"enabled", "intervalSeconds", "running", "lastRun", "ragReaper"}
+    assert set(state) == {
+        "enabled", "intervalSeconds", "running", "lastRun", "ragReaper",
+        "domainEvents",
+    }
     assert state["intervalSeconds"] >= 1
 
     reaper = state["ragReaper"]
@@ -257,11 +261,23 @@ def test_scheduler_status_reports_its_configuration():
     # one a while longer.
     assert reaper["staleAfterMinutes"] >= 5
 
+    events = state["domainEvents"]
+    assert set(events) == {
+        "enabled", "intervalSeconds", "batchSize", "leaseSeconds", "lastRun",
+    }
+    assert events["enabled"] == settings.DOMAIN_EVENT_WORKER_ENABLED
+    assert events["intervalSeconds"] >= 1
+    assert events["batchSize"] >= 1
+    assert events["leaseSeconds"] >= 1
+
 
 def test_the_reaper_holds_a_different_lock_from_the_reminder_sweep():
     """Sharing a lock would let a slow reminder sweep on one worker stop the
     reaper running on another."""
     assert scheduler.RAG_REAPER_LOCK_KEY != scheduler.REMINDER_LOCK_KEY
+    assert scheduler.DOMAIN_EVENT_LOCK_KEY not in {
+        scheduler.REMINDER_LOCK_KEY, scheduler.RAG_REAPER_LOCK_KEY,
+    }
 
 
 def test_evaluate_all_projects_skips_completed_and_cancelled_projects(db, scenario):

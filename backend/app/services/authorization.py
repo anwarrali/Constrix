@@ -430,7 +430,6 @@ def manageable_project(
     return project
 
 
-# --- Consultant scoping ----------------------------------------------------
 
 def consultant_engineer_scope(
     db: Session, project_id: uuid.UUID, consultant_id: uuid.UUID

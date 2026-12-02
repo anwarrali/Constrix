@@ -62,7 +62,6 @@ class EventStream {
   private readonly eventHandlers = new Set<EventHandler>();
   private readonly stateHandlers = new Set<StateHandler>();
 
-  // --- public surface ----------------------------------------------------
 
   getState(): RealtimeState {
     return this.state;
@@ -99,7 +98,6 @@ class EventStream {
     this.setState("idle");
   }
 
-  // --- connection --------------------------------------------------------
 
   private async connect(): Promise<void> {
     if (this.stopped) return;

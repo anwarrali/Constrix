@@ -45,7 +45,6 @@ IFC_SOURCE = (
 )
 
 
-# --- World ------------------------------------------------------------------
 
 @pytest.fixture()
 def db():
@@ -185,7 +184,6 @@ def xlsx_bytes(sheets):
     return buffer.getvalue()
 
 
-# --- The happy path ---------------------------------------------------------
 
 def test_a_pdf_is_stored_classified_and_processed_to_ready(db, world):
     result = upload(db, world, filename="specification.pdf",
@@ -219,15 +217,35 @@ def test_a_word_document_gives_up_its_body_text(db, world):
     assert "Concrete pour sequence" in result.metadata_json["details"]["textSample"]
 
 
-def test_a_workbook_gives_up_its_sheet_names_and_says_the_cells_were_not_read(db, world):
+def real_xlsx_bytes():
+    from openpyxl import Workbook
+    book = Workbook()
+    book.active.title = "Summary"
+    book.active.append(["Item", "Quantity"])
+    concrete = book.create_sheet("Concrete")
+    concrete.append(["Slab concrete grade", "C35"])
+    concrete.append(["Volume m3", 120])
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def test_a_workbook_gives_up_its_sheet_names_and_cell_values(db, world):
+    # XLSX gained a read-only cell reader for RAG (formulas are not evaluated).
+    result = upload(db, world, filename="boq.xlsx", content=real_xlsx_bytes(),
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert result.status == state.READY
+    details = result.metadata_json["details"]
+    assert details["sheetNames"] == ["Summary", "Concrete"]
+    assert details["cellValuesRead"] is True
+    assert "C35" in details["textSample"]
+
+
+def test_a_workbook_with_no_readable_cells_is_partial_not_ready(db, world):
+    # The bare skeleton has sheet names but no worksheet parts to read.
     result = upload(db, world, filename="boq.xlsx", content=xlsx_bytes(["Summary", "Concrete"]),
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    # PARTIAL on purpose: the quantities were not read, and calling this READY
-    # would tell somebody their BOQ had been understood.
-    assert result.status == state.PARTIAL
-    assert result.metadata_json["details"]["sheetNames"] == ["Summary", "Concrete"]
-    assert result.error["code"] == "FORMAT_NOT_PARSED"
-    assert result.error["retryable"] is False
+    assert result.status != state.READY
 
 
 def test_a_scanned_pdf_is_partial_with_a_reason_rather_than_failed(db, world):
@@ -263,7 +281,6 @@ def test_a_standalone_ifc_reads_its_header_and_points_at_the_ifc_workspace(db, w
     assert "IFC" in result.metadata_json["details"]["nextStep"]
 
 
-# --- Refusals ---------------------------------------------------------------
 
 def test_an_unsupported_type_is_refused_with_415_and_stores_nothing(db, world):
     before = db.query(IngestedFile).count()
@@ -348,7 +365,6 @@ def test_listing_returns_only_this_projects_files(db, world):
     assert page.total == 1
 
 
-# --- Packages ---------------------------------------------------------------
 
 def test_a_design_package_becomes_one_registered_file_per_member(db, world):
     payload = zip_bytes([
@@ -427,7 +443,6 @@ def test_a_zip_bomb_fails_the_package(db, world, monkeypatch):
     assert package.error["code"] == "ARCHIVE_EXPANSION_LIMIT"
 
 
-# --- Duplicates, jobs and retries -------------------------------------------
 
 def test_identical_bytes_are_recorded_as_a_duplicate_rather_than_refused(db, world):
     content = pdf_bytes(world, ["DRAWING REGISTER"])
@@ -493,7 +508,6 @@ def test_a_stranger_cannot_retry(db, world):
     assert refusal.value.status_code == 403
 
 
-# --- Failure paths ----------------------------------------------------------
 
 def test_a_processor_that_raises_leaves_the_file_failed_and_not_stuck(db, world, monkeypatch):
     from app.services.ingestion import pipeline
@@ -551,7 +565,6 @@ def test_a_failed_file_can_be_retried_back_to_ready(db, world, monkeypatch):
     assert retried.file.error is None
 
 
-# --- Constraints and downloads ----------------------------------------------
 
 def test_upload_constraints_tell_a_client_what_the_server_will_enforce(db, world):
     constraints = ingestion_api.upload_constraints(

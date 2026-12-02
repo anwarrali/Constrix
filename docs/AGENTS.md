@@ -21,13 +21,13 @@ So agents produce findings. Acting on one is a person's move, through
 
 ## The five
 
-| Agent | Responsibility | Permission | Tools |
-| --- | --- | --- | --- |
-| **Site Report** | Delays, recurring problems, missing detail, progress conflicting with the task record | `site_report.submit` | `get_site_reports`, `get_site_report`, `get_tasks`, `get_issues`, `get_project_status` |
-| **Document Consistency** | Establish which documents are related, then check those | `task.view` | `search_documents`, `get_document`, `query_project_knowledge` |
-| **Revision Impact** | What a model revision or design change may affect, with the link as evidence | `ifc.view` | `analyze_ifc`, `query_ifc`, `get_design_changes`, `get_tasks`, `search_documents` |
-| **RFI** | Unanswered and overdue requests, recurring clarification areas | `design_change.propose` | `get_design_changes`, `get_project_users`, `search_documents`, `query_project_knowledge` |
-| **Schedule Risk** | Overdue, stalled, blocked and undated work | `schedule.view` | `get_tasks`, `get_project_status`, `get_site_reports` |
+| Agent                    | Responsibility                                                                        | Permission              | Tools                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------- |
+| **Site Report**          | Delays, recurring problems, missing detail, progress conflicting with the task record | `site_report.submit`    | `get_site_reports`, `get_site_report`, `get_tasks`, `get_issues`, `get_project_status`   |
+| **Document Consistency** | Establish which documents are related, then check those                               | `task.view`             | `search_documents`, `get_document`, `query_project_knowledge`                            |
+| **Revision Impact**      | What a model revision or design change may affect, with the link as evidence          | `ifc.view`              | `analyze_ifc`, `query_ifc`, `get_design_changes`, `get_tasks`, `search_documents`        |
+| **RFI**                  | Unanswered and overdue requests, recurring clarification areas                        | `design_change.propose` | `get_design_changes`, `get_project_users`, `search_documents`, `query_project_knowledge` |
+| **Schedule Risk**        | Overdue, stalled, blocked and undated work                                            | `schedule.view`         | `get_tasks`, `get_project_status`, `get_site_reports`                                    |
 
 ### There is no RFI entity in this platform
 
@@ -40,7 +40,7 @@ deliberately not built.
 
 ## Two containments
 
-**The tool runtime** stops an agent reading what its *caller* may not read.
+**The tool runtime** stops an agent reading what its _caller_ may not read.
 Every call goes through `call_tool`, which validates arguments, then project
 access, then the tool's permission, before any handler runs.
 
@@ -54,16 +54,16 @@ granted tools, and every call is recorded on the run for review.
 
 ## Claims, and what an agent may assert
 
-The distinction the layer exists to enforce. A finding states what *kind* of
+The distinction the layer exists to enforce. A finding states what _kind_ of
 claim it is, and confidence is capped accordingly:
 
-| Certainty | Meaning | Max confidence |
-| --- | --- | --- |
-| `FACT` | Read directly from a record | 1.0 |
-| `DETECTED` | A rule fired on real data | 0.9 |
-| `INFERRED` | A conclusion that could be wrong | 0.7 |
-| `RECOMMENDATION` | A suggested next step, never performed | 0.7 |
-| `UNCERTAIN` | The agent looked and could not tell | 0.3 |
+| Certainty        | Meaning                                | Max confidence |
+| ---------------- | -------------------------------------- | -------------- |
+| `FACT`           | Read directly from a record            | 1.0            |
+| `DETECTED`       | A rule fired on real data              | 0.9            |
+| `INFERRED`       | A conclusion that could be wrong       | 0.7            |
+| `RECOMMENDATION` | A suggested next step, never performed | 0.7            |
+| `UNCERTAIN`      | The agent looked and could not tell    | 0.3            |
 
 Two rules are enforced in `AgentFinding.__post_init__` rather than by
 convention:
@@ -91,7 +91,7 @@ Sources are registered through `ai_traceability_service.register_insight_source`
 giving citations and stale-insight invalidation for free.
 
 Re-running updates a finding in place rather than duplicating it, keyed on what
-the finding is *about* rather than its wording. A finding a person has already
+the finding is _about_ rather than its wording. A finding a person has already
 resolved is left alone.
 
 ## Agent-to-agent
@@ -118,19 +118,19 @@ already emits, asserted by test, so no subscription is dead wiring.
 `POST /projects/{id}/agents/{name}/run`. Making them run automatically is
 Phase 8, and the declarations are what that phase will read.
 
-| Agent | Wakes on |
-| --- | --- |
-| Site Report | `FIELD_SUBMISSION_CREATED`, `FIELD_SUBMISSION_VERIFIED` |
-| Document Consistency | `DOCUMENT_UPLOADED` |
-| Revision Impact | `IFC_UPLOADED`, `IFC_REVISION_CREATED`, `DESIGN_CHANGE_CREATED` |
-| RFI | `DESIGN_CHANGE_CREATED`, `CONSULTANT_REVIEW_COMPLETED` |
-| Schedule Risk | `TASK_UPDATED`, `TASK_PROGRESS_CHANGED`, `TASK_COMPLETED` |
+| Agent                | Wakes on                                                        |
+| -------------------- | --------------------------------------------------------------- |
+| Site Report          | `FIELD_SUBMISSION_CREATED`, `FIELD_SUBMISSION_VERIFIED`         |
+| Document Consistency | `DOCUMENT_UPLOADED`                                             |
+| Revision Impact      | `IFC_UPLOADED`, `IFC_REVISION_CREATED`, `DESIGN_CHANGE_CREATED` |
+| RFI                  | `DESIGN_CHANGE_CREATED`, `CONSULTANT_REVIEW_COMPLETED`          |
+| Schedule Risk        | `TASK_UPDATED`, `TASK_PROGRESS_CHANGED`, `TASK_COMPLETED`       |
 
 ## What is not here
 
 - **No language model.** Every finding is a deterministic rule over tool
   results, so each one can name the records it fired on. LLM interpretation
-  layered *above* these findings is Phase 7; it would sit on top, not replace
+  layered _above_ these findings is Phase 7; it would sit on top, not replace
   them.
 - **No cross-document contradiction detection.** The Document Consistency Agent
   establishes relationships and retrieves requirements with citations, but
@@ -149,7 +149,7 @@ input, or run anything in the background.
 
 ### Isolation, twice
 
-`run_agent` catches its own analysis failure *and*, separately, its persist
+`run_agent` catches its own analysis failure _and_, separately, its persist
 failure — storing is a different failure domain from analysing, and an agent
 that reasoned correctly then hit a database problem must not take the pass down
 with it. `orchestrate` catches anything that still escapes. One agent failing
@@ -173,13 +173,13 @@ Two things this exists for that findings alone cannot give:
 A preview pass (`persist=false`) records nothing: it changed nothing, and a log
 full of previews would bury the runs that mattered.
 
-### Event subscriptions — architecture, not execution
+### Event subscriptions and durable execution
 
 `subscriptions.py` resolves declarations in both directions and decides whether
-a matched agent should actually run. **Nothing executes anything**: there is no
-scheduler, no worker, no dispatcher hook. A test asserts the dispatcher
-contains no agent wiring, so turning proactive analysis on stays a deliberate
-Phase 8 decision rather than something that drifts in.
+a matched agent should actually run. The static domain-event handler registry
+maps matching committed events to `automatic_project_agents` version 1. The
+PostgreSQL worker executes that receipt in a fresh session; the emitter never
+calls an agent or owns the handler transaction.
 
 `decide()` separates "subscribes to this event" from "should run now", because
 an agent can match an event and still be skipped — the caller may lack its
@@ -188,9 +188,9 @@ have a **10-minute cooldown per agent per project**: ten documents uploaded in
 a minute is one action by a person, not ten analyses. Manual runs ignore it —
 somebody asking for analysis has a reason.
 
-`orchestrate_for_event()` is the entry point Phase 8 will call. It exists and
-is tested now so that enabling proactive analysis is a matter of calling it
-rather than designing it.
+`orchestrate_for_event()` is the handler entry point. Both
+`DOMAIN_EVENT_WORKER_ENABLED` and `AGENT_AUTO_ANALYSIS_ENABLED` default to
+false, so deployment and automatic analysis remain separate operator choices.
 
 ### Controlled agent-to-agent
 
@@ -217,13 +217,13 @@ rather than agent code. Not one line of `analyzers.py`, `orchestrator.py`,
 
 What changed around the agents:
 
-| Change | Effect here |
-| --- | --- |
-| `UserRole` / `EngineerDiscipline` enums replaced by `roles` / `disciplines` tables | An agent's `permission_code` now resolves against a role an office configured. No agent knows this happened. |
-| `ifc.view` became enforcing | `can_ifc` used to hold a private role dict, so the Revision Impact Agent's declared permission governed nothing. It does now. |
-| Discipline became many-to-many, with an IFC mapping | `Discipline.ifc_disciplines` joins the organization vocabulary to the IFC one, so a finding tagged `PLUMBING` can be routed to somebody scoped to `mep`. The two were unrelated before. |
-| Workers stopped being users | The Site Report Agent reads the same evidence; the author is a Site Engineer. |
-| External participants exist | Agent findings are internal review material and are never notified to an outside party. |
+| Change                                                                             | Effect here                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UserRole` / `EngineerDiscipline` enums replaced by `roles` / `disciplines` tables | An agent's `permission_code` now resolves against a role an office configured. No agent knows this happened.                                                                            |
+| `ifc.view` became enforcing                                                        | `can_ifc` used to hold a private role dict, so the Revision Impact Agent's declared permission governed nothing. It does now.                                                           |
+| Discipline became many-to-many, with an IFC mapping                                | `Discipline.ifc_disciplines` joins the organization vocabulary to the IFC one, so a finding tagged `PLUMBING` can be routed to somebody scoped to `mep`. The two were unrelated before. |
+| Workers stopped being users                                                        | The Site Report Agent reads the same evidence; the author is a Site Engineer.                                                                                                           |
+| External participants exist                                                        | Agent findings are internal review material and are never notified to an outside party.                                                                                                 |
 
 The analysis principal is unchanged: an event-triggered run borrows the
 project's assigned Project Manager's authority, and a project without one is
@@ -235,12 +235,11 @@ so without the agents changing.
 ## Autonomous detection (Phase 8)
 
 Analysis that starts because something happened, rather than because someone
-clicked. `process_event` queues an `agents.handle_event` job in the transaction
-that emitted the event, and a worker runs the analysis in a transaction of its
-own (see [JOBS.md](JOBS.md)). Analysis therefore never holds the user's write
-open, and a failure in it can never fail the upload or task update that
-triggered it — it fails, and retries, as a job. Secondary products do not break
-primary ones.
+clicked. `emit_domain_event` validates and flushes an outbox row in the caller's
+transaction only. After commit, the scheduler claims a versioned receipt with
+`FOR UPDATE SKIP LOCKED`; analysis runs in a fresh session and failure becomes
+retry/backoff/dead-letter state. Secondary products cannot commit or roll back
+the primary upload or task update.
 
 **Off by default.** `AGENT_AUTO_ANALYSIS_ENABLED` defaults to false. Proactive
 analysis writes into people's notification queues, and switching that on is an
@@ -252,11 +251,11 @@ The question Phase 7 left open. A run started by a person borrows that person's
 permissions; a run started by an event has no person. Three answers were
 considered:
 
-| Option | Verdict |
-| --- | --- |
-| The actor who caused the event | **Rejected.** A worker filing evidence has worker-level visibility, so the Site Report Agent would see almost nothing and report "analysed, nothing found" — under-detection presented as a clean bill of health. |
-| A new system superuser | **Rejected.** The only principal whose reach nobody granted, carrying authority no real person holds. |
-| The project's assigned Project Manager | **Chosen.** Accountable for the project, the recipient of the findings, and already holding the visibility the agents need — a real authority a real administrator granted. |
+| Option                                 | Verdict                                                                                                                                                                                                           |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The actor who caused the event         | **Rejected.** A worker filing evidence has worker-level visibility, so the Site Report Agent would see almost nothing and report "analysed, nothing found" — under-detection presented as a clean bill of health. |
+| A new system superuser                 | **Rejected.** The only principal whose reach nobody granted, carrying authority no real person holds.                                                                                                             |
+| The project's assigned Project Manager | **Chosen.** Accountable for the project, the recipient of the findings, and already holding the visibility the agents need — a real authority a real administrator granted.                                       |
 
 An automatic run therefore can never read anything a real person could not. A
 project with **no active assigned manager is skipped**, explicitly: the absence
@@ -270,14 +269,14 @@ that person's authority rather than implying they asked.
 Recording and notifying are separate decisions. Every finding is stored and
 reviewable; only some interrupt somebody.
 
-| Band | Condition | Result |
-| --- | --- | --- |
-| `URGENT` | confidence ≥ 0.85 **and** severity HIGH/CRITICAL | Notification, `IMPORTANT`, requires action |
-| `REVIEW_RECOMMENDED` | confidence ≥ 0.6, or any recommendation | Notification, normal priority |
-| `INFORMATIONAL` | confidence < 0.6, or `UNCERTAIN` | **Stored, not pushed** |
+| Band                 | Condition                                        | Result                                     |
+| -------------------- | ------------------------------------------------ | ------------------------------------------ |
+| `URGENT`             | confidence ≥ 0.85 **and** severity HIGH/CRITICAL | Notification, `IMPORTANT`, requires action |
+| `REVIEW_RECOMMENDED` | confidence ≥ 0.6, or any recommendation          | Notification, normal priority              |
+| `INFORMATIONAL`      | confidence < 0.6, or `UNCERTAIN`                 | **Stored, not pushed**                     |
 
 Two deliberate consequences. A confident finding about something trivial is
-still trivial, so severity and confidence must *both* qualify for urgency. And
+still trivial, so severity and confidence must _both_ qualify for urgency. And
 an `UNCERTAIN` finding is never pushed — turning "I could not tell" into an
 alert is how a channel loses its credibility.
 
@@ -298,3 +297,20 @@ learn to ignore the channel.
 
 Automatic analysis produces findings with status `NEW` and no applied entity.
 Acting on one remains a person's move through the existing promotion path.
+
+## Code Style and Comment Policy
+
+Write clean, professional, production-quality code.
+
+- Avoid unnecessary, obvious, or redundant comments.
+- Do not explain what each line of code does.
+- Do not add comments that simply repeat function or variable names.
+- Avoid AI-generated section dividers and decorative comments.
+- Prefer descriptive names and readable code over explanatory comments.
+- Keep comments that explain complex logic, non-obvious decisions,
+  security constraints, or important engineering trade-offs.
+- Preserve existing meaningful documentation.
+- Never remove license headers, required directives, or important
+  API documentation.
+- Do not add comments unless they provide genuine technical value.
+- Apply these rules to all new or modified code.

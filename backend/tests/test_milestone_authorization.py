@@ -164,7 +164,6 @@ def _grant(db, user, project_id, allowed=True):
     db.flush()
 
 
-# --- who may write -----------------------------------------------------------
 
 def test_an_administrator_can_create_update_and_delete(world):
     db = world["db"]
@@ -230,7 +229,6 @@ def test_a_member_granted_schedule_edit_can_write(world):
     assert created["name"] == "Engineer milestone"
 
 
-# --- who may not -------------------------------------------------------------
 
 @pytest.mark.parametrize("who", ["engineer", "owner", "consultant"])
 def test_reading_the_schedule_is_not_writing_it(world, who):

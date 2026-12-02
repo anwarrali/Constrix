@@ -31,6 +31,7 @@ class SuggestedActionType(str, Enum):
     """
 
     CREATE_TASK = "CREATE_TASK"
+    CREATE_PROJECT = "CREATE_PROJECT"
     START_TASK = "START_TASK"
     UPDATE_TASK_PROGRESS = "UPDATE_TASK_PROGRESS"
     UPDATE_TASK_SCHEDULE = "UPDATE_TASK_SCHEDULE"
@@ -390,9 +391,9 @@ class SuggestedAction(ConfidenceModel):
 class ConstructionVoiceResult(StrictVoiceModel):
     schema_version: str = Field(default="2.0", pattern=r"^2\.0$")
     prompt_version: str = Field(default="construction_voice_assistant_v2", max_length=80)
-    original_transcript: str | None = Field(default=None, max_length=10000)
+    original_transcript: str | None = Field(default=None, max_length=20000)
     detected_language: str | None = Field(default=None, max_length=30)
-    normalized_transcript: str | None = Field(default=None, max_length=10000)
+    normalized_transcript: str | None = Field(default=None, max_length=20000)
     overall_confidence: float = Field(default=0, ge=0, le=1)
     requires_clarification: bool = False
     human_summary_ar: str | None = Field(default=None, max_length=3000)

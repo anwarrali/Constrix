@@ -91,9 +91,6 @@ class UnmigratedUser(RuntimeError):
     """Raised when a user has no database role and the fallback is disabled."""
 
 
-# ---------------------------------------------------------------------------
-# Roles
-# ---------------------------------------------------------------------------
 
 def get_role(db: Session, role_id: uuid.UUID | None) -> Role | None:
     if role_id is None:
@@ -180,9 +177,6 @@ def set_role_permission(
         row.allowed = allowed
 
 
-# ---------------------------------------------------------------------------
-# Membership shape
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class MembershipContext:
@@ -250,9 +244,6 @@ def holds_office_admin_role(db: Session, user: User) -> bool:
     return bool(getattr(get_role(db, user.org_role_id), "undeletable", False))
 
 
-# ---------------------------------------------------------------------------
-# Effective permissions
-# ---------------------------------------------------------------------------
 
 def is_client_participant(db: Session, user: User, project_id: uuid.UUID | None) -> bool:
     """Whether this person is on this project as the client.
@@ -435,9 +426,6 @@ def ifc_discipline_names(disciplines: list[Discipline]) -> set[str]:
     return names
 
 
-# ---------------------------------------------------------------------------
-# Seeding
-# ---------------------------------------------------------------------------
 
 def seed_disciplines(db: Session) -> dict[str, Discipline]:
     """Create the shared discipline list. Idempotent."""
@@ -606,9 +594,7 @@ def ensure_tenant_organization(db: Session, *, name: str | None = None) -> Compa
     return tenant
 
 
-# ---------------------------------------------------------------------------
 # Assignment helpers used by the API and the backfill
-# ---------------------------------------------------------------------------
 
 def apply_org_role(user: User, role: Role) -> None:
     """Set somebody's office role and the side of the office it puts them on.

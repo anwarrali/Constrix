@@ -33,7 +33,7 @@ from app.schemas.voice_analysis import (
 from app.services.voice_action_service import permission_for_action
 from app.services.voice_action_service import _execute_one
 from app.services.voice_analysis_authorization import can_create_voice_analysis
-from app.models.enums import UserStatus
+from app.models.enums import FieldSubmissionStatus, UserStatus
 
 
 def valid_m4a() -> bytes:
@@ -371,7 +371,10 @@ class VoiceSiteReportDraftTests(TestCase):
             id=uuid4(), project_id=project_id, field_submission_id=None,
         )
         task = SimpleNamespace(id=task_id, task_code="EL-02")
-        submission = SimpleNamespace(id=submission_id, status=None)
+        submission = SimpleNamespace(
+            id=submission_id,
+            status=FieldSubmissionStatus.SUBMITTED,
+        )
         db = Mock()
         db.get.return_value = SimpleNamespace(project_manager_id=user_id)
         action = SuggestedAction(
@@ -506,6 +509,7 @@ class VoiceSiteReportDraftTests(TestCase):
         analysis = SimpleNamespace(id=uuid4(), project_id=uuid4())
         report = SimpleNamespace(id=uuid4())
         db = Mock()
+        db.get.return_value = SimpleNamespace(id=analysis.project_id, company_id=None)
         db.query.return_value.filter.return_value.first.return_value = object()
         action = SuggestedAction(
             type=SuggestedActionType.CREATE_SITE_REPORT_DRAFT,
@@ -517,6 +521,22 @@ class VoiceSiteReportDraftTests(TestCase):
             patch("app.services.voice_action_service.user_has_project_access", return_value=True),
             patch("app.services.voice_capabilities.is_available", return_value=True),
             patch("app.services.voice_action_service._optional_task", return_value=None),
+            patch(
+                "app.services.voice_action_service.active_template",
+                return_value=(None, {"version": 1, "fields": []}),
+            ) as active,
+            patch(
+                "app.services.voice_action_service.voice_report_values",
+                return_value=(
+                    {"summaryText": "Electrical works progressed today."},
+                    {"summaryText": "voice"},
+                ),
+            ),
+            patch(
+                "app.services.voice_action_service.missing_required_fields",
+                return_value=[],
+            ),
+            patch("app.services.voice_action_service.apply_structured_values"),
             patch("app.services.voice_action_service.SiteReport", return_value=report) as report_model,
             patch("app.services.voice_action_service.record_audit"),
         ):
@@ -525,6 +545,7 @@ class VoiceSiteReportDraftTests(TestCase):
                 action=action, action_index=0,
             )
         self.assertTrue(result.success)
+        active.assert_called_once_with(db, None, analysis.project_id)
         self.assertEqual(report_model.call_args.kwargs["review_status"], "draft")
         self.assertEqual(report_model.call_args.kwargs["voice_analysis_id"], analysis.id)
 

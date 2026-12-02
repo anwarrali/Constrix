@@ -197,7 +197,6 @@ def _delete(db, target, actor):
     return permanently_delete_user(target.id, db=db, current_user=actor)
 
 
-# --- the bug this file exists to pin ------------------------------------------
 
 def test_every_restrict_foreign_key_to_users_has_a_blocker_check(db):
     """Re-derives the ground truth from the live schema on every run, rather
@@ -355,7 +354,6 @@ def test_a_user_named_as_a_task_reviewer_can_be_deleted(db, world):
     assert task.reviewed_by_id is None
 
 
-# --- edges ---------------------------------------------------------------------
 
 def test_a_clean_user_can_be_deleted(db, world):
     target_id = world["clean"].id

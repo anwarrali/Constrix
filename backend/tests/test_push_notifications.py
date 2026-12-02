@@ -39,7 +39,6 @@ from app.services.push.fcm import FCMProvider
 from tests.office_roles import with_office_role
 
 
-# --- fixtures ---------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -194,7 +193,6 @@ def test_payload_carries_routing_information():
     assert message.click_path == f"/notifications/{notification.id}"
 
 
-# --- device registration ----------------------------------------------------
 
 
 def test_a_user_may_register_several_devices(db, people):
@@ -324,7 +322,6 @@ def test_transient_failure_leaves_every_token_active(db, people):
     assert dispatcher.active_tokens_for_users(db, [user.id])[user.id] == [token]
 
 
-# --- notification service ---------------------------------------------------
 
 
 def test_push_failure_never_costs_the_database_notification(db, people, monkeypatch):
@@ -479,7 +476,6 @@ def test_pagination_returns_a_stable_newest_first_window(db, people):
     assert not {n.id for n in page_one} & {n.id for n in page_two}
 
 
-# --- the commit boundary ----------------------------------------------------
 #
 # The claim this system rests on is that push is queued during the caller's
 # transaction and only released once that transaction commits. These two tests

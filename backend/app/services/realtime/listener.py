@@ -70,7 +70,6 @@ class RealtimeListener:
         self._connected = threading.Event()
         self._last_error: str | None = None
 
-    # --- lifecycle ---------------------------------------------------------
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
         if not settings.REALTIME_ENABLED:
@@ -116,7 +115,6 @@ class RealtimeListener:
     def last_error(self) -> str | None:
         return self._last_error
 
-    # --- subscription ------------------------------------------------------
 
     def add_handler(self, handler: Callable[[RealtimeEvent], None]) -> None:
         with self._handlers_lock:
@@ -131,7 +129,6 @@ class RealtimeListener:
         with self._handlers_lock:
             return len(self._handlers)
 
-    # --- the thread --------------------------------------------------------
 
     def _run(self) -> None:
         delay = _RECONNECT_MIN_SECONDS

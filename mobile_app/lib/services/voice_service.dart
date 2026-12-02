@@ -98,10 +98,13 @@ class VoiceProcessingService {
     required Duration duration,
     required String requestId,
     String? taskId,
+    String? conversationId,
     ProgressCallback? onSendProgress,
   }) async {
     final form = FormData.fromMap({
       'project_id': projectId,
+      'new_conversation': conversationId == null,
+      if (conversationId != null) 'conversation_id': conversationId,
       if (taskId != null) 'task_id': taskId,
       'duration_seconds': duration.inSeconds,
       'idempotency_key': requestId,

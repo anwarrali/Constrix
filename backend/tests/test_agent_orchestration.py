@@ -101,7 +101,6 @@ def run(db, world, actor="manager", **kwargs):
     return orchestrate(db, user=world[actor], project_id=world["project"].id, **kwargs)
 
 
-# --- A pass runs, and reports each outcome separately ------------------------
 
 def test_a_pass_runs_the_agents_the_caller_may_run(db, world):
     report = run(db, world, persist=False)
@@ -202,7 +201,6 @@ def test_a_failed_agent_records_a_failed_run(db, world, monkeypatch):
     assert record.error_code == "AGENT_FAILED"
 
 
-# --- Observability ----------------------------------------------------------
 
 def test_a_run_is_recorded_with_what_it_did(db, world):
     run(db, world, agents=["schedule_risk_agent"], persist=True)
@@ -319,26 +317,25 @@ def test_permission_is_checked_before_anything_that_reveals_activity(db, world):
     assert decision.skip_code == "FORBIDDEN"
 
 
-def test_the_dispatcher_hook_is_gated_rather_than_absent(db, world):
-    """Phase 7 built the architecture; Phase 8 wired it, deliberately.
+def test_the_dispatcher_hook_is_gated_rather_than_absent():
+    """Automatic analysis is registered durably, never called by emit."""
+    import inspect
 
-    The hook queues analysis as a job rather than running it, so it can never
-    take down the event processing it is part of, and it is switched off by
-    default. A direct call to the handler would put analysis back inside the
-    emitting transaction.
-    """
     import app.services.domain_event_dispatcher as dispatcher
     from app.core.config import Settings
+    from app.services.domain_event_handlers import HANDLERS
 
-    with open(dispatcher.__file__, encoding="utf-8") as handle:
-        body = handle.read()
-    assert '"agents.handle_event"' in body, "the hook must queue analysis as a job"
-    assert "handle_event(" not in body, "the dispatcher must never run analysis inline"
-    assert "if settings.AGENT_AUTO_ANALYSIS_ENABLED:" in body
+    emitter = inspect.getsource(dispatcher.emit_domain_event)
+    assert "process_event(" not in emitter
+    assert "safe_handle_event" not in emitter
+    assert any(
+        item.name == "automatic_project_agents" and item.version == 1
+        for item in HANDLERS
+    )
+    assert Settings.model_fields["DOMAIN_EVENT_WORKER_ENABLED"].default is False
     assert Settings.model_fields["AGENT_AUTO_ANALYSIS_ENABLED"].default is False
 
 
-# --- Controlled agent-to-agent ----------------------------------------------
 
 def test_cross_agent_reading_goes_through_the_tool_layer(db, world):
     """The only sanctioned coupling: a tool call, not a direct call."""
@@ -376,7 +373,6 @@ def test_the_schedule_agent_can_see_the_site_agents_conclusions(db, world):
     assert "findings" in result.data
 
 
-# --- Still no writes --------------------------------------------------------
 
 def test_an_orchestrated_pass_changes_no_project_data(db, world):
     before = db.query(Task).filter(Task.project_id == world["project"].id).count()

@@ -71,6 +71,8 @@ export const ENDPOINTS = {
     CANCEL: (id: string) => `/voice/commands/${id}/cancel`,
     TASK_CANDIDATES: "/voice/task-candidates",
     REPORT_READINESS: "/voice/report-readiness",
+    SAVE_UPDATE: (id: string) => `/voice/commands/${id}/save-update`,
+    SITE_REPORT_DRAFT: (id: string) => `/voice/commands/${id}/site-report-draft`,
     AUDIO: (id: string) => `/ai/voice-analyses/${id}/audio`,
   },
   PHOTO_ARCHIVE: {
@@ -199,6 +201,9 @@ export const ENDPOINTS = {
     BY_PROJECT: (projectId: string) => `/site-reports/project/${projectId}`,
     SUBMIT: "/site-reports/submit",
     REVIEW: (id: string) => `/site-reports/${id}/review`,
+    WORD: (id: string) => `/site-reports/${id}/word`,
+    ACTIVE_TEMPLATE: "/site-report-templates/active",
+    ACTIVE_TEMPLATE_DOCX: "/site-report-templates/active/docx",
   },
 
   ATTACHMENTS: {

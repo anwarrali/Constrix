@@ -159,7 +159,6 @@ def _configure_role(db, user, code, allowed):
     db.flush()
 
 
-# --- platform.manage_users --------------------------------------------------
 
 def test_managing_users_still_belongs_to_administrators(db, world):
     assert list_users(db=db, current_user=world["admin"]) is not None
@@ -177,7 +176,6 @@ def test_an_administrator_cannot_lose_manage_users(db, world):
     assert has_permission(db, world["admin"], "platform.manage_users")
 
 
-# --- project.manage_members -------------------------------------------------
 
 def test_the_assigned_manager_can_still_staff_their_project(db, world):
     member = add_project_member(
@@ -226,7 +224,6 @@ def test_a_project_scoped_grant_does_not_reach_another_project(db, world):
     assert not has_permission(db, world["engineer"], "project.manage_members", world["other_project"].id)
 
 
-# --- project.edit -----------------------------------------------------------
 
 def test_editing_project_setup_still_works_for_an_administrator(db, world):
     updated = update_project(world["project"].id, ProjectUpdate(location="Ramallah"),
@@ -251,7 +248,6 @@ def test_a_deactivated_account_holds_none_of_the_migrated_permissions(db, world)
         assert not has_permission(db, world["manager"], code, world["project"].id)
 
 
-# --- the codes the migration relies on exist --------------------------------
 
 def test_the_migrated_codes_are_held_by_the_roles_that_had_the_behaviour(db, world):
     """Making a check configurable must not widen it.

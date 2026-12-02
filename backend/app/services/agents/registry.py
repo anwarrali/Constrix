@@ -1,4 +1,7 @@
-"""The five agents. Fixed set, declared here and nowhere else.
+"""The agents. Fixed set, declared here and nowhere else.
+
+Five deterministic rule agents, plus the optional LLM-backed Project
+Intelligence Agent (`AI_REASONING_AGENT_ENABLED`).
 
 Each row states the whole of what an agent may do: the tools it holds, the
 permission its caller needs, the engine name its findings carry, and the domain
@@ -12,7 +15,8 @@ the Schedule Risk Agent holds no document tools at all.
 
 from __future__ import annotations
 
-from app.services.agents import analyzers
+from app.core.config import settings
+from app.services.agents import analyzers, intelligence
 from app.services.agents.contracts import AgentSpec
 
 SITE_REPORT_AGENT = AgentSpec(
@@ -90,12 +94,38 @@ SCHEDULE_RISK_AGENT = AgentSpec(
     analyzer=analyzers.schedule_risk_agent,
 )
 
-AGENTS: tuple[AgentSpec, ...] = (
+PROJECT_INTELLIGENCE_AGENT = AgentSpec(
+    name="project_intelligence_agent",
+    title="Project Intelligence Agent (AI)",
+    responsibility=(
+        "Read the whole project — tasks, site reports, issues, design changes and the "
+        "specification passages retrieved from the document index — and report "
+        "cross-source problems no single rule can see, each backed by verified quotes."
+    ),
+    allowed_tools=("get_project", "get_project_status", "get_tasks", "get_task",
+                   "get_site_reports", "get_site_report", "get_issues",
+                   "get_design_changes", "list_documents", "retrieve_passages",
+                   "get_findings"),
+    permission_code="ai.view_insights",
+    source_engine="PROJECT_INTELLIGENCE_AGENT_V1",
+    subscribes_to=("SITE_REPORT_CREATED", "FIELD_SUBMISSION_VERIFIED", "DOCUMENT_UPLOADED",
+                   "DESIGN_CHANGE_CREATED", "TASK_PROGRESS_CHANGED", "IFC_REVISION_CREATED"),
+    analyzer=intelligence.project_intelligence_agent,
+)
+
+#: The deterministic agents. Always on.
+RULE_AGENTS: tuple[AgentSpec, ...] = (
     SITE_REPORT_AGENT,
     DOCUMENT_CONSISTENCY_AGENT,
     REVISION_IMPACT_AGENT,
     RFI_AGENT,
     SCHEDULE_RISK_AGENT,
+)
+
+#: The agents that run. The reasoning agent sends project data to the model
+#: provider, so it joins only when an operator turns it on.
+AGENTS: tuple[AgentSpec, ...] = RULE_AGENTS + (
+    (PROJECT_INTELLIGENCE_AGENT,) if settings.AI_REASONING_AGENT_ENABLED else ()
 )
 
 BY_NAME: dict[str, AgentSpec] = {agent.name: agent for agent in AGENTS}

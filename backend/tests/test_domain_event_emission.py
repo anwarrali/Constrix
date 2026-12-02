@@ -81,7 +81,6 @@ def db():
         session.close()
 
 
-# --- the static guarantee ---------------------------------------------------
 
 def test_every_declared_event_has_an_emission_site():
     """A declared event nobody emits is a subscription that can never fire.
@@ -121,7 +120,6 @@ def test_the_known_gap_is_still_only_the_one():
     assert {"SITE_REPORT_CREATED", "SITE_REPORT_REVIEWED"} <= set(IMPORTANT_EVENTS)
 
 
-# --- behaviour --------------------------------------------------------------
 
 @pytest.fixture()
 def world(db):
@@ -324,4 +322,4 @@ def test_every_new_event_carries_the_project_it_belongs_to(db, world):
         )
         assert event.project_id == world["project"].id, event_type
         assert event.actor_user_id == world["manager"].id, event_type
-        assert event.status in {"PROCESSED_RULES_ONLY", "RETRY", "FAILED"}, event_type
+        assert event.status == "PENDING", event_type

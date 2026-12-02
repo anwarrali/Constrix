@@ -18,7 +18,6 @@ import { ROUTES } from "../../../../utils/constants";
 import { useRole } from "../../../../hooks/useRole";
 import { portfolioMilestonesPath, projectEntryPath, projectModulePath } from "../../../../utils/projectRoutes";
 
-/* ─── Types ─── */
 interface DashboardStats {
   totalAssignedProjects: number;
   activeProjects: number;
@@ -111,7 +110,6 @@ function formatReportDate(iso: string, locale: string, labels: { today: string; 
   return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
-/* ─── Skeleton loader ─── */
 const SkeletonCard = () => (
   <div className="bg-card border rounded-xl p-5 animate-pulse">
     <div className="flex items-center justify-between mb-3">
@@ -123,7 +121,6 @@ const SkeletonCard = () => (
   </div>
 );
 
-/* ─── Component ─── */
 export const ProjectManagerDashboard = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language || "en";
@@ -200,7 +197,6 @@ export const ProjectManagerDashboard = () => {
     fetchAll();
   }, [fetchAll]);
 
-  /* ─── KPI Cards config ─── */
   const kpiCards = stats
     ? [
         {
@@ -269,7 +265,6 @@ export const ProjectManagerDashboard = () => {
       ]
     : [];
 
-  /* ─── Navigation helpers ─── */
   const handleScheduleReview = () => {
     if (projects.length > 0) {
       navigate(projectModulePath(projects[0].id, "schedule", hasCapability));
@@ -282,7 +277,6 @@ export const ProjectManagerDashboard = () => {
     navigate(ROUTES.SITE_REPORTS);
   };
 
-  /* ─── Task completion data (first 4 projects) ─── */
   const taskCompletion = stats?.taskCompletion?.slice(0, 4) ?? [];
 
   /* ─── What needs a decision today ───
@@ -357,10 +351,8 @@ export const ProjectManagerDashboard = () => {
     key: string; kicker: string; tone: string; title: string; meta: string; to: string;
   }[];
 
-  /* ─── Render ─── */
   return (
     <div className="space-y-5">
-      {/* ── Header ── */}
       <div className="page-header">
         <div>
           <h1 className="page-title">{t("pmDashboard.title")}</h1>
@@ -421,7 +413,6 @@ export const ProjectManagerDashboard = () => {
         </section>
       )}
 
-      {/* ── KPI Cards ── */}
       <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
         {statsLoading
           ? [0, 1, 2, 3].map((i) => <SkeletonCard key={i} />)
@@ -471,7 +462,6 @@ export const ProjectManagerDashboard = () => {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ── Urgent Issues ── */}
         <div className="lg:col-span-2 bg-card border rounded-xl p-6">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
@@ -530,7 +520,6 @@ export const ProjectManagerDashboard = () => {
           )}
         </div>
 
-        {/* ── Task Completion ── */}
         <div className="bg-card border rounded-xl p-6">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
@@ -605,7 +594,6 @@ export const ProjectManagerDashboard = () => {
         </div>
       </div>
 
-      {/* ── Recent Site Report Reviews ── */}
       <div className="bg-card border rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <h2 className="text-base font-semibold">{t("pmDashboard.siteReportReviews")}</h2>

@@ -204,7 +204,6 @@ def ephemeral_storage(monkeypatch, tmp_path):
     return wrapper
 
 
-# --- the download itself ----------------------------------------------------
 
 
 def test_the_original_ifc_comes_back_byte_for_byte(client, world):

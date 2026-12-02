@@ -68,7 +68,6 @@ def _step_up_as_in_production():
     settings.STEP_UP_PERMISSION_EDIT_BYPASS = previous
 
 
-# --- isolated databases ------------------------------------------------------
 # Migrated once per session, on first use; see tests/isolated_databases.py.
 
 @pytest.fixture(scope="session")

@@ -67,7 +67,6 @@ def _template(code):
     return LEGACY_CONSULTANT_TEMPLATE if code == LEGACY_CONSULTANT_TEMPLATE.code else BY_CODE_TEMPLATE[code]
 
 
-# --- the vocabulary ----------------------------------------------------------
 
 def test_the_supported_set_is_exactly_the_three_the_retired_model_used():
     assert SUPPORTED_AFFILIATIONS == frozenset(RECOGNISED)
@@ -122,7 +121,6 @@ def test_a_role_that_never_carried_an_affiliation_ignores_a_recognised_one(affil
     assert template_for_legacy("OWNER", affiliation) == "client_representative"
 
 
-# --- the vulnerability -------------------------------------------------------
 
 @pytest.mark.parametrize("affiliation", UNRECOGNISED)
 def test_an_unrecognised_affiliation_is_refused(affiliation):

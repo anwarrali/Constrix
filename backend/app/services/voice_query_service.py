@@ -320,9 +320,6 @@ def answer_query(
     return None
 
 
-# ---------------------------------------------------------------------------
-# Site reports
-# ---------------------------------------------------------------------------
 
 #: Review state → (English, Arabic). The stored values are the strings the
 #: site-report API writes; anything else is shown as filed rather than guessed.
@@ -472,9 +469,6 @@ def _answer_site_report_question(
     )
 
 
-# ---------------------------------------------------------------------------
-# One task
-# ---------------------------------------------------------------------------
 
 def _answer_task_question(
     db: Session, *, task: Task, topic: VoiceQueryTopic, tasks: list[Task]
@@ -620,9 +614,6 @@ def _incomplete_dependencies(task: Task, tasks: list[Task]) -> list[Task]:
     return blockers
 
 
-# ---------------------------------------------------------------------------
-# Whole project
-# ---------------------------------------------------------------------------
 
 def _answer_project_question(
     db: Session, *, project_id, topic: VoiceQueryTopic, tasks: list[Task], user: User
@@ -814,9 +805,6 @@ def _answer_project_question(
     )
 
 
-# ---------------------------------------------------------------------------
-# Reasoning
-# ---------------------------------------------------------------------------
 
 def _overdue(tasks: list[Task]) -> list[Task]:
     """Open work whose planned end date has passed."""

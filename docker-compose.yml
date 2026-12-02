@@ -1,14 +1,5 @@
 services:
   db:
-    # The stock `postgres:15` plus the pgvector extension, from pgvector's own
-    # image. Same PostgreSQL major version and the same on-disk layout, so an
-    # existing `postgres_data` volume is picked up unchanged — swapping the
-    # image is a binary swap, not a data migration.
-    #
-    # RAG stores embeddings in a `vector(1536)` column and orders by cosine
-    # distance in SQL; both need this extension. Nothing else in the platform
-    # depends on it, and the application starts normally against a database
-    # that has it even with RAG_ENABLED=false.
     image: pgvector/pgvector:pg15
     container_name: Construction_db
     restart: always
@@ -50,6 +41,18 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     env_file:
       - ./backend/.env
     # Shared with the worker below (`<<: *backend-env`), so the two processes
@@ -70,7 +73,7 @@ services:
       PUSH_ENABLED: ${PUSH_ENABLED:-false}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-/run/secrets/fcm-service-account.json}
-      PUSH_ANDROID_CHANNEL_ID: ${PUSH_ANDROID_CHANNEL_ID:-structiq_default}
+      PUSH_ANDROID_CHANNEL_ID: ${PUSH_ANDROID_CHANNEL_ID:-StructIQ_default}
       NOTIFICATION_DEV_TEST_ENABLED: ${NOTIFICATION_DEV_TEST_ENABLED:-false}
       # Document question answering. Off unless RAG_ENABLED is set; the
       # OpenAI key comes from ./backend/.env via env_file, never from here.
@@ -154,8 +157,10 @@ services:
     container_name: construction_frontend
     ports:
       - "5173:80"
+      - "50073:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - app-network
 

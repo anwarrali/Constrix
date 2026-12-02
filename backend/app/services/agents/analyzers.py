@@ -80,7 +80,6 @@ def _uncertain(code: str, title: str, reason: str, action: str) -> AgentFinding:
     )
 
 
-# --- 1. Site Report Agent ---------------------------------------------------
 
 def site_report_agent(context) -> list[AgentFinding]:
     """Delays, recurring problems, missing information and progress conflicts."""
@@ -351,7 +350,6 @@ def document_consistency_agent(context) -> list[AgentFinding]:
     return findings
 
 
-# --- 3. Revision Impact Agent -----------------------------------------------
 
 def revision_impact_agent(context) -> list[AgentFinding]:
     """What a revision may have affected — never asserted without evidence."""
@@ -446,7 +444,6 @@ def revision_impact_agent(context) -> list[AgentFinding]:
     return findings
 
 
-# --- 4. RFI Agent -----------------------------------------------------------
 
 #: This platform has no RFI entity. `docs/NOTIFICATIONS.md` records the
 #: decision: a design change is the flow where one discipline raises something
@@ -547,7 +544,6 @@ def rfi_agent(context) -> list[AgentFinding]:
     return findings
 
 
-# --- 5. Schedule Risk Agent -------------------------------------------------
 
 def schedule_risk_agent(context) -> list[AgentFinding]:
     """Risk on top of the existing scheduling data, not a replacement for it.

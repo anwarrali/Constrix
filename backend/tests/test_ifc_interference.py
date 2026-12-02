@@ -36,7 +36,6 @@ def duct(name="D1", low=(0, 0, 3.1), high=(4.0, 0.5, 3.6), **kwargs):
     return element(name, "MECHANICAL", low, high, "IfcDuctSegment", **kwargs)
 
 
-# --- The finding it exists to make -----------------------------------------
 
 def test_a_duct_through_a_beam_is_reported():
     findings, report = detect_interferences([beam(), duct()], units=METRES)
@@ -148,7 +147,6 @@ def test_elements_without_geometry_are_counted_not_guessed():
     assert report["elementsWithoutGeometry"] == 1
 
 
-# --- Units, the trap that would silently invert every threshold ------------
 
 def test_a_millimetre_model_uses_millimetre_thresholds():
     # The same geometry as the metre case, expressed in millimetres.
@@ -197,7 +195,6 @@ def test_an_unrecognised_unit_is_not_guessed():
     assert unit_scale({"LENGTHUNIT": "furlong"}) is None
 
 
-# --- Severity, ordering and scale ------------------------------------------
 
 @pytest.mark.parametrize("depth, expected", [(0.30, "HIGH"), (0.10, "HIGH"), (0.05, "MEDIUM"), (0.02, "LOW")])
 def test_severity_follows_penetration_depth(depth, expected):

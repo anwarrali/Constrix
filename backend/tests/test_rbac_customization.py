@@ -84,7 +84,6 @@ def _override(client, admin, user, code, allowed, project_id=None):
                             "projectId": str(project_id) if project_id else None})
 
 
-# --- Role level -------------------------------------------------------------------
 
 
 def test_a_role_grant_reaches_its_holders_and_its_revocation_takes_it_away(
@@ -153,7 +152,6 @@ def test_an_office_role_edit_leaves_another_office_untouched(client, db, site, o
         db.rollback()
 
 
-# --- User level -------------------------------------------------------------------
 
 
 def test_a_person_grant_reaches_that_person_only_and_removing_it_restores_the_role(

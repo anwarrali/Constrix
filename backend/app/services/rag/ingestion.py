@@ -292,6 +292,10 @@ def index_document(
         # storage systems.
         if storage_key:
             with private_storage.local_path(storage_key) as path:
+                if document.detected_format == "XLSX":
+                    from app.services.rag.xlsx_text import extract_pages as extract_xlsx_pages
+
+                    return extract_xlsx_pages(path)
                 pdf_text.assert_indexable(path)
                 return pdf_text.extract_pages(path)
         path = pdf_text.resolve_upload_path(file_url)
@@ -487,7 +491,6 @@ def source_chunk_count(db: Session, source: ChunkSource) -> int:
     )
 
 
-# --- Background indexing ----------------------------------------------------
 #
 # The Document path indexes synchronously inside `POST /rag/documents/{id}/index`
 # and stays that way: changing it would change the contract of an endpoint that
@@ -551,11 +554,11 @@ def index_document_job(document_id: uuid.UUID, *, force: bool = False) -> None:
 def should_auto_index_document(document: Document) -> bool:
     """Whether a library upload should be indexed in the background.
 
-    A library document is indexable only as a PDF, so this is the rule the
+    A library document is indexable as a text PDF or XLSX workbook, so this is the rule the
     synchronous path enforces, answered from what the upload already recorded:
 
       * automatic indexing is on (`RAG_ENABLED` and `RAG_AUTO_INDEX_ENABLED`);
-      * the bytes are a PDF — `detected_format` comes from the magic bytes at
+      * the bytes are a supported format — `detected_format` comes from the bytes at
         upload, never from the client's filename or MIME type;
       * it is within `RAG_MAX_FILE_MB`, the limit indexing would refuse anyway;
       * it lives in private storage (every upload since the move does).
@@ -567,7 +570,7 @@ def should_auto_index_document(document: Document) -> bool:
     return (
         settings.RAG_ENABLED
         and settings.RAG_AUTO_INDEX_ENABLED
-        and document.detected_format == "PDF"
+        and document.detected_format in {"PDF", "XLSX"}
         and bool(document.storage_key)
         and 0 < (document.file_size_bytes or 0) <= size_limit
     )

@@ -111,7 +111,6 @@ def world(db):
         db.commit()
 
 
-# --- why this is its own permission -----------------------------------------
 
 def test_deletion_is_not_implied_by_permission_to_edit(db):
     """The reuse that was available, and refused.
@@ -148,7 +147,6 @@ def test_deletion_is_project_scoped_office_only_and_never_external(db):
     assert permission.never_external is True
 
 
-# --- who holds it ------------------------------------------------------------
 
 def test_only_the_office_administration_templates_hold_it(db):
     """Deleting a project belongs to office administration, by name.
@@ -161,7 +159,6 @@ def test_only_the_office_administration_templates_hold_it(db):
     assert granting == {"org_admin", "office_director"}
 
 
-# --- the endpoint ------------------------------------------------------------
 
 def test_an_administrator_can_delete_a_project(world):
     db = world["db"]

@@ -38,8 +38,9 @@ expire before backend AI processing.
   engineering confirmation.
 - Added durable rules-first domain events for task creation/progress, worker
   field submissions, consultant review completion, IFC processing, and AI
-  reverts. Cheap rules run synchronously and the table can later be consumed by
-  a queue without changing producers.
+  reverts. Producers now write a validated transactional outbox record only;
+  a PostgreSQL-backed worker runs deterministic rules after commit with leases,
+  retries, dead-letter state and idempotent handler receipts.
 - Added persistent event findings for task status/progress/date conflicts,
   worker completion claims before task start, and current IFC class mismatches.
 - Added web API/types for action history and revert operations.

@@ -81,12 +81,10 @@ export const ROUTES = {
   NOT_FOUND: "*",
 } as const;
 
-/* ─── Date format strings (date-fns compatible) ─── */
 export const DATE_FORMAT = "yyyy-MM-dd";
 export const DATE_TIME_FORMAT = "yyyy-MM-dd'T'HH:mm:ss";
 export const DISPLAY_DATE_FORMAT = "dd MMM yyyy";
 export const DISPLAY_DATE_TIME_FORMAT = "dd MMM yyyy, HH:mm";
 
-/* ─── Auth storage keys ─── */
 export const ACCESS_TOKEN_KEY = "scp_access_token";
 export const REFRESH_TOKEN_KEY = "scp_refresh_token";

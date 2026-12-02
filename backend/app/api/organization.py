@@ -50,9 +50,6 @@ MANAGE_ROLES = "org.manage_roles"
 MANAGE_DISCIPLINES = "org.manage_disciplines"
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _office(db: Session, user: User) -> Company:
     """The office whose configuration this person is editing."""
@@ -185,9 +182,6 @@ def _editable_role(db: Session, role_id: uuid.UUID, organization_id: uuid.UUID) 
     return copy
 
 
-# ---------------------------------------------------------------------------
-# Roles
-# ---------------------------------------------------------------------------
 
 @router.get("/roles", response_model=list[RoleOut])
 def list_roles(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -417,9 +411,6 @@ def set_user_disciplines(
     }
 
 
-# ---------------------------------------------------------------------------
-# Disciplines
-# ---------------------------------------------------------------------------
 
 @router.get("/disciplines", response_model=list[DisciplineOut])
 def list_disciplines(
@@ -498,9 +489,6 @@ def update_discipline(
     return discipline
 
 
-# ---------------------------------------------------------------------------
-# Project parties
-# ---------------------------------------------------------------------------
 
 parties_router = APIRouter(prefix="/projects", tags=["Project parties"])
 

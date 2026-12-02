@@ -7,7 +7,7 @@ import { Button } from "../../ui/Button";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import { ThemeSwitcher } from "../ThemeSwitcher";
 import { ROUTES } from "../../../utils/constants";
-import { StructIQLogo } from "../../brand/StructIQLogo";
+import { ConstrixLogo } from "../../brand/ConstrixLogo";
 
 /** Anchors into the landing page; the labels come from the catalogue. */
 const NAV_LINKS = [
@@ -32,7 +32,7 @@ export const Navbar = () => {
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto flex h-16 items-center justify-between gap-3 px-4">
         <Link to={ROUTES.HOME} aria-label={t("landing.nav.homeAria")}>
-          <StructIQLogo variant="compact" size={30} />
+          <ConstrixLogo variant="compact" size={30} />
         </Link>
 
         <nav className="hidden items-center gap-6 md:flex">
@@ -86,7 +86,9 @@ export const Navbar = () => {
           ))}
           <div className="space-y-2 border-t pt-3">
             <Link to={ROUTES.LOGIN} onClick={() => setIsMobileOpen(false)}>
-              <Button fullWidth size="sm">{t("landing.nav.signIn")}</Button>
+              <Button fullWidth size="sm">
+                {t("landing.nav.signIn")}
+              </Button>
             </Link>
           </div>
         </div>

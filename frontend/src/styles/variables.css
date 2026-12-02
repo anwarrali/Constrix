@@ -1,38 +1,4 @@
-/* ============================================================
-   StructIQ — design tokens
-   Smart Construction Management Platform
-
-   The interface is drawn like an engineering instrument: graphite
-   structure, a light working sheet, one steel-blue accent for action and
-   selection, and colour reserved for state.
-
-     GRAPHITE  structure. The navigation rail, headings, the ink of the
-               product.
-
-     STEEL     action and selection. Primary buttons, the active
-               destination, focus, links. One hue, used for one purpose.
-
-   Four rules govern everything below.
-
-     1. Geometry is square. Panels, controls, chips and dialogs have
-        straight edges; the only round shapes left in the product are the
-        ones that are round by nature (a spinner, a radio dot, an avatar
-        is not one of them).
-
-     2. Structure comes from rules, alignment and type weight — not from
-        shadows. Elevation exists only for things that genuinely float
-        above the page: menus and dialogs.
-
-     3. Colour is signal. Outside graphite and steel, chroma means a state
-        a person must act on, and each hue means exactly one thing across
-        the entire product.
-
-     4. Measured values — quantities, codes, dates, revisions, float — set
-        in the technical face, so numbers line up and read as data.
-   ============================================================ */
-
 :root {
-  /* ── Typography ─────────────────────────────────────────── */
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
   --font-arabic: "Cairo", "Tajawal", sans-serif;
@@ -50,24 +16,20 @@
   --radius-sheet: 0px;
   --radius: 0px;
 
-  /* ── Line weights, from drafting practice ──
-     hairline = reference, edge = a panel boundary, cut = a section. */
+  
   --rule-hair: 1px;
   --rule-edge: 1px;
   --rule-cut: 2px;
 
-  /* ── Layout ── */
   --rail-width: 15rem;
   --rail-width-collapsed: 3.25rem;
   --bar-height: 3rem;
 
-  /* ── Brand constants ──
-     The logo keeps its own pair; the interface does not borrow the
-     verdant, so "green" means verified and nothing else. */
+  
+  /* The logo keeps its own pair; the interface does not borrow the verdant, so "green" means verified and nothing else. */
   --brand-ink:    216 60% 15%;   /* Architectural Navy  #10233F */
   --brand-accent: 134 28% 43%;   /* Verdant Data        #4E8B5C */
 
-  /* ══ LIGHT ═══════════════════════════════════════════════ */
 
   /* A cool, neutral working sheet. */
   --background:         216 14% 95%;
@@ -106,7 +68,7 @@
   --input:         216 11% 76%;
   --ring:          208 75% 45%;
 
-  /* ── Status — one semantic ramp, one meaning per hue ── */
+  
   --state-verified: 146 52% 28%;   /* approved · signed off · on plan   */
   --state-progress: 208 62% 38%;   /* under way · information           */
   --state-review:   33 92% 36%;    /* at risk · awaiting a decision     */
@@ -130,7 +92,7 @@
   --series-5: 268 22% 50%;
   --series-6: 218 8% 55%;
 
-  /* ── Elevation — only for what genuinely floats. ── */
+  
   --shadow-sheet: none;
   --shadow-lift:  0 1px 0 hsl(218 22% 11% / 0.06);
   --shadow-float: 0 10px 28px hsl(218 30% 8% / 0.16), 0 1px 3px hsl(218 30% 8% / 0.10);
@@ -138,7 +100,7 @@
   --grid-line:  216 30% 30%;
   --grid-alpha: 0.05;
 
-  /* ── Navigation rail — graphite in both themes ── */
+  
   --sidebar:                   218 16% 11%;
   --sidebar-foreground:        216 10% 70%;
   --sidebar-border:            218 13% 19%;
@@ -147,9 +109,7 @@
   --sidebar-mark:              207 72% 60%;   /* the active marker */
 }
 
-/* ══ DARK ══════════════════════════════════════════════════
-   A graphite workstation: panels separate by tone and rule, steel
-   brightens so it keeps its signal without glare. */
+
 .dark {
   --brand-ink: 210 30% 96%;
 

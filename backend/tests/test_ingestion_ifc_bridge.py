@@ -112,7 +112,6 @@ def make_version(db, world, *, status="READY", number=1, **overrides):
     return version
 
 
-# --- Registration -----------------------------------------------------------
 
 def test_an_ifc_revision_becomes_a_file_in_the_unified_view(db, world):
     version = make_version(db, world)
@@ -199,7 +198,6 @@ def test_a_backfill_registers_only_the_revisions_that_have_no_row(db, world):
     assert ifc_bridge.backfill_project(db, world["project"].id) == 0
 
 
-# --- Derived status ---------------------------------------------------------
 
 def test_the_status_map_covers_every_state_the_ifc_engine_can_be_in():
     """A new IFC state must fail here, not produce a silently wrong status."""

@@ -131,7 +131,7 @@
     "ifcBim": "نموذج IFC / BIM",
     "aiInsights": "تحليلات الذكاء الاصطناعي",
     "pendingReviews": "المراجعات المعلقة",
-    "voiceReports": "التقارير الصوتية",
+    "voiceReports": "التحديثات الصوتية",
     "team": "فريق العمل",
     "activity": "سجل النشاط",
     "groupPlan": "التخطيط",
@@ -151,10 +151,10 @@
     "projects": "المشاريع",
     "coordination": "التنسيق",
     "executiveOverview": "النظرة التنفيذية",
-    "groupWork": "العمل",
-    "groupSite": "الموقع",
-    "groupDocuments": "المستندات والنماذج",
-    "groupAnalysis": "التحليل",
+    "groupWork": "أعمال المشروع",
+    "groupSite": "العمل الميداني",
+    "groupDocuments": "معرفة المشروع",
+    "groupAnalysis": "الذكاء والتحليلات",
     "collapseRail": "طي القائمة",
     "expandRail": "توسيع القائمة",
     "breadcrumb": "مسار الصفحة",
@@ -500,6 +500,14 @@
     }
   },
   "ai": {
+    "notProvided": "غير متوفر",
+    "noSupportingEvidence": "لم يُسجَّل دليل داعم لهذه الملاحظة.",
+    "noneRecorded": "لا يوجد مسجل",
+    "potentialImpact": "الأثر الهندسي المحتمل",
+    "affectedLocation": "الموقع المتأثر",
+    "relatedRecords": "السجلات المرتبطة",
+    "relatedIssue": "مشكلة {{id}}",
+    "relatedTask": "مهمة {{id}}",
     "title": "تحليلات الذكاء الاصطناعي",
     "subtitle": "تحليلات إنشائية منظَّمة",
     "intro": "تحليل دائم مدعوم بالأدلة يربط نموذج IFC بالمهام والملاحظات والإصدارات وأدلة الموقع.",
@@ -633,10 +641,10 @@
     "positiveNumber": "أدخل رقمًا أكبر من صفر."
   },
   "brand": {
-    "name": "StructIQ",
+    "name": "Constrix",
     "tagline": "منصة إدارة الإنشاءات الذكية",
     "descriptor": "إدارة الإنشاءات الذكية",
-    "copyright": "StructIQ"
+    "copyright": "Constrix"
   },
   "authAside": {
     "eyebrow": "مصمَّمة لفرق العمل الإنشائية",
@@ -665,7 +673,7 @@
       "mobileAi": "الجوال والذكاء الاصطناعي",
       "example": "مثال على مشروع",
       "signIn": "تسجيل الدخول",
-      "homeAria": "StructIQ — الصفحة الرئيسية"
+      "homeAria": "Constrix — الصفحة الرئيسية"
     },
     "hero": {
       "kicker": "مصمّم لفرق البناء",
@@ -929,13 +937,7 @@
       "eyebrow": "BIM / IFC",
       "title": "النموذج لا يكون مفيدًا إلا عند مقارنته بالمشروع الحقيقي",
       "description": "رفع ملف IFC يعطيك عدد العناصر. أما مقارنته بمهامك وجدولك وتخصصاتك ومشكلاتك فتخبرك ما إذا كان النموذج مطابقًا للعمل.",
-      "inputs": [
-        "نموذج IFC",
-        "المهام",
-        "الجدول الزمني",
-        "التقدّم",
-        "المشكلات"
-      ],
+      "inputs": ["نموذج IFC", "المهام", "الجدول الزمني", "التقدّم", "المشكلات"],
       "exampleFinding": "مثال على ملاحظة",
       "findingStrong": "توجد ٤ مهام تمديدات كهربائية، لكن ملف IFC هذا لا يحتوي على أي عناصر كهربائية.",
       "findingRest": "النسخة المرفوعة لا تتضمن أيًّا من أصناف IFC المميزة لهذا التخصص (IfcCableCarrierSegment، IfcLightFixture، IfcOutlet، IfcSwitchingDevice).",
@@ -1040,12 +1042,7 @@
         "الاعتماد أو الرفض",
         "التحكم ببوابات الاعتماد الفني"
       ],
-      "middle": [
-        "التنفيذ",
-        "المراجعة",
-        "الاعتماد",
-        "النشاط التالي"
-      ],
+      "middle": ["التنفيذ", "المراجعة", "الاعتماد", "النشاط التالي"],
       "loop": [
         "المقاول يقدّم",
         "الاستشاري يقرّر",
@@ -1067,11 +1064,7 @@
       ],
       "milestoneProgress": "تقدّم المراحل",
       "recentReports": "أحدث تقارير الموقع",
-      "reports": [
-        "فحص الأساسات",
-        "تأخر توريد الحديد",
-        "تسليح الأعمدة"
-      ]
+      "reports": ["فحص الأساسات", "تأخر توريد الحديد", "تسليح الأعمدة"]
     },
     "views": {
       "eyebrow": "نظام واحد، عروض مختلفة",
@@ -1095,11 +1088,7 @@
         "أعمدة الطابق الأرضي",
         "التمديدات الكهربائية الأولية"
       ],
-      "activityStatuses": [
-        "معتمد",
-        "قيد التنفيذ",
-        "متوقف"
-      ],
+      "activityStatuses": ["معتمد", "قيد التنفيذ", "متوقف"],
       "selectedActivity": "النشاط المحدد",
       "blockedBecause": "متوقف بسبب",
       "blockedReason": "بانتظار اعتماد أعمدة الطابق الأرضي",
@@ -1172,7 +1161,7 @@
       "seeModules": "استعرض الوحدات"
     },
     "footer": {
-      "rights": "{{year}} StructIQ. جميع الحقوق محفوظة."
+      "rights": "{{year}} Constrix. جميع الحقوق محفوظة."
     }
   },
   "pmDashboard": {
@@ -1852,6 +1841,7 @@
   },
   "documentsPage": {
     "project_documents_and_files": "مستندات المشروع وملفاته",
+    "ask_documents": "اسأل مستندات المشروع",
     "showing_the_document_opened_from_your": "عرض المستند الذي فُتح من إشعارك.",
     "show_all_documents": "عرض جميع المستندات",
     "search_documents": "البحث في المستندات...",
@@ -2668,6 +2658,10 @@
     "constroplatform": "ConstroPlatform"
   },
   "siteReports": {
+    "create_manually": "إنشاء يدويًا",
+    "saved_reports": "التقارير المحفوظة",
+    "saved_reports_hint": "راجع المسودات والتقارير المقدمة وحالة الاعتماد والمرفقات وتفاصيل الموقع المسجلة.",
+    "report_details": "تفاصيل التقرير",
     "daily_site_progress_reports": "تقارير التقدّم اليومية للموقع",
     "showing_the_site_report_opened_from_your": "عرض تقرير الموقع الذي فُتح من إشعارك.",
     "show_all_reports": "عرض جميع التقارير",
@@ -2712,7 +2706,86 @@
     "reject_report_description": "اشرح لمقدّم التقرير سبب رفضه. سيتم إشعاره بهذا السبب.",
     "report_verified": "تم التحقق من تقرير الموقع.",
     "report_rejected": "تم رفض تقرير الموقع.",
-    "review_failed": "تعذّرت مراجعة التقرير."
+    "review_failed": "تعذّرت مراجعة التقرير.",
+    "configure_template": "إعداد قالب التقرير",
+    "template_version": "إصدار القالب {{version}}",
+    "missing_required": "معلومات مطلوبة ما زالت ناقصة",
+    "acknowledged_by": "قدّم {{name}} التقرير وأقرّه بتاريخ {{date}} · إصدار التقرير {{version}}. هذا ليس اعتمادًا إداريًا.",
+    "voice_draft_notice": "مسودة بمساعدة الذكاء الاصطناعي من تحديث صوتي محفوظ",
+    "voice_draft_trace_hint": "راجع كل قيمة مستخرجة. الحفظ يبقيها مسودة، أما الإرسال فيسجّل إقرارك ويرسلها للتحقق المنفصل.",
+    "select_value": "اختر قيمة",
+    "template_load_failed": "تعذّر تحميل قالب التقرير النشط.",
+    "template_save_failed": "تعذّر حفظ قالب التقرير.",
+    "template_saved": "أصبح إصدار قالب التقرير {{version}} نشطًا.",
+    "template_versioning_hint": "عدّل العناوين والحقول المطلوبة والترتيب. ينشئ الحفظ إصدارًا جديدًا وتحتفظ التقارير السابقة بقالبها الأصلي.",
+    "word_template": "قالب Word للتقرير",
+    "word_template_hint": "استخدم أسماء المتغيرات المعتمدة وضع كل اسم بين قوسين معقوفين مزدوجين: company_name وproject_name وreport_date وcompleted_work وissues_and_delays. يتم الحفاظ على الرؤوس والتذييلات والجداول والشعار.",
+    "upload_word_template": "رفع قالب Word",
+    "word_template_uploaded": "تم رفع إصدار قالب Word رقم {{version}}",
+    "word_template_upload_failed": "تعذر رفع قالب Word.",
+    "download_word": "تنزيل Word",
+    "word_download_failed": "تعذر إنشاء تقرير Word.",
+    "independent_default_template": "يستخدم هذا المشروع المستقل قالب تقرير الموقع الافتراضي من Constrix.",
+    "template_language": "لغة التقرير",
+    "language_english": "الإنجليزية",
+    "language_arabic": "العربية",
+    "report_uses_template_language": "يستخدم هذا التقرير لغة القالب: {{language}}.",
+    "label_english": "العنوان بالإنجليزية",
+    "label_arabic": "العنوان بالعربية",
+    "required": "مطلوب",
+    "move_up": "نقل الحقل للأعلى",
+    "move_down": "نقل الحقل للأسفل",
+    "save_template_version": "حفظ إصدار جديد"
+  },
+  "voiceUpdates": {
+    "title": "التحديثات الصوتية",
+    "description": "راجع النص المتعرّف عليه وصححه واحفظه في هذا المشروع أو ابدأ مسودة تقرير موقع.",
+    "refresh": "تحديث",
+    "retry": "إعادة المحاولة",
+    "loading": "جارٍ تحميل التحديثات الصوتية…",
+    "empty": "لا توجد تحديثات صوتية مسجلة لهذا المشروع.",
+    "loadFailed": "تعذّر تحميل التحديثات الصوتية.",
+    "saveFailed": "تعذّر حفظ التحديث الصوتي.",
+    "retryFailed": "ما زالت معالجة النص المصحح متعذرة.",
+    "reportFailed": "تعذّر إنشاء مسودة تقرير الموقع.",
+    "saved": "تم حفظ التحديث الصوتي.",
+    "currentUser": "أنت",
+    "noTranscript": "لا يوجد نص متاح.",
+    "review": "مراجعة وحفظ",
+    "retryReview": "مراجعة وإعادة المحاولة",
+    "createReport": "إنشاء مسودة تقرير موقع",
+    "reviewTitle": "مراجعة التحديث الصوتي",
+    "close": "إغلاق",
+    "transcript": "النص المتعرّف عليه",
+    "category": "فئة التحديث",
+    "originalTranscript": "النص الأصلي المتعرّف عليه",
+    "cancel": "إلغاء",
+    "save": "حفظ التحديث",
+    "retryProcessing": "إعادة المعالجة",
+    "categories": {
+      "GENERAL_OBSERVATION": "ملاحظة عامة",
+      "PROGRESS_UPDATE": "تحديث تقدّم",
+      "SITE_ISSUE": "مشكلة موقع",
+      "MATERIAL_DELIVERY": "مواد / توريد",
+      "SAFETY_OBSERVATION": "ملاحظة سلامة",
+      "OTHER_FIELD_NOTE": "ملاحظة ميدانية أخرى"
+    },
+    "status": {
+      "saved": "محفوظ",
+      "UPLOADED": "تم الرفع",
+      "TRANSCRIBING": "جارٍ تحويل الصوت إلى نص",
+      "TRANSCRIBED": "تم تحويل الصوت",
+      "ANALYZING": "جارٍ الفهم",
+      "NEEDS_CLARIFICATION": "يحتاج توضيحًا",
+      "READY_FOR_CONFIRMATION": "المسودة جاهزة",
+      "COMPLETED": "جاهز للحفظ",
+      "FAILED": "فشل · يمكن إعادة المحاولة",
+      "CANCELLED": "ملغي",
+      "CONFIRMED": "تم التأكيد",
+      "EXECUTING": "جارٍ حفظ الإجراءات",
+      "EXECUTED": "مكتمل",
+      "PARTIALLY_EXECUTED": "مكتمل جزئيًا"
+    }
   },
   "taskCard": {
     "critical": "حرجة",
@@ -2849,7 +2922,7 @@
   },
   "voiceReports": {
     "select_a_project_to_review_voice_reports": "اختر مشروعًا لمراجعة التقارير الصوتية.",
-    "voice_assistant_review_inbox": "صندوق مراجعة المساعد الصوتي",
+    "voice_assistant_review_inbox": "مراجعة التحديثات الصوتية",
     "discipline": "التخصص",
     "all_disciplines": "جميع التخصصات",
     "intent": "الغرض",
@@ -2877,7 +2950,7 @@
     "official_progress": "نسبة التقدّم الرسمية ٪",
     "engineer_note": "ملاحظة المهندس",
     "required_reason_for_resubmission": "السبب المطلوب لإعادة التقديم",
-    "review_field_reports_evidence_and": "راجع التقارير الميدانية والإثباتات وإجراءات المشروع المقترحة.",
+    "review_field_reports_evidence_and": "راجع الملاحظات الصوتية والأدلة الميدانية وإجراءات المشروع المقترحة. تبقى التقارير الرسمية ضمن تقارير الموقع.",
     "field_report": "تقرير ميداني",
     "field_report_label": "تقرير ميداني",
     "no_pending_voice_reports_match": "لا توجد تقارير صوتية معلّقة تطابق هذه المرشحات.",
@@ -3060,6 +3133,10 @@
   },
   "documentAssistant": {
     "title": "اسأل عن هذا المستند",
+    "project_title": "اسأل مستندات المشروع",
+    "project_description": "ابحث في المستندات والملفات المفهرسة المصرح لك بقراءتها في هذا المشروع.",
+    "project_scope": "البحث في مستندات المشروع",
+    "project_scope_hint": "يقتصر البحث على المصادر المفهرسة المصرح لك بقراءتها، وتُعرض المصادر مع كل إجابة مدعومة.",
     "index_state": "فهرسة الذكاء الاصطناعي:",
     "index_for_ai": "فهرسة للذكاء الاصطناعي",
     "reindex": "إعادة الفهرسة",
@@ -3075,7 +3152,9 @@
     "asking": "جارٍ السؤال…",
     "ask_failed": "تعذّرت الإجابة عن السؤال.",
     "searching": "جارٍ البحث في المستند…",
+    "searching_project": "جارٍ البحث في مستندات المشروع المصرح بها…",
     "answers_from_this_document": "الإجابات مأخوذة من هذا المستند فقط.",
+    "answers_from_project_documents": "تستخدم الإجابات المصادر المفهرسة والمصرح بها ضمن هذا المشروع.",
     "index_before_asking": "افهرس المستند قبل طرح سؤال.",
     "not_found_hint": "لا يوجد في النص المفهرس ما يجيب عن هذا. جرّب إعادة صياغة السؤال، أو تأكد من فهرسة المستند الصحيح.",
     "sources_zero": "لا مصادر",
@@ -3095,6 +3174,22 @@
     "evidenceExcerpt": "مقتطفات من المصادر؛ لم يتم إثبات الاعتماد الهندسي."
   },
   "voiceAssistant": {
+    "conversation": "المحادثة",
+    "user": "أنت",
+    "assistant": "كونستريكس",
+    "replyLabel": "أجب أو أضف تفاصيل أو صحح ملاحظة",
+    "sendReply": "إرسال الرد",
+    "reportLanguage": "لغة التقرير الناتج",
+    "autoLanguage": "يُنسخ الكلام تلقائياً بالعربية أو الإنجليزية أو كليهما. قد تتعرف المعاينة المباشرة في المتصفح على لغة الواجهة فقط. لغة التقرير اختيار مستقل.",
+    "openReportDraft": "حفظ المسودة وفتح محرر التقرير",
+    "restoreFailed": "تعذر استعادة المحادثة. ملاحظاتك المحفوظة متاحة في سجل التحديثات الصوتية.",
+    "cancelFailed": "تعذر إلغاء المحادثة. حاول مرة أخرى.",
+    "suggestion": {
+      "CREATE_SITE_REPORT_DRAFT": "إنشاء تقرير موقع",
+      "CREATE_ISSUE": "إنشاء مشكلة",
+      "UPDATE_TASK_PROGRESS": "تحديث مهمة",
+      "SAVE_VOICE_UPDATE": "حفظ تحديث صوتي"
+    },
     "action": {
       "CREATE_TASK": "إنشاء مهمة",
       "START_TASK": "بدء المهمة",
@@ -3104,6 +3199,7 @@
       "CREATE_FIELD_SUBMISSION": "تقرير ميداني للمراجعة",
       "ADD_TASK_NOTE": "إضافة ملاحظة",
       "CREATE_SITE_REPORT_DRAFT": "مسودة تقرير موقع",
+      "CREATE_PROJECT": "إنشاء مشروع",
       "CREATE_TASK_MESSAGE": "رسالة على المهمة",
       "PREPARE_CONSULTANT_REVIEW": "مراجعة استشارية",
       "CREATE_DESIGN_CHANGE_REPORT": "تغيير تصميمي مقترح",
@@ -3111,6 +3207,17 @@
       "SEND_OWNER_UPDATE": "تحديث للمالك"
     },
     "answer": "إجابة",
+    "states": {
+      "idle": "جاهز للتسجيل",
+      "listening": "جارٍ الاستماع",
+      "transcribingUnderstanding": "جارٍ تحويل الصوت إلى نص وفهمه",
+      "clarificationRequired": "مطلوب توضيح",
+      "draftReady": "المسودة جاهزة للمراجعة",
+      "awaitingConfirmation": "بانتظار تأكيدك",
+      "saving": "جارٍ حفظ الإجراءات المؤكدة",
+      "completed": "مكتمل",
+      "failed": "فشل · يمكن إعادة المحاولة"
+    },
     "applied_few": "تم تطبيق {{count}} تحديثات.",
     "applied_many": "تم تطبيق {{count}} تحديثاً.",
     "applied_one": "تم تطبيق تحديث واحد.",
@@ -3121,6 +3228,8 @@
     "browserUnsupported": "هذا المتصفّح لا يدعم التسجيل الصوتي. استخدم تطبيق الهاتف أو متصفّحاً حديثاً.",
     "cancel": "إلغاء",
     "chooseAnotherTask": "اختر مهمة أخرى",
+    "progressCorrectionPrompt": "سيغيّر هذا التقدم من {{current}}٪ إلى {{proposed}}٪. أكّد أن هذا تصحيح مقصود.",
+    "confirmCorrection": "تأكيد التصحيح",
     "confidence": "مستوى الثقة",
     "confirmAndApply": "تأكيد وتطبيق",
     "currentValues": "الحالياً {{status}} بنسبة {{progress}}%",

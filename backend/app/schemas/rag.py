@@ -45,7 +45,7 @@ class IngestedFileIndexStatus(CamelModel):
     #: What the ingestion pipeline obtained: TEXT, METADATA, PACKAGE, NONE, or
     #: null when processing has not settled yet.
     extraction: Optional[str] = None
-    #: False for a scan, a drawing, a spreadsheet. Answered from the record
+    #: False for a scan, a drawing, or another format with no readable text. Answered from the record
     #: above, so a client can hide the "index" action without a round trip
     #: that opens the file.
     indexable: bool = False
@@ -139,6 +139,9 @@ class RagCitation(CamelModel):
     title: str
     page: int
     snippet: str
+    #: Worksheet provenance for XLSX evidence; null for page-based documents.
+    sheet: Optional[str] = None
+    cell_range: Optional[str] = None
 
 
 class RagQueryResponse(CamelModel):

@@ -19,7 +19,7 @@ class SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const StructIQLogo(size: 44, inverted: true),
+            const ConstrixLogo(size: 44, inverted: true),
             const SizedBox(height: 10),
             Text(
               context.l10n.brandDescriptor,

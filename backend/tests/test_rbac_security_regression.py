@@ -194,7 +194,6 @@ def world(db):
     }
 
 
-# --- 1 ----------------------------------------------------------------------
 
 def test_1_an_internal_office_engineer_reaches_their_permitted_work(db, world):
     person = world["office_engineer"]
@@ -206,7 +205,6 @@ def test_1_an_internal_office_engineer_reaches_their_permitted_work(db, world):
     assert len(readable_document_ids(db, person, project_id)) == 2
 
 
-# --- 2 ----------------------------------------------------------------------
 
 def test_2_a_site_engineer_can_file_site_and_field_evidence(db, world):
     person = world["site_civil"]
@@ -229,7 +227,6 @@ def test_2_a_site_engineer_can_file_site_and_field_evidence(db, world):
     assert can_review_field_submission(db, world["manager"], submission)
 
 
-# --- 3 ----------------------------------------------------------------------
 
 def test_3_several_site_engineers_coexist_with_different_disciplines(db, world):
     project_id = world["project"].id
@@ -260,7 +257,6 @@ def test_3_several_site_engineers_coexist_with_different_disciplines(db, world):
     assert elec_report.discipline_id == world["disciplines"]["electrical"].id
 
 
-# --- 4 ----------------------------------------------------------------------
 
 def test_4_discipline_scope_narrows_only_who_it_should(db, world):
     project_id = world["project"].id
@@ -279,7 +275,6 @@ def test_4_discipline_scope_narrows_only_who_it_should(db, world):
         effective_permissions(db, world["site_elec"], project_id)
 
 
-# --- 5 ----------------------------------------------------------------------
 
 def test_5_a_contractor_sees_only_what_was_explicitly_shared(db, world):
     person = world["contractor_person"]
@@ -293,7 +288,6 @@ def test_5_a_contractor_sees_only_what_was_explicitly_shared(db, world):
     assert readable_document_ids(db, person, project_id) == [world["drawing"].id]
 
 
-# --- 6 ----------------------------------------------------------------------
 
 def test_6_a_subcontractor_does_not_inherit_its_contractor_s_access(db, world):
     db.add(DocumentPartyShare(
@@ -309,7 +303,6 @@ def test_6_a_subcontractor_does_not_inherit_its_contractor_s_access(db, world):
     assert world["subcontractor"].parent_party_id == world["main_contractor"].id
 
 
-# --- 7 ----------------------------------------------------------------------
 
 #: Certification and access governance. Never held by an external participant,
 #: at any price — no role, no override, no misconfiguration. This is the wall.
@@ -430,7 +423,6 @@ def test_7b_a_role_edit_cannot_give_an_external_participant_office_authority(db,
     assert "platform.manage_users" not in granted
 
 
-# --- 8 ----------------------------------------------------------------------
 
 def test_8_client_isolation_holds(db, world):
     person = world["client_person"]
@@ -460,7 +452,6 @@ def test_8b_a_client_cannot_reach_another_project(db, world):
     assert other.id not in reachable
 
 
-# --- 9 ----------------------------------------------------------------------
 
 class _Insight:
     def __init__(self, affected, project_id):
@@ -502,7 +493,6 @@ def test_9b_every_recipient_could_actually_open_the_finding(db, world):
         assert has_permission(db, person, "ai.review_insight", world["project"].id)
 
 
-# --- 10 ---------------------------------------------------------------------
 
 def test_10_a_retired_worker_account_cannot_regain_permissions(db, world):
     person = world["retired_worker"]
@@ -532,7 +522,6 @@ def test_10b_worker_is_not_an_assignable_role_template(db, world):
     assert archived.permissions() == set()
 
 
-# --- 11 ---------------------------------------------------------------------
 
 def test_11_a_permission_change_takes_effect_through_the_central_layer(db, world):
     """One edit, and every consumer of the central layer follows it."""
@@ -575,7 +564,6 @@ def test_11b_voice_and_the_tool_layer_read_the_same_answer(db, world):
     )
 
 
-# --- 12: this pass ----------------------------------------------------------
 #
 # Three properties the redesign asserted but nothing enforced until now.
 

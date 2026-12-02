@@ -68,7 +68,6 @@ def test_compose_does_not_override_the_cmd():
     )
 
 
-# --- the RBAC step when no administrator is configured -------------------------
 
 class _Session:
     def __enter__(self):

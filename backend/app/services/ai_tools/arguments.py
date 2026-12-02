@@ -78,6 +78,11 @@ class QueryKnowledgeArguments(StrictArguments):
     language: Optional[Literal["en", "ar"]] = None
 
 
+class RetrievePassagesArguments(StrictArguments):
+    query: str = Field(min_length=3, max_length=500)
+    limit: int = Field(default=4, ge=1, le=8)
+
+
 class QueryIFCArguments(StrictArguments):
     question: str = Field(min_length=3, max_length=2000)
 

@@ -1,12 +1,10 @@
 """Analysis that starts because something happened, not because someone asked.
 
-This is the hook Phase 7 built the architecture for. `process_event` queues an
-`agents.handle_event` job in the transaction that emitted the event, and a
-worker runs `handle_event` in a transaction of its own. Analysis therefore
-never holds the user's write open, and a failure in it can never fail the
-upload or task update that triggered it — it fails, and retries, as a job.
-Secondary products do not get to break primary ones; the IFC geometry pass
-established that rule in Phase 1 and it holds here.
+This is the handler Phase 7 built the architecture for. A committed event is
+materialized as a versioned `automatic_project_agents` delivery and executed by
+the durable domain-event worker in a fresh session. Analysis therefore cannot
+commit, roll back or delay the upload/task transaction that emitted the event.
+The worker owns retry and dead-letter behavior.
 
 ## Whose authority does an automatic run use?
 
@@ -46,6 +44,8 @@ proactive analysis on is a deliberate operator decision.
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -59,6 +59,8 @@ from app.services.agents.notification_policy import compose_message, decide_noti
 from app.services.agents.orchestrator import orchestrate_for_event
 from app.services.agents.subscriptions import agents_for_event
 from app.services.notification_service import notify_users
+
+logger = logging.getLogger(__name__)
 
 #: Statuses that mean a person has already dealt with a finding. Re-analysis
 #: must never notify about one of these again — being told twice about
@@ -80,9 +82,8 @@ def _analysis_principal(db: Session, project_id) -> User | None:
 def handle_event(db: Session, event: DomainEvent) -> dict:
     """Run the agents that subscribe to this event, and notify where warranted.
 
-    Returns a summary for the ordinary outcomes (feature off, nobody
-    subscribed, no accountable principal). It runs as a background job, so an
-    unexpected error raises and the job runner records and retries it.
+    Returns a summary. The durable handler converts failed agent runs into a
+    retryable delivery failure; permission/cooldown skips remain safe outcomes.
     """
     if not settings.AGENT_AUTO_ANALYSIS_ENABLED:
         return {"ran": False, "reason": "AGENT_AUTO_ANALYSIS_ENABLED is off"}
@@ -203,3 +204,19 @@ def notify_for_findings(db: Session, *, project_id, report, recipient: User) -> 
             )
             sent += len(created or [])
     return sent
+
+
+def safe_handle_event(db: Session, event: DomainEvent) -> None:
+    """Defensive compatibility wrapper for direct/manual callers.
+
+    Durable execution calls `handle_event` directly so failures are recorded
+    and retried. This wrapper remains for callers that explicitly want a
+    best-effort preview without delivery semantics.
+    """
+    try:
+        handle_event(db, event)
+    except Exception:
+        logger.exception(
+            "[Agents] automatic analysis failed for %s on project %s",
+            event.event_type, event.project_id,
+        )

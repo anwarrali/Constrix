@@ -38,7 +38,6 @@ from app.models.enums import (
     ResourceRequestStatus,
 )
 
-# Core models
 from app.models.company import Company
 from app.models.password_reset import PasswordResetToken
 from app.models.user import User, EngineerProfile
@@ -61,10 +60,8 @@ from app.models.message import Conversation, ConversationParticipant, Message
 # Cost system (owner protection feature)
 from app.models.cost_validation import CostValidation
 
-# Engineering coordination
 from app.models.design_change import DesignChange, DesignChangeAffectedDiscipline
 
-# Issue tracking
 from app.models.issue import Issue
 
 # Documents + media
@@ -83,13 +80,13 @@ from app.models.field_submission import (
 )
 
 # Reports + AI + voice system
-from app.models.site_report import SiteReport
+from app.models.site_report import SiteReport, SiteReportTemplate
 from app.models.voice_recording import VoiceRecording
 from app.models.voice_analysis import VoiceAnalysis
 from app.models.voice_action import VoiceActionDraft, VoiceClarification, VoiceExecutionLog
 from app.models.ai_governance import AIActionVersion, DomainEvent, AIProviderCall
+from app.models.domain_event_delivery import DomainEventDelivery
 
-# Notifications
 from app.models.notification import Notification
 from app.models.device_token import DeviceToken
 from app.models.audit_log import AuditLog

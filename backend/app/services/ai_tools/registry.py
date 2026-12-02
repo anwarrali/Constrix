@@ -20,7 +20,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         args.ListDocumentsArguments, None, handler=read_tools.list_documents,
         authorization_note="Uses the same source-level policy as document search and downloads.",
     ),
-    # -- reads ---------------------------------------------------------------
     ToolSpec(
         "get_project", ToolKind.READ,
         "Basic facts about the project: name, status, type, location and dates.",
@@ -104,6 +103,19 @@ TOOLS: tuple[ToolSpec, ...] = (
         ),
     ),
     ToolSpec(
+        "retrieve_passages", ToolKind.READ,
+        "Raw passages from the project's indexed documents and files that are most "
+        "similar to a query (pgvector search). Returns source, page and text; no "
+        "generated answer.",
+        args.RetrievePassagesArguments, None,
+        handler=read_tools.retrieve_passages,
+        authorization_note=(
+            "Searches only sources in `readable_document_ids` / "
+            "`readable_ingested_file_ids`, the same per-source scoping as "
+            "`query_project_knowledge`, and re-checks every returned chunk."
+        ),
+    ),
+    ToolSpec(
         "query_ifc", ToolKind.READ,
         "Ask about model elements or coordination findings: what an element is, or "
         "what conflicts with it.",
@@ -151,7 +163,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         ),
     ),
 
-    # -- proposals -----------------------------------------------------------
     ToolSpec(
         "create_task", ToolKind.PROPOSE,
         "Propose a new task. Returns a proposal for a human to confirm; nothing is created.",

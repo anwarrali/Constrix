@@ -140,7 +140,6 @@ def _create(client, headers, project_id, **fields):
     return client.post("/api/v1/tasks", headers=headers, json=body)
 
 
-# --- disciplines ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize("code", ["architectural", "civil", "structural", "mechanical", "electrical", "bim", "qa_qc",
@@ -181,7 +180,6 @@ def test_a_task_under_a_retired_discipline_can_still_be_edited(client, site, db)
     assert response.json()["discipline"] == "legacy_trade"
 
 
-# --- assignees -------------------------------------------------------------------
 
 
 def test_several_assignees_persist_through_create_edit_and_an_unrelated_update(client, site):

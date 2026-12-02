@@ -360,9 +360,6 @@ def resolve_recipients(
     return match_people(spoken, people)
 
 
-# ---------------------------------------------------------------------------
-# Issues
-# ---------------------------------------------------------------------------
 
 def authorized_issues(db: Session, *, project_id, limit: int = 50) -> list[Issue]:
     """Open-first issues on this project, newest first.
@@ -442,9 +439,6 @@ def match_issue(
     return None, (plausible or ranked)[:MAX_CANDIDATES]
 
 
-# ---------------------------------------------------------------------------
-# Dates
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class ResolvedDate:

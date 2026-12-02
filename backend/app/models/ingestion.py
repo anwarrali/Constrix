@@ -133,7 +133,6 @@ class IngestedFile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     source_entity_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     source_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
-    # --- RAG indexing state -------------------------------------------------
     # The same three columns `documents` carries, holding the same four values
     # from `services/rag/ingestion.py`, driven by the same state machine.
     # Deliberately not a second, subtly different vocabulary: the whole point

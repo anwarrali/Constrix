@@ -247,7 +247,6 @@ async def upload_document(
         db, project_id=proj_uuid, event_type="DOCUMENT_UPLOADED",
         entity_type="DOCUMENT", entity_id=new_doc.id, actor_user_id=current_user.id,
         payload={
-            "title": new_doc.title,
             "documentType": new_doc.document_type.value,
             "detectedFormat": new_doc.detected_format,
             "taskId": str(task_uuid) if task_uuid else None,
@@ -309,7 +308,6 @@ def delete_document(
     return {"message": "Document deleted successfully"}
 
 
-# --- Sharing with an outside party -------------------------------------------
 # External document access is deny-by-default (`document_access.
 # party_document_scope`): a contractor or the client reads a document only once a
 # `DocumentPartyShare` exists. Until 2026-10-23 nothing but the offline legacy

@@ -155,13 +155,11 @@ def _configure_role(db, user, code, allowed):
     db.flush()
 
 
-# --- the invariant the whole design leans on -----------------------------
 
 def test_platform_view_all_projects_is_not_project_scoped():
     assert BY_CODE["platform.view_all_projects"].project_scoped is False
 
 
-# --- default behaviour is unchanged ---------------------------------------
 
 def test_admin_sees_every_project_by_default(db, world):
     """The registry: every project listed, its record reachable."""
@@ -216,7 +214,6 @@ def test_the_list_projects_endpoint_keeps_a_pm_scoped_to_their_own_project_by_de
     assert world["project_b"].id not in ids
 
 
-# --- granting actually works ------------------------------------------------
 
 def test_granting_view_all_projects_to_a_pm_lets_them_see_the_other_pms_project(db, world):
     _grant(db, world["pm_b"], "platform.view_all_projects")
@@ -284,7 +281,6 @@ def test_granting_is_scoped_to_the_specific_user_not_every_worker(db, world):
     assert not user_has_project_access(db, world["worker"], world["project_b"].id)
 
 
-# --- revoking actually works, including from an administrator --------------
 
 def _as_fresh_object(user: User) -> User:
     """A new `User` instance for the same row, standing in for the fresh
@@ -353,7 +349,6 @@ def test_granting_view_all_projects_does_not_grant_management_authority(db, worl
     assert error.value.status_code == 403
 
 
-# --- no recursion, no cross-instance cache leakage --------------------------
 
 def test_repeated_calls_on_the_same_user_object_do_not_recurse_or_change_answer(db, world):
     for _ in range(50):

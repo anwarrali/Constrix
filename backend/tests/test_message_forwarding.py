@@ -111,7 +111,6 @@ def _send(db, project_id, sender, recipient_id, content):
     return db.get(Message, message_id)
 
 
-# --- normal forwarding ---------------------------------------------------------
 
 def test_forwarding_reaches_the_new_recipient_with_full_context(db, world):
     original = _send(db, world["project"].id, world["engineer_a"], world["engineer_b"].id,
@@ -163,7 +162,6 @@ def test_forwarding_is_recorded_in_the_audit_log(db, world):
     assert audit.actor_id == world["engineer_b"].id
 
 
-# --- multiple forwarding / chain -----------------------------------------------
 
 def test_forwarding_a_forward_preserves_the_chain_to_the_true_original_sender(db, world):
     original = _send(db, world["project"].id, world["engineer_a"], world["engineer_b"].id, "Root cause looks structural.")
@@ -185,7 +183,6 @@ def test_forwarding_a_forward_preserves_the_chain_to_the_true_original_sender(db
     assert forwarded_twice["forward_origin"]["sender"].id == world["engineer_a"].id
 
 
-# --- ownership / non-mutation ---------------------------------------------------
 
 def test_forwarding_does_not_alter_the_original_message_or_its_conversation(db, world):
     original = _send(db, world["project"].id, world["engineer_a"], world["engineer_b"].id, "Original content.")

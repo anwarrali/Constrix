@@ -26,7 +26,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.ai.action_payload_contract import ACTION_CONTRACTS
-from app.models.enums import TaskStatus, VoiceAnalysisStatus
+from app.models.enums import TaskStatus, UserStatus, VoiceAnalysisStatus
 from app.schemas.voice_analysis import (
     DetectedProgress,
     SuggestedAction,
@@ -46,6 +46,7 @@ from app.services.voice_capabilities import (
     CAPABILITIES,
     DESTRUCTIVE,
     capability_for,
+    is_available,
     render_catalogue,
 )
 from app.services.voice_dates import resolve_spoken_date
@@ -94,6 +95,47 @@ class RegistryCoversThePlatform(TestCase):
         self.assertIn("CREATE_ISSUE", rendered)
         self.assertNotIn("DELETE_TASK", rendered)
         self.assertNotIn("UPDATE_TASK_SCHEDULE", rendered)
+
+    def test_project_creation_uses_the_effective_platform_permission(self):
+        capability = capability_for(SuggestedActionType.CREATE_PROJECT)
+        self.assertEqual(capability.permission_code, "platform.create_project")
+        self.assertFalse(capability.requires_project_management)
+        user = SimpleNamespace(status=UserStatus.ACTIVE)
+        project_id = uuid4()
+        db = MagicMock()
+
+        with patch(
+            "app.services.voice_capabilities.user_has_project_access",
+            return_value=True,
+        ), patch(
+            "app.services.voice_capabilities.has_permission",
+            return_value=True,
+        ) as permission:
+            self.assertTrue(is_available(
+                db, user=user, project_id=project_id,
+                capability=capability,
+            ))
+
+        permission.assert_called_once_with(
+            db, user, "platform.create_project", project_id,
+        )
+        with patch(
+            "app.services.voice_capabilities.user_has_project_access",
+            return_value=True,
+        ), patch(
+            "app.services.voice_capabilities.has_permission",
+            return_value=False,
+        ):
+            self.assertFalse(is_available(
+                db, user=user, project_id=project_id,
+                capability=capability,
+            ))
+        self.assertEqual(
+            missing_fields(
+                SuggestedActionType.CREATE_PROJECT, {}, has_target=False,
+            ),
+            ["payload.projectName"],
+        )
 
 
 class SpokenValuesBecomeRealOnes(TestCase):

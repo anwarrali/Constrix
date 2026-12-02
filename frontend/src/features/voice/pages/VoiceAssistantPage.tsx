@@ -18,12 +18,14 @@ import { errorMessage } from "../../../utils/errorMessage";
 import type { VoiceReportReadiness } from "../../../types/voice";
 import { useProjectWorkspace } from "../../projects/context/ProjectWorkspaceContext";
 import { VoiceAssistantPanel } from "../components/VoiceAssistantPanel";
+import { VoiceUpdatesHistory } from "../components/VoiceUpdatesHistory";
 
 export const VoiceAssistantPage = () => {
   const { t } = useTranslation();
   const workspace = useProjectWorkspace();
   const [readiness, setReadiness] = useState<VoiceReportReadiness | null>(null);
   const [error, setError] = useState("");
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     if (!workspace.projectId) return;
@@ -49,7 +51,14 @@ export const VoiceAssistantPage = () => {
 
   return (
     <div className="space-y-4">
-      <VoiceAssistantPanel projectId={workspace.projectId} onExecuted={() => void load()} />
+      <VoiceAssistantPanel
+        key={workspace.projectId}
+        projectId={workspace.projectId}
+        onCommandReady={() => setHistoryRefreshKey((value) => value + 1)}
+        onExecuted={() => { setHistoryRefreshKey((value) => value + 1); void load(); }}
+      />
+
+      <VoiceUpdatesHistory projectId={workspace.projectId} refreshKey={historyRefreshKey} />
 
       <Card>
         <h3 className="text-base font-semibold">{t("voiceAssistant.todaySummary")}</h3>

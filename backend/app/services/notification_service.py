@@ -47,7 +47,6 @@ from app.models.notification import Notification
 from app.services.push import PushMessage, queue_push
 from app.services.realtime import EventType, publish_event
 
-# --- vocabulary -------------------------------------------------------------
 # Deliberately plain strings, matching the existing `category` column: naming a
 # new category must not require a database enum migration.
 
@@ -210,7 +209,6 @@ def build_push_message(notification: Notification) -> PushMessage:
     )
 
 
-# --- public service interface -----------------------------------------------
 # `notify()` remains the primitive. These are the verbs the rest of the
 # application should reach for, so that "who receives this" is expressed once
 # here rather than as a loop rewritten at every call site.
@@ -329,7 +327,6 @@ def unread_count(
     return int(db.execute(statement).scalar() or 0)
 
 
-# --- task deadline intelligence ---------------------------------------------
 #
 # These used to run inside the dashboard GET handlers, which meant a deadline
 # was only ever noticed if somebody happened to open a dashboard — and the

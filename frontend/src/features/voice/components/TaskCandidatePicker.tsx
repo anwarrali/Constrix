@@ -53,14 +53,14 @@ export const TaskCandidatePicker = ({
   // Derived, never mirrored: copying `options` into state through an effect
   // renders the stale list for one frame every time the server sends a new
   // ranking, which during a clarification is exactly when it changes.
-  const shown = query.trim() && found ? found : options;
+  const shown = found ?? options;
 
   // Abort rather than ignore: a slow earlier search must not overwrite the
   // list a later keystroke already produced.
   const search = useCallback(
     async (text: string) => {
       abortRef.current?.abort();
-      if (!text.trim()) {
+      if (!text.trim() && options.length > 0) {
         setFound(null);
         setSearchError("");
         return;
@@ -69,7 +69,7 @@ export const TaskCandidatePicker = ({
       abortRef.current = controller;
       setSearching(true);
       try {
-        const result = await api.voice.taskCandidates(projectId, text, controller.signal);
+        const result = await api.voice.taskCandidates(projectId, text.trim(), controller.signal);
         setFound(result.candidates.map(asOption));
         setSearchError("");
       } catch (error: unknown) {
@@ -80,7 +80,7 @@ export const TaskCandidatePicker = ({
         if (!controller.signal.aborted) setSearching(false);
       }
     },
-    [projectId, t],
+    [options.length, projectId, t],
   );
 
   // Debounced so a typed word costs one ranking request, not one per letter.

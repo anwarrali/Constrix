@@ -30,7 +30,6 @@ from tests.test_task_update_reliability import (  # noqa: F401 - pytest fixtures
 )
 
 
-# --- Task filtering (QA-02) ------------------------------------------------------
 # `GET /tasks/project/{id}` accepted no query parameters, so the project Tasks
 # page's filters were dropped and every task came back whatever was selected.
 
@@ -97,7 +96,6 @@ def test_filtered_results_follow_a_data_change(client, db, site):
     assert _listed(client, headers, site["project"].id, status="todo") == set()
 
 
-# --- Standalone issue updates through voice (QA-05) ------------------------------
 # Re-saving an issue draft validated its target against the *task* list and
 # failed with "Selected task is outside the allowed task list".
 
@@ -174,7 +172,6 @@ def test_another_projects_issue_cannot_be_targeted(db, site, voice_cleanup):
     assert refused.value.status_code == 422
 
 
-# --- Dependent voice steps (QA-08) -----------------------------------------------
 # Seen live: START_TASK rejected for the manager, UPDATE_TASK_PROGRESS then
 # committed — a task at 30% its engineer had never started.
 
@@ -218,7 +215,6 @@ def test_a_refused_step_stops_the_later_steps_on_the_same_record(db, site, monke
     assert db.get(VoiceAnalysis, command.id).status == VoiceAnalysisStatus.PARTIALLY_EXECUTED
 
 
-# --- Agents page (QA-07) ---------------------------------------------------------
 
 
 def _agents(client, user, project_id):
@@ -263,7 +259,6 @@ def test_the_permission_is_in_the_catalogue_and_on_the_administrator_template():
     assert holders == {"org_admin"}
 
 
-# --- Mixed Arabic-English voice (QA-04) -------------------------------------------
 # The server transcribes and interprets without a locale hint; these pin that,
 # and the reply-language rule, with deterministic transcripts.
 
@@ -305,7 +300,6 @@ def test_the_interpretation_prompt_keeps_english_terms_and_identifiers():
     assert "TSK-001" in prompt
 
 
-# --- System administration is not project access (QA-06B) ------------------------
 # The Office Administrator held `platform.view_all_projects`, which opened every
 # project's work, plus every execution permission. It now opens the registry —
 # list, details, team, parties — and the work only on projects they are on.

@@ -9,17 +9,18 @@ import { Modal } from "../../../components/ui/Modal";
 import api from "../../../services/api";
 import { errorMessage } from "../../../utils/errorMessage";
 import type { Document } from "../../../types/document";
-import type { DocumentIndexStatus, RagQueryResponse } from "../../../types/rag";
+import type { DocumentIndexStatus, RagCitation, RagQueryResponse } from "../../../types/rag";
 import { openAuthedFile } from "../../../hooks/useAuthedFile";
 
 interface DocumentAssistantProps {
   document: Document | null;
+  projectId: string;
   isOpen: boolean;
   onClose: () => void;
 }
 
 /**
- * Ask a question about one PDF, and see where the answer came from.
+ * Ask a question about one supported document, and see where the answer came from.
  *
  * The whole flow lives in this one modal — index status, indexing, the
  * question, the answer, the citations — because it is one task from the
@@ -37,7 +38,7 @@ interface DocumentAssistantProps {
  * answer text, so "the documents do not contain this" is presented as a
  * distinct outcome instead of looking like a confident reply.
  */
-export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssistantProps) => {
+export const DocumentAssistant = ({ document, projectId, isOpen, onClose }: DocumentAssistantProps) => {
   const { t } = useTranslation();
   const [status, setStatus] = useState<DocumentIndexStatus | null>(null);
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
@@ -48,9 +49,13 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
   const [error, setError] = useState("");
 
   const documentId = document?.id;
+  const isProjectScope = !documentId;
 
   const loadStatus = useCallback(async () => {
-    if (!documentId) return;
+    if (!documentId) {
+      setStatus(null);
+      return;
+    }
     setIsLoadingStatus(true);
     setError("");
     try {
@@ -100,16 +105,17 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
   };
 
   const handleAsk = async () => {
-    if (!documentId || !document || question.trim().length < 3) return;
+    const scopedProjectId = document?.projectId || projectId;
+    if (!scopedProjectId || question.trim().length < 3) return;
     setIsAsking(true);
     setError("");
     setResult(null);
     try {
       setResult(
         await api.rag.query({
-          projectId: document.projectId,
+          projectId: scopedProjectId,
           query: question.trim(),
-          documentId,
+          documentId: documentId || undefined,
         }),
       );
     } catch (err) {
@@ -119,22 +125,30 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
     }
   };
 
-  /** Open the cited page in the PDF viewer. */
-  const openCitation = async (page: number) => {
-    if (!documentId) return;
+  /** Open the source. PDF citations include a page; XLSX provenance is shown inline. */
+  const openCitation = async (citation: RagCitation) => {
+    const sourcePath = citation.sourceType === "INGESTED_FILE" && citation.ingestedFileId
+      ? `/projects/${projectId}/files/${citation.ingestedFileId}/download`
+      : citation.documentId
+        ? `/documents/${citation.documentId}/download`
+        : null;
+    if (!sourcePath) return;
     try {
       // Browsers honour #page=N for PDFs, which is what turns a citation from
       // a claim into something the reader can check in one click. The file now
       // arrives over the authenticated route as a blob, and the fragment works
       // on a blob URL just the same.
-      await openAuthedFile(`/documents/${documentId}/download`, `#page=${page}`);
+      await openAuthedFile(
+        sourcePath,
+        citation.sheet ? undefined : `#page=${citation.page}`,
+      );
     } catch (err) {
       toast.error(errorMessage(err, t("documentAssistant.open_failed")));
     }
   };
 
   const isReady = status?.status === "READY";
-  const canAsk = isReady && question.trim().length >= 3 && !isAsking;
+  const canAsk = (isProjectScope || isReady) && question.trim().length >= 3 && !isAsking;
 
   const statusBadge = () => {
     if (!status) return null;
@@ -156,12 +170,11 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
       isOpen={isOpen}
       onClose={onClose}
       size="lg"
-      title={t("documentAssistant.title")}
-      description={document?.title}
+      title={t(isProjectScope ? "documentAssistant.project_title" : "documentAssistant.title")}
+      description={document?.title || t("documentAssistant.project_description")}
     >
       <div className="space-y-4">
-        {/* --- indexing state --- */}
-        <div className="rounded-lg border bg-muted/30 p-3">
+        {!isProjectScope && <div className="rounded-lg border bg-muted/30 p-3">
           {isLoadingStatus ? (
             <Loader size="sm" />
           ) : (
@@ -199,9 +212,17 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
               {t("documentAssistant.index_hint")}
             </p>
           )}
-        </div>
+        </div>}
 
-        {/* --- question --- */}
+        {isProjectScope && (
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+            <p className="font-medium">{t("documentAssistant.project_scope")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("documentAssistant.project_scope_hint")}
+            </p>
+          </div>
+        )}
+
         <div className="space-y-2">
           <label htmlFor="rag-question" className="text-sm font-medium">
             {t("documentAssistant.question_label")}
@@ -212,7 +233,7 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
             className="w-full rounded-md border bg-background p-2 text-sm disabled:opacity-50"
             placeholder={t("documentAssistant.question_placeholder")}
             value={question}
-            disabled={!isReady || isAsking}
+            disabled={(!isProjectScope && !isReady) || isAsking}
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
               // Enter sends; Shift+Enter is a newline. A question is usually
@@ -225,9 +246,11 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
           />
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">
-              {isReady
-                ? t("documentAssistant.answers_from_this_document")
-                : t("documentAssistant.index_before_asking")}
+              {isProjectScope
+                ? t("documentAssistant.answers_from_project_documents")
+                : isReady
+                  ? t("documentAssistant.answers_from_this_document")
+                  : t("documentAssistant.index_before_asking")}
             </p>
             <Button size="sm" onClick={handleAsk} disabled={!canAsk}>
               {isAsking ? t("documentAssistant.asking") : t("documentAssistant.ask")}
@@ -241,9 +264,8 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
           </div>
         )}
 
-        {isAsking && <Loader size="sm" text={t("documentAssistant.searching")} />}
+        {isAsking && <Loader size="sm" text={t(isProjectScope ? "documentAssistant.searching_project" : "documentAssistant.searching")} />}
 
-        {/* --- answer --- */}
         {result && !isAsking && (
           <div className="space-y-3">
             <div
@@ -255,7 +277,7 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
               {result.found && result.verified === false && (
                 <p className="mt-2 text-xs">{t("documentAssistant.evidenceExcerpt")}</p>
               )}
-              {!result.found && (
+              {!result.found && result.outcome === "INSUFFICIENT_EVIDENCE" && (
                 <p className="mt-2 text-xs">
                   {t("documentAssistant.not_found_hint")}
                 </p>
@@ -271,14 +293,16 @@ export const DocumentAssistant = ({ document, isOpen, onClose }: DocumentAssista
                   <button
                     key={`${citation.documentId ?? citation.ingestedFileId}-${citation.page}-${index}`}
                     type="button"
-                    onClick={() => openCitation(citation.page)}
+                    onClick={() => openCitation(citation)}
                     className="block w-full rounded-lg border p-2 text-start text-xs hover:bg-muted/50"
                   >
                     <span className="font-medium">
                       [{index + 1}] {citation.title}
                     </span>
                     <Badge variant="info" size="sm" className="mx-2">
-                      {t("documentAssistant.page", { page: citation.page })}
+                      {citation.sheet && citation.cellRange
+                        ? `${citation.sheet} · ${citation.cellRange}`
+                        : t("documentAssistant.page", { page: citation.page })}
                     </Badge>
                     <span className="mt-1 block text-muted-foreground">
                       {citation.snippet}

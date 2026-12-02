@@ -152,24 +152,19 @@ def _record(
         return
     now = datetime.now(timezone.utc)
     try:
-        db.add(AgentRunRecord(
-            project_id=project_id, agent_name=agent_name,
-            trigger_type=trigger_type, trigger_event_id=event_id, trigger_reason=reason,
-            actor_user_id=user.id, status=status, error_code=error_code, error=error,
-            tool_calls_json=tool_calls or [], finding_codes_json=finding_codes or [],
-            insight_ids_json=insight_ids or [], finding_count=len(finding_codes or []),
-            highest_confidence=highest_confidence, duration_ms=duration_ms,
-            started_at=now, completed_at=now,
-        ))
-        if db.info.get("agent_event_transaction"):
+        with db.begin_nested():
+            db.add(AgentRunRecord(
+                project_id=project_id, agent_name=agent_name,
+                trigger_type=trigger_type, trigger_event_id=event_id, trigger_reason=reason,
+                actor_user_id=user.id, status=status, error_code=error_code, error=error,
+                tool_calls_json=tool_calls or [], finding_codes_json=finding_codes or [],
+                insight_ids_json=insight_ids or [], finding_count=len(finding_codes or []),
+                highest_confidence=highest_confidence, duration_ms=duration_ms,
+                started_at=now, completed_at=now,
+            ))
             db.flush()
-        else:
-            db.commit()
     except Exception:
         logger.exception("[Orchestrator] could not record the run of %s", agent_name)
-        if db.info.get("agent_event_transaction"):
-            raise  # The durable event must retry the whole publication.
-        db.rollback()
 
 
 def orchestrate_for_event(

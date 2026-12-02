@@ -1,9 +1,9 @@
 <!--
-  StructIQ app icon.
+  Constrix app icon.
 
   At favicon size the outline lockup loses its counters, so the icon form is the
   solid one: the chamfered structural frame reversed out of Architectural Navy,
-  with the connection tail in Verdant. Same geometry as StructIQMark, scaled and
+  with the connection tail in Verdant. Same geometry as ConstrixMark, scaled and
   centred on the tile.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">

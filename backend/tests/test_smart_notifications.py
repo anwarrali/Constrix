@@ -156,7 +156,6 @@ def test_the_same_dedupe_key_still_reaches_a_different_user(db, world):
     assert len(_notifications(db, world["other"].id)) == 1
 
 
-# --- deadline stages and time boundaries ------------------------------------
 
 @pytest.mark.parametrize("days,expected", [
     (5, None), (3, None), (2, None),
@@ -280,7 +279,6 @@ def test_deadline_notifications_do_not_leak_across_projects(db, world):
     assert not _notifications(db, world["engineer"].id, category="DEADLINE")
 
 
-# --- site report verification reminders -------------------------------------
 
 def _submitted_report(db, world, *, age_days=0):
     report = SiteReport(
@@ -336,7 +334,6 @@ def test_a_manager_is_not_reminded_about_their_own_report(db, world):
     assert not _notifications(db, world["manager"].id, category="REMINDERS")
 
 
-# --- issue reminders ---------------------------------------------------------
 
 def _issue(db, world, severity, *, age_days=5, status=IssueStatus.OPEN, assignee=None):
     issue = Issue(project_id=world["project"].id, title=f"Issue {uuid4().hex[:4]}",
@@ -389,7 +386,6 @@ def test_an_assigned_issue_reminds_the_assignee_not_the_manager(db, world):
     assert not _notifications(db, world["manager"].id, category="REMINDERS")
 
 
-# --- escalation over repeated sweeps ----------------------------------------
 
 def test_reminders_stop_at_the_configured_maximum_and_escalate_in_priority(db, world):
     """Repeated sweeps must chase, get louder, then fall silent — never loop."""

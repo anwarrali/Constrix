@@ -112,7 +112,22 @@ export interface VoiceCommand {
   overallConfidence?: number;
   errorCode?: string;
   errorDetail?: string;
+  isSavedUpdate?: boolean;
+  updateCategory?: string;
+  savedAt?: string;
+  correctionHistory?: Array<{
+    previous: string;
+    corrected: string;
+    correctedAt: string;
+    correctedById: string;
+  }>;
+  user?: { id: string; fullName: string };
   providerMetadata?: {
+    conversationId?: string;
+    messages?: Array<{ role: "user" | "assistant"; text: string }>;
+    offeredActions?: string[];
+    reportIntent?: boolean;
+    outputLanguage?: "ar" | "en";
     latencyMs?: VoiceLatencyMs;
     /** ANSWER | ACTION | COMMUNICATION | CLARIFICATION. */
     route?: string;
@@ -120,6 +135,7 @@ export interface VoiceCommand {
     replyLanguage?: string;
   } & Record<string, unknown>;
   structuredResult?: {
+    reportDocument?: import("../features/site-reports/components/ReportDocumentEditor").ReportDocument;
     summary?: string;
     humanSummaryAr?: string;
     humanSummaryEn?: string;
@@ -156,6 +172,13 @@ export interface VoiceCommand {
     entityId?: string;
   }>;
   createdAt: string;
+}
+
+export interface VoiceCommandPage {
+  items: VoiceCommand[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
 export interface VoiceReportUpdate {

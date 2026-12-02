@@ -261,7 +261,6 @@ def get_dashboard_stats(
         DesignChange.status.in_([DesignChangeStatus.PROPOSED, DesignChangeStatus.UNDER_REVIEW])).count()
     
     # 4. Team Members
-    # Count unique user IDs in ProjectMember
     team_members_count = db.query(ProjectMember.user_id).filter(
         ProjectMember.project_id.in_(project_ids), ProjectMember.is_active == True
     ).distinct().count()

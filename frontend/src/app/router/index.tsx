@@ -47,16 +47,13 @@ import { WebPushBridge } from "./WebPushBridge";
  * chunk loads.
  */
 
-/* ── Public pages ── */
 const LandingPage = lazy(() => import("../../pages/landing/LandingPage").then((m) => ({ default: m.LandingPage })));
 const LoginPage = lazy(() => import("../../pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })));
 const ForgotPasswordPage = lazy(() => import("../../pages/auth/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("../../pages/auth/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })));
 
-/* ── Dashboard selector ── */
 const DashboardSelectorPage = lazy(() => import("../../features/dashboard/DashboardSelectorPage").then((m) => ({ default: m.DashboardSelectorPage })));
 
-/* ── Role-specific dashboards ── */
 const OwnerDashboard = lazy(() => import("../../features/dashboard/owner/pages/OwnerDashboard").then((m) => ({ default: m.OwnerDashboard })));
 const ExecutiveOverviewPage = lazy(() => import("../../features/dashboard/owner/pages/ExecutiveOverviewPage").then((m) => ({ default: m.ExecutiveOverviewPage })));
 const AdminDashboard = lazy(() => import("../../features/dashboard/admin/pages/AdminDashboard").then((m) => ({ default: m.AdminDashboard })));
@@ -66,7 +63,6 @@ const ConsultantDashboard = lazy(() => import("../../features/dashboard/consulta
 const ConsultantReviewsPage = lazy(() => import("../../features/dashboard/consultant/pages/ConsultantReviewsPage").then((m) => ({ default: m.ConsultantReviewsPage })));
 const ConsultantReviewDetailPage = lazy(() => import("../../features/dashboard/consultant/pages/ConsultantReviewDetailPage").then((m) => ({ default: m.ConsultantReviewDetailPage })));
 
-/* ── Feature pages ── */
 const ProjectsPage = lazy(() => import("../../features/projects/pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
 const ProjectDetailPage = lazy(() => import("../../features/projects/pages/ProjectDetailPage").then((m) => ({ default: m.ProjectDetailPage })));
 const ProjectSchedulePage = lazy(() => import("../../features/projects/pages/ProjectSchedulePage").then((m) => ({ default: m.ProjectSchedulePage })));
@@ -100,19 +96,16 @@ export const Router = () => {
           Renders nothing. */}
       <WebPushBridge />
       <Routes>
-        {/* ── Public ── */}
         <Route element={<PublicLayout />}>
           <Route path={ROUTES.HOME} element={<LandingPage />} />
         </Route>
 
-        {/* ── Auth ── */}
         <Route element={<AuthLayout />}>
           <Route path={ROUTES.LOGIN} element={<LoginPage />} />
           <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
           <Route path={ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
         </Route>
 
-        {/* ── Protected / Dashboard shell ── */}
         <Route element={<ProtectedRoute />}>
           <Route element={<DashboardLayout />}>
             {/* Where a sign-in lands. Picks a home by permission. */}
@@ -311,7 +304,6 @@ export const Router = () => {
           </Route>
         </Route>
 
-        {/* ── 404 ── */}
         <Route path={ROUTES.NOT_FOUND} element={<NotFoundPage />} />
         <Route path="*" element={<Navigate to={ROUTES.NOT_FOUND} replace />} />
       </Routes>

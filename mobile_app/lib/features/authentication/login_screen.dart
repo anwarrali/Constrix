@@ -13,8 +13,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../../core/l10n/l10n_labels.dart';
 
-/// Whether a sign-in failure means "the server was never reached", as opposed
-/// to "the server answered and said no".
+
 bool _isConnectionFailure(Object? error) =>
     error is NetworkException &&
     (error.failure == NetworkFailure.offline ||
@@ -214,8 +213,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                     TextDirection.ltr,
                                                 style: AppTheme.measured
                                                     .copyWith(
-                                                      color: AppColors
-                                                          .destructive,
+                                                      color:
+                                                          AppColors.destructive,
                                                       fontSize: 11.5,
                                                     ),
                                               ),
@@ -337,7 +336,11 @@ class _BrandHeader extends StatelessWidget {
                 // screen cannot drift from the splash and app bar the way the
                 // hand-rolled title it replaced did — that copy survived the
                 // first rename purely because its casing differed.
-                const StructIQLogo(size: 30, inverted: true, showDescriptor: true),
+                const ConstrixLogo(
+                  size: 30,
+                  inverted: true,
+                  showDescriptor: true,
+                ),
                 SizedBox(height: compact ? 28 : 42),
                 Text(
                   context.l10n.loginWelcomeBack,

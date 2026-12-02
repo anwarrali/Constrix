@@ -160,7 +160,6 @@ class JobRunner:
         self.completed = 0
         self.started_at: datetime | None = None
 
-    # --- lifecycle --------------------------------------------------------------
 
     def start(self) -> None:
         if self._threads:
@@ -198,7 +197,6 @@ class JobRunner:
         with self._lock:
             return {str(job_id): job.kind for job_id, job in self._running.items()}
 
-    # --- threads ----------------------------------------------------------------
 
     def _work(self) -> None:
         while not self._stop.is_set():

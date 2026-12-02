@@ -165,7 +165,6 @@ def _configure_role(db, user, code, allowed):
     db.flush()
 
 
-# --- schedule.view -----------------------------------------------------------
 
 def test_the_default_holders_can_see_the_gantt(db, world):
     for key in ("admin", "manager", "consultant", "owner"):
@@ -282,7 +281,6 @@ def test_critical_path_and_delay_analysis_follow_the_same_rule(db, world):
         get_delay_analysis(world["project"].id, db=db, current_user=world["worker"])
 
 
-# --- ai.view_insights ---------------------------------------------------------
 
 def test_the_default_holders_can_list_insights(db, world):
     for key in ("admin", "manager", "consultant", "engineer", "owner"):

@@ -14,7 +14,7 @@ import '../theme/app_colors.dart';
 /// the frame stays in ink.
 ///
 /// The geometry is transcribed coordinate-for-coordinate from the web
-/// component (`frontend/src/components/brand/StructIQLogo.tsx`) on the same
+/// component (`frontend/src/components/brand/ConstrixLogo.tsx`) on the same
 /// 32×32 grid, then scaled. Drawing it rather than shipping a bitmap is what
 /// keeps the two platforms provably identical: if the web mark changes, the
 /// diff here is the same set of numbers, and the mark stays crisp at every
@@ -22,8 +22,8 @@ import '../theme/app_colors.dart';
 ///
 /// This replaces a bronze rounded square containing `Icons.domain_rounded`,
 /// which was neither the brand colour nor the brand shape.
-class StructIQMark extends StatelessWidget {
-  const StructIQMark({
+class ConstrixMark extends StatelessWidget {
+  const ConstrixMark({
     super.key,
     this.size = 32,
     this.frameColor,
@@ -128,8 +128,8 @@ class _MarkPainter extends CustomPainter {
 /// every size — the Latin wordmark is the brand in both locales, which is
 /// normal practice for engineering software sold across scripts, so this is
 /// deliberately *not* translated.
-class StructIQWordmark extends StatelessWidget {
-  const StructIQWordmark({super.key, this.size = 20, this.inverted = false});
+class ConstrixWordmark extends StatelessWidget {
+  const ConstrixWordmark({super.key, this.size = 20, this.inverted = false});
 
   final double size;
   final bool inverted;
@@ -140,7 +140,10 @@ class StructIQWordmark extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: 'Struct', style: TextStyle(color: ink)),
+          TextSpan(
+            text: 'Struct',
+            style: TextStyle(color: ink),
+          ),
           TextSpan(
             text: 'IQ',
             style: TextStyle(
@@ -165,8 +168,8 @@ class StructIQWordmark extends StatelessWidget {
 /// One lockup serves the app bar, the splash and the sign-in screen; only the
 /// variant changes. That is what stops the product picking up three slightly
 /// different logos in three different places.
-class StructIQLogo extends StatelessWidget {
-  const StructIQLogo({
+class ConstrixLogo extends StatelessWidget {
+  const ConstrixLogo({
     super.key,
     this.size = 28,
     this.inverted = false,
@@ -185,12 +188,9 @@ class StructIQLogo extends StatelessWidget {
       // in Arabic, exactly as the web lockup does.
       textDirection: TextDirection.ltr,
       children: [
-        StructIQMark(
-          size: size,
-          frameColor: inverted ? Colors.white : null,
-        ),
+        ConstrixMark(size: size, frameColor: inverted ? Colors.white : null),
         SizedBox(width: size * 0.36),
-        StructIQWordmark(size: size * 0.72, inverted: inverted),
+        ConstrixWordmark(size: size * 0.72, inverted: inverted),
       ],
     );
     if (!showDescriptor) return lockup;
@@ -215,12 +215,11 @@ class StructIQLogo extends StatelessWidget {
 }
 
 /// Backwards-compatible alias for the widget this file used to export, so
-/// existing screens keep compiling while they migrate to [StructIQLogo].
+/// existing screens keep compiling while they migrate to [ConstrixLogo].
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.compact = false});
   final bool compact;
 
   @override
-  Widget build(BuildContext context) =>
-      StructIQMark(size: compact ? 32 : 44);
+  Widget build(BuildContext context) => ConstrixMark(size: compact ? 32 : 44);
 }

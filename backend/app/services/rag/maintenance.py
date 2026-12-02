@@ -91,7 +91,6 @@ class ReindexRefused(Exception):
         super().__init__(detail)
 
 
-# --- Which sources need re-embedding ----------------------------------------
 
 
 def _stale_chunk_predicate():
@@ -159,7 +158,6 @@ def project_reembedding_summary(db: Session, project_id: uuid.UUID) -> dict:
     }
 
 
-# --- Selecting a project's sources ------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -239,7 +237,6 @@ def eligible_sources(
     return sources
 
 
-# --- Re-indexing one source -------------------------------------------------
 
 
 @dataclass
@@ -295,7 +292,6 @@ def reindex_source(db: Session, source: _Source, *, force: bool = False) -> Sour
     return SourceOutcome(source, "SUCCEEDED", chunk_count=result.chunk_count)
 
 
-# --- The project run --------------------------------------------------------
 
 
 def request_project_reindex(

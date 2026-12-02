@@ -31,6 +31,8 @@ import type {
 } from "../../../types/voice";
 import { TaskCandidatePicker } from "./TaskCandidatePicker";
 import { ClarificationAnswer } from "./ClarificationAnswer";
+import { ReportDocumentEditor } from "../../site-reports/components/ReportDocumentEditor";
+import { useAuthStore } from "../../../app/store/auth.store";
 
 type Phase = "idle" | "recording" | "processing" | "review" | "executing" | "done";
 
@@ -40,11 +42,21 @@ interface Props {
   taskId?: string;
   /** Called after a confirmed command finishes, so a host page can refetch. */
   onExecuted?: (command: VoiceCommand) => void;
+  /** Called once a recording has a transcript and structured interpretation. */
+  onCommandReady?: (command: VoiceCommand) => void;
 }
 
 const HIGH_RISK = "HIGH";
 
 const payloadOf = (draft: VoiceActionDraft) => draft.userEditedPayload ?? draft.extractedPayload;
+
+const needsProgressCorrection = (draft: VoiceActionDraft) => {
+  if (draft.actionType !== "UPDATE_TASK_PROGRESS" || !draft.targetSnapshot) return false;
+  const payload = payloadOf(draft) || {};
+  const proposed = Number(payload.progressPercentage);
+  const current = Number(draft.targetSnapshot.progressPercentage);
+  return Number.isFinite(proposed) && proposed < current && payload.correctionConfirmed !== true;
+};
 
 /** Human-readable field/value pairs for one interpreted action. */
 const payloadEntries = (draft: VoiceActionDraft): Array<[string, string]> =>
@@ -52,11 +64,18 @@ const payloadEntries = (draft: VoiceActionDraft): Array<[string, string]> =>
     .filter(([, value]) => value !== null && value !== undefined && value !== "")
     .map(([key, value]) => [key, Array.isArray(value) ? value.join(", ") : String(value)]);
 
-export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) => {
+export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandReady }: Props) => {
   const { t, i18n } = useTranslation();
+  const userId = useAuthStore(state => state.user?.id);
   const capture = useVoiceCapture({ language: i18n.language.startsWith("ar") ? "ar-PS" : "en-US" });
 
   const [phase, setPhase] = useState<Phase>("idle");
+  const [replyText, setReplyText] = useState("");
+  const [outputLanguage, setOutputLanguage] = useState<"ar" | "en">("en");
+  const [replyBusy, setReplyBusy] = useState(false);
+  const busyRef = useRef(false);
+  const recordingKeyRef = useRef("");
+  const storageKey = `constrix-voice:${userId || "anonymous"}:${projectId}:${taskId || ""}`;
   const [command, setCommand] = useState<VoiceCommand | null>(null);
   const [error, setError] = useState("");
   const [timing, setTiming] = useState<VoiceClientTiming>({});
@@ -66,8 +85,33 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
 
   const uploadRef = useRef<AbortController | null>(null);
   const startedAtRef = useRef(0);
+  const selectionInFlightRef = useRef(new Set<string>());
 
   useEffect(() => () => uploadRef.current?.abort(), []);
+
+  // Store only a pointer; authenticated server reads own the actual dialogue.
+  useEffect(() => {
+    let active = true;
+    const id = sessionStorage.getItem(storageKey);
+    if (id) {
+      setReplyBusy(true);
+      api.voice.getCommand(id).then(result => {
+        if (!active) return;
+        if (["CANCELLED", "EXECUTED", "PARTIALLY_EXECUTED"].includes(result.status)) {
+          sessionStorage.removeItem(storageKey); return;
+        }
+        setCommand(result); setPhase("review");
+        setOutputLanguage(result.providerMetadata?.outputLanguage || "en");
+      }).catch(() => {
+        if (active) { sessionStorage.removeItem(storageKey); setError(t("voiceAssistant.restoreFailed")); }
+      }).finally(() => { if (active) setReplyBusy(false); });
+    }
+    return () => { active = false; };
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (command) sessionStorage.setItem(storageKey, command.id);
+  }, [command, storageKey]);
 
   const drafts = useMemo(() => command?.actionDrafts ?? [], [command]);
   const clarifications = useMemo(() => command?.clarifications ?? [], [command]);
@@ -79,6 +123,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
     command?.status === "READY_FOR_CONFIRMATION" &&
     drafts.some((draft) => draft.selectedForExecution) &&
     unresolved.length === 0 &&
+    !drafts.some((draft) => draft.selectedForExecution && needsProgressCorrection(draft)) &&
     (!hasHighRisk || acknowledged);
 
   const clarificationFor = useCallback(
@@ -106,11 +151,14 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
 
   const answerOther = useCallback(
     async (clarification: VoiceClarification, answer: string) => {
-      if (!command) return;
+      if (!command || busyRef.current) return;
+      busyRef.current = true; setReplyBusy(true);
       try {
         setCommand(await api.voice.answerClarification(command.id, clarification.id, answer));
       } catch (caught: unknown) {
         setError(errorMessage(caught, t("voiceAssistant.selectionFailed")));
+      } finally {
+        busyRef.current = false; setReplyBusy(false);
       }
     },
     [command, t],
@@ -125,7 +173,9 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
     setAcknowledged(false);
     setRetryable(null);
     setPhase("idle");
-  }, []);
+    setReplyText("");
+    sessionStorage.removeItem(storageKey);
+  }, [storageKey]);
 
   const send = useCallback(
     async (audio: Blob, filename: string, durationSeconds: number, captured: VoiceClientTiming) => {
@@ -136,21 +186,25 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
       setPhase("processing");
       setError("");
       const uploadStarted = performance.now();
+      setRetryable({ blob: audio, filename, seconds: durationSeconds });
       try {
         const result = await api.voice.createCommand(
           {
             projectId,
             taskId,
+            conversationId: command?.id,
+            outputLanguage,
             durationSeconds,
             // Derived from the recording itself, so a retry of the *same*
             // audio is deduplicated by the server rather than interpreted and
             // charged twice.
-            idempotencyKey: `web-${startedAtRef.current}-${durationSeconds}-${audio.size}`,
+            idempotencyKey: recordingKeyRef.current,
             audio,
             filename,
           },
           controller.signal,
         );
+        if (controller.signal.aborted) return;
         if (result.status === "FAILED") {
           // The server stores a provider failure and answers 201 with the
           // failed command. This used to be treated as success: the saved
@@ -162,11 +216,11 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
             `${result.errorDetail || t("voiceAssistant.processingFailed")}`
             + (supportId ? ` (${t("errors.supportId", { id: supportId })})` : ""),
           );
-          setCommand(null);
-          setPhase("idle");
+          setPhase(command ? "review" : "idle");
           return;
         }
         setCommand(result);
+        onCommandReady?.(result);
         setRetryable(null);
         setTiming({
           ...captured,
@@ -180,18 +234,21 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
         // the whole spoken update.
         setRetryable({ blob: audio, filename, seconds: durationSeconds });
         setError(errorMessage(caught, t("voiceAssistant.processingFailed")));
-        setPhase("idle");
+        setPhase(command ? "review" : "idle");
       }
     },
-    [projectId, t, taskId],
+    [command, onCommandReady, outputLanguage, projectId, t, taskId],
   );
 
   const onStart = useCallback(async () => {
-    reset();
+    if (busyRef.current) return;
+    setError("");
+    setAcknowledged(false);
+    recordingKeyRef.current = `web-${crypto.randomUUID()}`;
     startedAtRef.current = performance.now();
     await capture.start();
     setPhase("recording");
-  }, [capture, reset]);
+  }, [capture]);
 
   const onStop = useCallback(async () => {
     const result = await capture.stop();
@@ -216,6 +273,8 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
   const chooseTask = useCallback(
     async (draft: VoiceActionDraft, selectedTaskId: string) => {
       if (!command) return;
+      if (selectionInFlightRef.current.has(draft.id)) return;
+      selectionInFlightRef.current.add(draft.id);
       setPendingSelection((current) => ({ ...current, [draft.id]: selectedTaskId }));
       const clarification = clarificationFor(draft);
       try {
@@ -223,7 +282,10 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
           ? await api.voice.answerClarification(command.id, clarification.id, selectedTaskId)
           : await api.voice.updateDraft(command.id, draft.id, {
               targetId: selectedTaskId,
-              payload: payloadOf(draft) || {},
+              // A correction acknowledgement applies to the old target only.
+              // The newly selected task is re-evaluated against its own live
+              // progress before confirmation.
+              payload: { ...(payloadOf(draft) || {}), correctionConfirmed: false },
               selectedForExecution: true,
               rowVersion: command.rowVersion,
             });
@@ -231,6 +293,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
       } catch (caught: unknown) {
         setError(errorMessage(caught, t("voiceAssistant.selectionFailed")));
       } finally {
+        selectionInFlightRef.current.delete(draft.id);
         setPendingSelection((current) => {
           const next = { ...current };
           delete next[draft.id];
@@ -260,8 +323,26 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
     [command, t],
   );
 
+  const confirmProgressCorrection = useCallback(
+    async (draft: VoiceActionDraft) => {
+      if (!command) return;
+      try {
+        setCommand(await api.voice.updateDraft(command.id, draft.id, {
+          targetId: draft.targetEntityId,
+          payload: { ...(payloadOf(draft) || {}), correctionConfirmed: true },
+          selectedForExecution: true,
+          rowVersion: command.rowVersion,
+        }));
+      } catch (caught: unknown) {
+        setError(errorMessage(caught, t("voiceAssistant.updateFailed")));
+      }
+    },
+    [command, t],
+  );
+
   const confirm = useCallback(async () => {
-    if (!command) return;
+    if (!command || busyRef.current) return;
+    busyRef.current = true;
     setPhase("executing");
     setError("");
     try {
@@ -298,18 +379,50 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
     } catch (caught: unknown) {
       setError(errorMessage(caught, t("voiceAssistant.notApplied")));
       setPhase("review");
+    } finally {
+      busyRef.current = false;
     }
   }, [command, hasHighRisk, onExecuted, t]);
 
   const cancel = useCallback(async () => {
-    if (command && ["READY_FOR_CONFIRMATION", "NEEDS_CLARIFICATION"].includes(command.status)) {
+    if (command && ["READY_FOR_CONFIRMATION", "NEEDS_CLARIFICATION", "COMPLETED", "FAILED"].includes(command.status)) {
       // Cancel server-side too, so an abandoned command cannot be confirmed
       // later from another device.
-      await api.voice.cancel(command.id).catch(() => undefined);
+      try { await api.voice.cancel(command.id); }
+      catch (caught) { setError(errorMessage(caught, t("voiceAssistant.cancelFailed"))); return; }
     }
     capture.cancel();
     reset();
   }, [capture, command, reset]);
+
+  const sendReply = async (text: string, action?: string) => {
+    if (!command || busyRef.current || !text.trim()) return;
+    busyRef.current = true; setReplyBusy(true); setError("");
+    try {
+      const result = await api.voice.reply(command.id, { text, action, outputLanguage,
+        rowVersion: command.rowVersion, requestId: crypto.randomUUID() });
+      setCommand(result); setReplyText(""); setPhase("review"); onCommandReady?.(result);
+    } catch (caught) { setError(errorMessage(caught, t("voiceAssistant.processingFailed"))); }
+    finally { busyRef.current = false; setReplyBusy(false); }
+  };
+
+  const saveObservation = async (openReport = false) => {
+    if (!command || busyRef.current) return;
+    busyRef.current = true; setReplyBusy(true); setError("");
+    try {
+      const saved = command.isSavedUpdate ? command : await api.voice.saveUpdate(command.id, {
+        transcript: command.normalizedTranscript || command.rawTranscript || "",
+        category: "GENERAL_OBSERVATION", rowVersion: command.rowVersion,
+      });
+      setCommand(saved); onCommandReady?.(saved);
+      if (saved.status === "FAILED") throw new Error(saved.errorDetail || t("voiceAssistant.processingFailed"));
+      if (openReport) {
+        const report = await api.voice.createSiteReportDraft(saved.id, `report-${saved.id}`, outputLanguage, command.structuredResult?.reportDocument);
+        window.location.assign(`/projects/${projectId}/site-reports?reportId=${report.id}&edit=1`);
+      } else toast.success(t("voiceUpdates.saved"));
+    } catch (caught) { setError(errorMessage(caught, t("voiceUpdates.reportFailed"))); }
+    finally { busyRef.current = false; setReplyBusy(false); }
+  };
 
   const latencyLine = useMemo(() => {
     const server = command?.providerMetadata?.latencyMs;
@@ -332,6 +445,15 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
   const transcript = command?.rawTranscript || livePreview;
   const stored = command?.structuredResult?.answer;
   const answer = stored?.text ? stored : undefined;
+  const dialogueState = error ? "failed"
+    : phase === "recording" ? "listening"
+    : phase === "processing" ? "transcribingUnderstanding"
+    : phase === "executing" ? "saving"
+    : phase === "done" ? "completed"
+    : phase === "review" && command?.clarifications.some((item) => !item.answeredAt) ? "clarificationRequired"
+    : phase === "review" && command?.actionDrafts.length ? "awaitingConfirmation"
+    : phase === "review" ? "draftReady"
+    : "idle";
 
   return (
     <Card className="space-y-4">
@@ -348,6 +470,32 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
       {!capture.supported ? (
         <p className="text-sm text-state-review">{t("voiceAssistant.browserUnsupported")}</p>
       ) : null}
+
+      {(command?.providerMetadata?.messages?.length || 0) > 0 ? (
+        <ol className="max-h-72 space-y-2 overflow-y-auto" aria-label={t("voiceAssistant.conversation")}>
+          {command?.providerMetadata?.messages?.map(({ role: speaker, text }, index) => (
+            <li key={index} className={`rounded-lg p-3 text-sm ${speaker === "user" ? "bg-primary/10" : "border"}`}>
+              <span className="text-xs font-semibold">{t(`voiceAssistant.${speaker}`)}</span>
+              <p className="whitespace-pre-wrap" dir="auto">{text}</p>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+
+      <label className="block text-sm">{t("voiceAssistant.reportLanguage")}
+        <select className="ms-2 rounded-md border bg-background p-2" value={outputLanguage}
+          disabled={replyBusy || phase === "processing" || phase === "executing"}
+          onChange={event => setOutputLanguage(event.target.value as "ar" | "en")}>
+          <option value="en">{t("siteReports.language_english")}</option>
+          <option value="ar">{t("siteReports.language_arabic")}</option>
+        </select>
+      </label>
+      <p className="text-xs opacity-70">{t("voiceAssistant.autoLanguage")}</p>
+
+      <div className="flex items-center gap-2 text-sm" aria-live="polite">
+        <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+        <span className="font-medium">{t(`voiceAssistant.states.${dialogueState}`)}</span>
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         {phase === "processing" ? (
@@ -379,7 +527,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
         ) : (
           <Button
             onClick={() => void onStart()}
-            disabled={!capture.supported || phase === "processing" || phase === "executing"}
+            disabled={!capture.supported || replyBusy || phase === "processing" || phase === "executing"}
             isLoading={phase === "processing" || phase === "executing"}
           >
             {phase === "processing"
@@ -390,12 +538,12 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
           </Button>
         )}
         {retryable ? (
-          <Button variant="outline" onClick={onRetry}>
+          <Button variant="outline" onClick={onRetry} disabled={phase === "processing" || replyBusy}>
             {t("voiceAssistant.retrySend")}
           </Button>
         ) : null}
         {command ? (
-          <Button variant="ghost" onClick={() => void cancel()}>
+          <Button variant="ghost" onClick={() => void cancel()} disabled={replyBusy}>
             {t("voiceAssistant.startOver")}
           </Button>
         ) : null}
@@ -412,8 +560,33 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
 
       {error ? <p className="text-sm text-state-overdue" role="alert">{error}</p> : null}
 
+      {command && !["CANCELLED", "EXECUTED", "PARTIALLY_EXECUTED"].includes(command.status) ? (
+        <fieldset disabled={replyBusy || phase === "processing" || phase === "executing" || phase === "recording"} className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {(command.providerMetadata?.offeredActions || []).map(action => (
+              <Button key={action} size="sm" variant="outline" onClick={() => action === "SAVE_VOICE_UPDATE"
+                ? void saveObservation() : void sendReply(t(`voiceAssistant.suggestion.${action}`), action)}>
+                {t(`voiceAssistant.suggestion.${action}`)}
+              </Button>
+            ))}
+          </div>
+          {command.providerMetadata?.reportIntent ? <Button onClick={() => void saveObservation(true)}>
+            {t("voiceAssistant.openReportDraft")}
+          </Button> : null}
+          {command.structuredResult?.reportDocument ? <ReportDocumentEditor document={command.structuredResult.reportDocument}
+            onChange={document => setCommand(current => current ? { ...current, structuredResult: { ...current.structuredResult, reportDocument: document } } : current)} /> : null}
+          <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); void sendReply(replyText); }}>
+            <label className="flex-1 text-sm">{t("voiceAssistant.replyLabel")}
+              <textarea dir="auto" className="mt-1 w-full rounded-md border bg-background p-2" value={replyText}
+                onChange={event => setReplyText(event.target.value)} maxLength={20000} />
+            </label>
+            <Button type="submit" disabled={!replyText.trim()} isLoading={replyBusy}>{t("voiceAssistant.sendReply")}</Button>
+          </form>
+        </fieldset>
+      ) : null}
+
       {phase === "review" || phase === "executing" || phase === "done" ? (
-        <div className="space-y-3">
+        <fieldset className="space-y-3" disabled={replyBusy}>
           {/*
             What the assistant said back, in the language it was spoken to.
             This is the reply to a question ("المشروع منجز حوالي 45%…") and
@@ -437,6 +610,11 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
             <p className="text-sm opacity-70">{t("voiceAssistant.nothingUnderstood")}</p>
           ) : null}
 
+          {clarifications.filter(item => !item.voiceActionDraftId && !item.answerText).map(question => (
+            <ClarificationAnswer key={question.id} clarification={question}
+              onAnswer={value => answerOther(question, value)} disabled={replyBusy || phase !== "review"} />
+          ))}
+
           {drafts.map((draft) => {
             const needsTask = draft.missingFields.includes("target.taskId");
             const clarification = clarificationFor(draft);
@@ -445,6 +623,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
             // issue action is about an issue, and offering "choose another
             // task" on it is what made a standalone issue look task-bound.
             const targetsTask = !draft.targetEntityType || draft.targetEntityType.toUpperCase() === "TASK";
+            const needsCorrection = needsProgressCorrection(draft);
             return (
               <div key={draft.id} className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -488,6 +667,19 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
                   <p className="mt-1 text-xs text-state-overdue">{draft.executionError}</p>
                 ) : null}
 
+                {needsCorrection ? (
+                  <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950/30">
+                    <p>{t("voiceAssistant.progressCorrectionPrompt", {
+                      proposed: payloadOf(draft)?.progressPercentage,
+                      current: draft.targetSnapshot?.progressPercentage,
+                    })}</p>
+                    <Button className="mt-2" size="sm" variant="outline" disabled={phase !== "review"}
+                      onClick={() => void confirmProgressCorrection(draft)}>
+                      {t("voiceAssistant.confirmCorrection")}
+                    </Button>
+                  </div>
+                ) : null}
+
                 {otherQuestion ? (
                   <ClarificationAnswer
                     clarification={otherQuestion}
@@ -503,7 +695,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
                       options={clarification?.options || []}
                       selectedTaskId={pendingSelection[draft.id] || draft.targetEntityId}
                       onSelect={(value) => void chooseTask(draft, value)}
-                      disabled={phase !== "review"}
+                      disabled={phase !== "review" || Boolean(pendingSelection[draft.id])}
                     />
                   </div>
                 ) : (
@@ -512,7 +704,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
                       size="sm"
                       variant={draft.selectedForExecution ? "outline" : "secondary"}
                       onClick={() => void toggleDraft(draft)}
-                      disabled={phase !== "review"}
+                      disabled={phase !== "review" || Boolean(pendingSelection[draft.id])}
                     >
                       {draft.selectedForExecution
                         ? t("voiceAssistant.removeAction")
@@ -540,7 +732,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
                       options={[]}
                       selectedTaskId={draft.targetEntityId}
                       onSelect={(value) => void chooseTask(draft, value)}
-                      disabled={phase !== "review"}
+                      disabled={phase !== "review" || Boolean(pendingSelection[draft.id])}
                     />
                   </div>
                 ) : null}
@@ -573,7 +765,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted }: Props) =>
               {t("voiceAssistant.finished")}
             </p>
           )}
-        </div>
+        </fieldset>
       ) : null}
 
       {latencyLine ? <p className="text-xs opacity-50">{latencyLine}</p> : null}

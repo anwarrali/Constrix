@@ -17,6 +17,10 @@ import type { UseVoiceCapture } from "../../../hooks/useVoiceCapture";
 import type { VoiceCommand } from "../../../types/voice";
 
 const voiceApi = {
+  getCommand: vi.fn(),
+  reply: vi.fn(),
+  saveUpdate: vi.fn(),
+  createSiteReportDraft: vi.fn(),
   createCommand: vi.fn(),
   taskCandidates: vi.fn(),
   updateDraft: vi.fn(),
@@ -130,7 +134,108 @@ const speak = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe("voice assistant panel", () => {
+  it("continues a second recording on the same command without losing context", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command());
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await screen.findByText("voiceAssistant.states.awaitingConfirmation");
+    await speak(user);
+    await waitFor(() => expect(voiceApi.createCommand).toHaveBeenCalledTimes(2));
+    expect(voiceApi.createCommand.mock.calls[1][0]).toEqual(expect.objectContaining({ conversationId: "cmd-1" }));
+  });
+
+  it("answers a standalone clarification with visible controls", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command({ status: "NEEDS_CLARIFICATION", actionDrafts: [], clarifications: [{
+      id: "intent-question", sequence: 1, fieldPath: "intent", questionEn: "What should I prepare?", questionAr: "ماذا تريد؟",
+      expectedAnswerType: "TEXT", options: [],
+    }] }));
+    voiceApi.answerClarification.mockResolvedValue(command());
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await user.type(await screen.findByRole("textbox", { name: "What should I prepare?" }), "Make it a report");
+    await user.click(screen.getByRole("button", { name: "voiceAssistant.answer" }));
+    await waitFor(() => expect(voiceApi.answerClarification).toHaveBeenCalledWith("cmd-1", "intent-question", "Make it a report"));
+  });
+
+  it("sends a contextual typed reply and keeps the report language independent", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command());
+    voiceApi.reply.mockResolvedValue(command());
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await user.selectOptions(screen.getByRole("combobox", { name: "voiceAssistant.reportLanguage" }), "ar");
+    await user.type(screen.getByRole("textbox", { name: "voiceAssistant.replyLabel" }), "Also mention delayed materials");
+    await user.click(screen.getByRole("button", { name: "voiceAssistant.sendReply" }));
+    await waitFor(() => expect(voiceApi.reply).toHaveBeenCalledWith("cmd-1", expect.objectContaining({ text: "Also mention delayed materials", outputLanguage: "ar", rowVersion: 3 })));
+    expect(voiceApi.createCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders only authorized suggestions and wires report selection", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command({ providerMetadata: { offeredActions: ["CREATE_SITE_REPORT_DRAFT"] } }));
+    voiceApi.reply.mockResolvedValue(command({ providerMetadata: { reportIntent: true } }));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    expect(screen.queryByRole("button", { name: "voiceAssistant.suggestion.CREATE_ISSUE" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "voiceAssistant.suggestion.CREATE_SITE_REPORT_DRAFT" }));
+    await waitFor(() => expect(voiceApi.reply).toHaveBeenCalledWith("cmd-1", expect.objectContaining({ action: "CREATE_SITE_REPORT_DRAFT" })));
+    expect(await screen.findByRole("button", { name: "voiceAssistant.openReportDraft" })).toBeTruthy();
+    expect(voiceApi.confirm).not.toHaveBeenCalled();
+  });
+
+  it("restores the server conversation after remounting", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command());
+    voiceApi.getCommand.mockResolvedValue(command());
+    const first = render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await screen.findByText("voiceAssistant.states.awaitingConfirmation");
+    first.unmount();
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await waitFor(() => expect(voiceApi.getCommand).toHaveBeenCalledWith("cmd-1"));
+    expect(await screen.findByText("voiceAssistant.states.awaitingConfirmation")).toBeTruthy();
+  });
+
+  it("starts a genuinely new command after explicit cancellation", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command());
+    voiceApi.cancel.mockResolvedValue(command({ status: "CANCELLED" }));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await user.click(screen.getByRole("button", { name: "voiceAssistant.startOver" }));
+    await speak(user);
+    await waitFor(() => expect(voiceApi.createCommand).toHaveBeenCalledTimes(2));
+    expect(voiceApi.createCommand.mock.calls[1][0].conversationId).toBeUndefined();
+    expect(voiceApi.cancel).toHaveBeenCalledWith("cmd-1");
+  });
+
+  it("prevents duplicate typed replies while the first one is processing", async () => {
+    const user = userEvent.setup();
+    voiceApi.createCommand.mockResolvedValue(command());
+    voiceApi.reply.mockReturnValue(new Promise(() => {}));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await user.type(screen.getByRole("textbox", { name: "voiceAssistant.replyLabel" }), "Make it a report");
+    await user.dblClick(screen.getByRole("button", { name: "voiceAssistant.sendReply" }));
+    expect(voiceApi.reply).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces explicit dialogue states and exposes a completed interpretation", async () => {
+    const user = userEvent.setup();
+    const onCommandReady = vi.fn();
+    voiceApi.createCommand.mockResolvedValueOnce(command());
+    render(<VoiceAssistantPanel projectId="project-1" onCommandReady={onCommandReady} />);
+
+    expect(screen.getByText("voiceAssistant.states.idle")).toBeTruthy();
+    await speak(user);
+
+    await waitFor(() => expect(screen.getByText("voiceAssistant.states.awaitingConfirmation")).toBeTruthy());
+    expect(onCommandReady).toHaveBeenCalledWith(expect.objectContaining({ id: "cmd-1" }));
+  });
   beforeEach(() => {
+    sessionStorage.clear();
     Object.values(voiceApi).forEach((mock) => mock.mockReset());
     capture.start.mockClear();
     capture.stop.mockClear();
@@ -402,6 +507,37 @@ describe("voice assistant panel", () => {
     await screen.findByRole("button", { name: "voiceAssistant.confirmAndApply" });
 
     expect(screen.getAllByRole("button", { name: "voiceAssistant.chooseAnotherTask" })).toHaveLength(1);
+  });
+
+  it("revalidates a progress decrease when another authorized task is selected", async () => {
+    const user = userEvent.setup();
+    const decreasing = draft({
+      extractedPayload: { progressPercentage: 70 },
+      targetSnapshot: { taskId: "task-1", status: "in_progress", progressPercentage: 80, updatedAt: new Date().toISOString() },
+    });
+    voiceApi.createCommand.mockResolvedValue(command({ actionDrafts: [decreasing] }));
+    voiceApi.taskCandidates.mockResolvedValue({ candidates: [{ taskId: "task-2", name: "Other task", status: "in_progress", progressPercentage: 20, score: 0, reasons: [] }] });
+    voiceApi.updateDraft.mockResolvedValue(command({ actionDrafts: [{ ...decreasing, targetEntityId: "task-2", targetSnapshot: { taskId: "task-2", status: "in_progress", progressPercentage: 20, updatedAt: new Date().toISOString() }, userEditedPayload: { progressPercentage: 70, correctionConfirmed: false } }] }));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+
+    expect((await screen.findByRole("button", { name: "voiceAssistant.confirmAndApply" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "voiceAssistant.chooseAnotherTask" }));
+    await user.click(await screen.findByText("Other task"));
+    expect(voiceApi.updateDraft).toHaveBeenCalledWith("cmd-1", "draft-1", expect.objectContaining({ targetId: "task-2", payload: { progressPercentage: 70, correctionConfirmed: false } }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "voiceAssistant.confirmAndApply" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("requires and records explicit confirmation for a progress correction", async () => {
+    const user = userEvent.setup();
+    const decreasing = draft({ extractedPayload: { progressPercentage: 70 }, targetSnapshot: { taskId: "task-1", status: "in_progress", progressPercentage: 80, updatedAt: new Date().toISOString() } });
+    voiceApi.createCommand.mockResolvedValue(command({ actionDrafts: [decreasing] }));
+    voiceApi.updateDraft.mockResolvedValue(command({ actionDrafts: [{ ...decreasing, userEditedPayload: { progressPercentage: 70, correctionConfirmed: true } }] }));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await user.click(await screen.findByRole("button", { name: "voiceAssistant.confirmCorrection" }));
+    expect(voiceApi.updateDraft).toHaveBeenCalledWith("cmd-1", "draft-1", expect.objectContaining({ payload: { progressPercentage: 70, correctionConfirmed: true } }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "voiceAssistant.confirmAndApply" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   // Defect 4: the browser's live preview is a single-locale guess. Once the

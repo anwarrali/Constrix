@@ -77,7 +77,6 @@ def _claim(queue, capacity=10):
         session.close()
 
 
-# --- enqueueing ------------------------------------------------------------------
 
 def test_a_job_exists_only_if_its_transaction_commits(db, queue):
     job_id = job_queue.enqueue(db, "test.noop", {"n": 1})
@@ -130,7 +129,6 @@ def test_enqueuing_never_waits_for_a_free_slot(db, queue):
     assert time.monotonic() - began < 1.0
 
 
-# --- claiming --------------------------------------------------------------------
 
 def test_claim_takes_the_oldest_due_job_and_marks_it_running(db, queue):
     later = job_queue.enqueue(db, "test.noop", {"order": 2})
@@ -167,7 +165,6 @@ def test_one_queue_does_not_take_another_queues_work(db, queue):
         db.commit()
 
 
-# --- running -----------------------------------------------------------------------
 
 def test_a_job_runs_with_its_payload_and_attempt_and_is_marked_done(db, queue, kind):
     seen = []
@@ -263,7 +260,6 @@ def test_the_runner_never_runs_more_than_the_ceiling(db, queue, kind, monkeypatc
         runner.stop(timeout=10)
 
 
-# --- surviving a dead worker -----------------------------------------------------------
 
 def test_work_abandoned_by_a_dead_worker_is_handed_back(db, queue):
     job_id = job_queue.enqueue(db, "test.noop")
@@ -299,7 +295,6 @@ def test_a_job_that_keeps_killing_its_worker_is_eventually_given_up(db, queue):
     assert _job(db, job_id).status == "FAILED"
 
 
-# --- the handlers -----------------------------------------------------------------------
 
 def test_every_producer_kind_has_a_handler():
     assert set(handlers.KINDS) >= {
@@ -352,7 +347,6 @@ def test_an_ifc_job_closes_its_session_even_when_processing_fails(monkeypatch):
     assert closed == [True]
 
 
-# --- the producers -------------------------------------------------------------------------
 
 def test_the_ifc_routes_queue_work_rather_than_running_it(db, queue):
     from app.api import ifc as ifc_api

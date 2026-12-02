@@ -23,7 +23,6 @@ class CostValidation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
 
-    # Form inputs
     material_name: Mapped[str] = mapped_column(String(200), nullable=False)
     quantity: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     unit: Mapped[str | None] = mapped_column(String(30), nullable=True)  # e.g. ton, m3, unit
@@ -34,7 +33,6 @@ class CostValidation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     previously_paid: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     cost_variance_percentage: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
 
-    # Result
     market_price_min: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     market_price_max: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     risk_level: Mapped[CostRiskLevel | None] = mapped_column(

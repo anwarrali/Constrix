@@ -2,21 +2,25 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
-from app.core.config import settings
-
 from app.models.ai_governance import DomainEvent
 from app.models.enums import NotificationType, TaskStatus
-from app.models.ifc import AIInsight, IFCElement, IFCModelVersion, IFCSpatialNode
+from app.models.field_submission import FieldSubmission
+from app.models.ifc import AIInsight, IFCElement, IFCModelVersion
 from app.models.notification import Notification
 from app.models.project import Project
 from app.models.task import Task
-from app.services.jobs import enqueue
+from app.services.domain_event_contracts import (
+    CURRENT_EVENT_SCHEMA_VERSION,
+    EventEnvelope,
+    PROJECT_INTERNAL,
+    validate_event_identity,
+    validate_event_payload,
+)
 
 
 IMPORTANT_EVENTS = {
@@ -39,9 +43,12 @@ def emit_domain_event(
     payload: dict | None = None,
     correlation_id: str | None = None,
     idempotency_key: str | None = None,
+    entity_version: str | None = None,
+    causation_id: UUID | None = None,
+    changed_fields: list[str] | None = None,
 ) -> DomainEvent:
-    if event_type not in IMPORTANT_EVENTS:
-        raise ValueError(f"Unsupported domain event: {event_type}")
+    validate_event_identity(event_type, entity_type)
+    safe_payload = validate_event_payload(event_type, payload)
     key = idempotency_key or f"{event_type}:{entity_id}:{uuid4().hex}"
     lock = int(hashlib.sha256(f"{project_id}:{key}".encode()).hexdigest()[:15], 16)
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock})
@@ -56,47 +63,41 @@ def emit_domain_event(
         event_type=event_type,
         entity_type=entity_type,
         entity_id=entity_id,
+        entity_version=entity_version,
         actor_user_id=actor_user_id,
+        schema_version=CURRENT_EVENT_SCHEMA_VERSION,
         correlation_id=correlation_id or key,
+        causation_id=causation_id,
         idempotency_key=key,
-        payload_json=payload or {},
+        changed_fields_json=changed_fields or [],
+        payload_json=safe_payload,
+        sensitivity=PROJECT_INTERNAL,
         status="PENDING",
     )
     db.add(event)
     db.flush()
-    process_event(db, event)
+    # Reconstructing the public envelope here validates column lengths, UUIDs,
+    # schema version and changed-fields semantics before the caller commits.
+    # No handler is called and this function never owns the transaction.
+    EventEnvelope.from_record(event)
     return event
 
 
 def process_event(db: Session, event: DomainEvent) -> None:
-    if event.status not in {"PENDING", "RETRY"}:
-        return
-    event.processing_attempts += 1
-    try:
-        with db.begin_nested():
-            if event.event_type in {"TASK_CREATED", "TASK_UPDATED", "TASK_PROGRESS_CHANGED", "TASK_COMPLETED", "AI_ACTION_REVERTED"}:
-                _validate_task_event(db, event)
-            elif event.event_type == "FIELD_SUBMISSION_CREATED":
-                _validate_field_claim(db, event)
-            event.status = "PROCESSED_RULES_ONLY"
-            event.processed_at = datetime.now(timezone.utc)
-            event.error = None
-            # Proactive agent analysis, off unless an operator enabled it. Queued,
-            # not run: it used to run here, inside the transaction of whatever the
-            # user was doing, so a slow pass held their write open. As a job it
-            # commits with the event, runs on a worker, and its failure can never
-            # touch the event — the rules above are the event's own validation.
-            if settings.AGENT_AUTO_ANALYSIS_ENABLED:
-                enqueue(db, "agents.handle_event", {"event_id": event.id},
-                        dedupe_key=f"agents:{event.id}", project_id=event.project_id)
-    except Exception as exc:
-        event.status = "RETRY" if event.processing_attempts < 3 else "FAILED"
-        event.error = f"{type(exc).__name__}: event validation failed"
-        if event.processing_attempts >= 3:
-            event.processed_at = datetime.now(timezone.utc)
-        if event.status == "RETRY" and not db.info.get("domain_event_retry"):
-            enqueue(db, "events.process", {"event_id": event.id},
-                    dedupe_key=f"rules:{event.id}", project_id=event.project_id)
+    """Run the deterministic V1 rules inside a worker-owned transaction.
+
+    Kept as the compatibility entry point for the existing rules, but no
+    longer called by :func:`emit_domain_event` and no longer mutates delivery
+    state. The durable worker owns attempts, retries and terminal status.
+    """
+    EventEnvelope.from_record(event)
+    if event.event_type in {
+        "TASK_CREATED", "TASK_UPDATED", "TASK_PROGRESS_CHANGED",
+        "TASK_COMPLETED", "AI_ACTION_REVERTED",
+    }:
+        _validate_task_event(db, event)
+    elif event.event_type == "FIELD_SUBMISSION_CREATED":
+        _validate_field_claim(db, event)
 
 
 def _validate_task_event(db: Session, event: DomainEvent) -> None:
@@ -154,12 +155,13 @@ def _validate_task_model_context(db: Session, event: DomainEvent, task: Task) ->
 
 
 def _validate_field_claim(db: Session, event: DomainEvent) -> None:
-    task_id = (event.payload_json or {}).get("taskId")
-    description = str((event.payload_json or {}).get("description") or "").casefold()
-    try:
-        task = db.get(Task, UUID(task_id)) if task_id else None
-    except (TypeError, ValueError):
-        task = None
+    submission = db.get(FieldSubmission, event.entity_id)
+    if not submission or submission.project_id != event.project_id:
+        return
+    task = db.get(Task, submission.task_id)
+    if task is not None and task.project_id != event.project_id:
+        return
+    description = str(submission.description or "").casefold()
     if task and task.status in {TaskStatus.BACKLOG, TaskStatus.TODO} and any(
         word in description for word in ("finished", "complete", "completed", "انته", "خلص")
     ):

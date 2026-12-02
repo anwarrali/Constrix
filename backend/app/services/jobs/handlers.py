@@ -50,7 +50,6 @@ def _uuid(payload: dict, key: str) -> uuid.UUID:
     return uuid.UUID(str(payload[key]))
 
 
-# --- IFC ------------------------------------------------------------------------
 
 def run_ifc_processing(payload: dict, attempt: int) -> None:
     from app.services.ifc_processing_service import process_version
@@ -101,7 +100,6 @@ def run_ifc_geometry(payload: dict, attempt: int) -> None:
         db.close()
 
 
-# --- Ingestion and RAG ------------------------------------------------------------
 
 def run_ingestion(payload: dict, attempt: int) -> None:
     from app.services.ingestion.pipeline import process_file
@@ -130,7 +128,6 @@ def run_rag_project_reindex(payload: dict, attempt: int) -> None:
     run_project_reindex(_uuid(payload, "job_id"))
 
 
-# --- Agents -------------------------------------------------------------------------
 
 def run_agent_event(payload: dict, attempt: int) -> None:
     """Automatic analysis of one domain event, in a transaction of its own.

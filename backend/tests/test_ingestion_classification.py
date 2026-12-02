@@ -31,7 +31,6 @@ DWG = b"AC1027" + b"\x00" * 32
 IFC = b"ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 
 
-# --- Category from evidence -------------------------------------------------
 
 @pytest.mark.parametrize(
     "filename,head,expected",
@@ -97,7 +96,6 @@ def test_a_drawing_format_implies_a_drawing_kind_whatever_it_is_named():
     assert result.document_kind == "DRAWING"
 
 
-# --- The gate ---------------------------------------------------------------
 
 def test_the_accepted_list_covers_what_a_design_delivery_actually_contains():
     accepted = set(accepted_extensions())
@@ -152,7 +150,6 @@ def test_an_ascii_dxf_is_accepted_and_a_disguised_binary_is_not():
         validate_bytes(filename="plan.dxf", payload=PNG)
 
 
-# --- Filenames --------------------------------------------------------------
 
 @pytest.mark.parametrize(
     "raw,expected",

@@ -113,7 +113,6 @@ def test_a_discipline_shaped_type_with_untrusted_evidence_derives_nothing():
     assert migration.derive_backfill("TASK_BEAM_ELEMENTS_MISSING", {}) is None
 
 
-# --- run_backfill() against a real database ---------------------------------
 
 @pytest.fixture()
 def world(db):

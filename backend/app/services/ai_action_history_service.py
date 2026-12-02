@@ -41,6 +41,7 @@ TASK_ACTIONS = {
 }
 
 CREATED_ENTITY_TYPES = {
+    SuggestedActionType.CREATE_PROJECT: ("PROJECT", Project),
     SuggestedActionType.CREATE_TASK: ("TASK", Task),
     SuggestedActionType.CREATE_ISSUE: ("ISSUE", Issue),
     SuggestedActionType.CREATE_FIELD_SUBMISSION: ("FIELD_SUBMISSION", FieldSubmission),
@@ -254,7 +255,7 @@ def revert_action(
         entity_type="TASK",
         entity_id=task.id,
         actor_user_id=actor.id,
-        payload={"revertedActionId": str(action.id), "before": current, "after": compensated},
+        payload={"revertedActionId": str(action.id), "revertActionId": str(revert.id)},
         correlation_id=action.correlation_id,
         idempotency_key=f"AI_ACTION_REVERTED:{revert.id}",
     )

@@ -392,6 +392,7 @@ _SUCCESS: dict[str, tuple[str, str]] = {
     "CREATE_FIELD_SUBMISSION": ("تم إرسال التقرير للمهندس للمراجعة.", "Your report was sent for engineer review."),
     "ADD_TASK_NOTE": ("تمت إضافة الملاحظة.", "The note was added."),
     "CREATE_SITE_REPORT_DRAFT": ("تم تجهيز مسودة تقرير الموقع.", "The site report draft is ready."),
+    "CREATE_PROJECT": ("تم إنشاء المشروع.", "The project was created."),
     "CREATE_TASK_MESSAGE": ("تم إرسال الرسالة على المهمة.", "The message was posted on the task."),
     "PREPARE_CONSULTANT_REVIEW": ("تم تسجيل قرار المراجعة.", "The review decision was recorded."),
     "CREATE_DESIGN_CHANGE_REPORT": ("تم تسجيل طلب تغيير التصميم.", "The design change was recorded."),

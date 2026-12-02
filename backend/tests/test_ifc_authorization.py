@@ -325,7 +325,6 @@ def no_background_processing(monkeypatch):
     return calls
 
 
-# --- authentication ---------------------------------------------------------
 
 
 def _representative_routes(world) -> list[tuple[str, str, dict | None]]:
@@ -402,7 +401,6 @@ def test_suspending_an_account_closes_ifc_for_the_token_it_already_holds(
     assert login.status_code in (401, 403)
 
 
-# --- the permission matrix --------------------------------------------------
 #
 # Each row is (permission code, HTTP method, path builder, body). The code is
 # the one `ifc_policy.IFC_VERB_PERMISSION` maps the route's verb to.
@@ -533,7 +531,6 @@ def test_creating_an_issue_from_a_finding_needs_more_than_the_ifc_verb(client, d
     assert response.status_code == 403
 
 
-# --- upload -----------------------------------------------------------------
 
 
 def test_upload_is_refused_without_the_upload_permission(client, world):
@@ -828,7 +825,6 @@ def test_an_unknown_project_id_is_refused_rather_than_answered(client, world):
     assert response.status_code == 403
 
 
-# --- download ---------------------------------------------------------------
 
 
 def test_an_authorized_caller_downloads_the_stored_file(client, world):
@@ -926,7 +922,6 @@ def test_the_removed_3d_viewer_endpoints_are_gone(client, world, route):
     assert response.status_code in {404, 405}
 
 
-# --- feature flag -----------------------------------------------------------
 
 
 def test_turning_the_ifc_feature_off_closes_the_whole_surface(client, world, monkeypatch):

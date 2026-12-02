@@ -212,7 +212,6 @@ def findings(client, world):
     return request
 
 
-# --- the shape --------------------------------------------------------------
 
 
 def test_the_response_is_the_projects_existing_page_shape(findings):
@@ -260,7 +259,6 @@ def test_the_page_size_is_capped(client, world):
     assert response.status_code == 422
 
 
-# --- scoping and filters ----------------------------------------------------
 
 
 def test_the_version_filter_is_what_bounds_the_query(findings, world):
@@ -307,7 +305,6 @@ def test_the_status_filter_still_works(findings, world):
     assert findings(version_id=str(world["first"].id), status="PENDING")["total"] > 0
 
 
-# --- ordering ---------------------------------------------------------------
 
 
 def test_the_worst_findings_are_on_the_first_page(findings, world):

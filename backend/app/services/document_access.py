@@ -246,7 +246,6 @@ def assert_document_readable(db: Session, current_user: User, document: Document
     raise HTTPException(status_code=403, detail="This document is outside your discipline")
 
 
-# --- Ingested files ---------------------------------------------------------
 #
 # The unified ingestion pipeline's files, under the *same* four-layer rule as
 # documents, derived rather than copied. See the module docstring.

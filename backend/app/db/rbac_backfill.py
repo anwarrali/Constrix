@@ -148,9 +148,6 @@ class BackfillReport:
         return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Reading the retired model
-# ---------------------------------------------------------------------------
 
 def legacy_schema_present(db: Session) -> bool:
     """Whether `users.role` still exists — that is, the legacy columns are present."""
@@ -186,9 +183,6 @@ def read_legacy_snapshot(db: Session) -> LegacySnapshot:
     return LegacySnapshot(accounts, member_roles, role_overrides)
 
 
-# ---------------------------------------------------------------------------
-# Steps
-# ---------------------------------------------------------------------------
 
 def _classify_organizations(
     db: Session, tenant: Company, legacy: LegacySnapshot, report: BackfillReport
@@ -311,7 +305,6 @@ def _map_projects(
             ProjectMember.project_id == project.id
         ).all()
 
-        # --- the client -----------------------------------------------------
         client_party = None
         if project.owner_id:
             owner = db.get(User, project.owner_id)
@@ -322,7 +315,6 @@ def _map_projects(
                     report=report, is_primary=True,
                 )
 
-        # --- contractors, grouped by the firm each person names -------------
         # Worker accounts belonged to the contractor; they are archived and hold
         # nothing, but attaching them keeps the project's history honest.
         contractor_parties: dict[str, ProjectParty] = {}
@@ -338,7 +330,6 @@ def _map_projects(
                     report=report, is_primary=not contractor_parties,
                 )
 
-        # --- project roles, parties and disciplines per member --------------
         for member in members:
             user = db.get(User, member.user_id)
             if user is None:
@@ -394,7 +385,6 @@ def _map_projects(
                         ))
                         report.member_disciplines += 1
 
-        # --- preserve the document access contractors already had -----------
         if contractor_parties or consultant_parties:
             document_ids = [
                 row[0] for row in db.query(Document.id).filter(
@@ -419,9 +409,6 @@ def _map_projects(
     db.flush()
 
 
-# ---------------------------------------------------------------------------
-# Entry points
-# ---------------------------------------------------------------------------
 
 def run(db: Session, *, dry_run: bool = False, commit: bool = True) -> BackfillReport:
     """Apply the backfill to a legacy database.

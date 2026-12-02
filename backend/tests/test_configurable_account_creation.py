@@ -93,7 +93,6 @@ def _purge(db, email: str) -> None:
     db.commit()
 
 
-# --- the templates -----------------------------------------------------------
 
 def test_only_the_archive_template_is_archived():
     """One template refuses provisioning, and it is the right one."""
@@ -112,7 +111,6 @@ def test_technical_director_withholds_administration_explicitly():
         assert code not in granted, code
 
 
-# --- creating under a configured role ---------------------------------------
 
 def test_an_account_is_created_under_a_configured_role(db, office):
     """The role is the input; everything the retired fields carried follows."""
@@ -171,7 +169,6 @@ def test_an_external_role_creates_an_external_account(db, office):
         _purge(db, email)
 
 
-# --- archived roles stay unreachable -------------------------------------------
 
 def test_no_account_can_be_provisioned_under_the_archived_role(db, office):
     """The archive template refuses, loudly."""
@@ -184,7 +181,6 @@ def test_no_account_can_be_provisioned_under_the_archived_role(db, office):
         )
 
 
-# --- an office role the office invented --------------------------------------
 
 def test_a_role_the_office_invented_provisions_exactly_its_own_permissions(db, office):
     """The point of the whole exercise: a role that is in no template.

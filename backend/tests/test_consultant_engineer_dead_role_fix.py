@@ -149,7 +149,6 @@ def _reset_change(db, change):
     db.flush()
 
 
-# --- the sibling routing bug --------------------------------------------------
 
 def test_the_cost_validations_router_is_actually_mounted():
     from app.main import app
@@ -210,7 +209,6 @@ def test_consultant_discipline_scoping_on_the_design_change_list_and_detail_endp
     assert error.value.status_code == 403
 
 
-# --- cost_validations review --------------------------------------------------
 
 def test_a_consultant_engineer_can_certify_a_payment_claim(db, world):
     result = review_cost_validation(

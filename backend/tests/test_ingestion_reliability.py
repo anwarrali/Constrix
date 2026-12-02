@@ -122,7 +122,6 @@ def upload_queued(db, world, filename, payload, monkeypatch) -> IngestedFile:
     return file
 
 
-# --- a broken run is a failed, retried job -----------------------------------------
 
 def test_a_run_that_breaks_marks_the_file_failed_and_is_retried(db, world, monkeypatch, embeddings):
     file = upload_queued(db, world, "specification.pdf",
@@ -189,7 +188,6 @@ def test_a_successful_run_queues_indexing_in_the_same_commit(db, world, monkeypa
     assert refreshed.status == "READY" and refreshed.index_status == "READY"
 
 
-# --- the file API reports indexing --------------------------------------------------
 
 def test_the_file_api_reports_index_state_beside_processing(db, world, monkeypatch, embeddings):
     file = upload_queued(db, world, "specification.pdf",
@@ -216,7 +214,6 @@ def test_a_failed_index_is_visible_on_the_file(db, world, monkeypatch, embedding
     assert out["indexStatus"] == "FAILED" and out["indexError"]
 
 
-# --- library documents ----------------------------------------------------------------
 
 def upload_document(db, world, filename, payload, *, project=None, user=None):
     handle = UploadFile(filename=filename, file=io.BytesIO(payload),

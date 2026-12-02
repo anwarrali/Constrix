@@ -39,7 +39,6 @@ logger = logging.getLogger("uvicorn.error").getChild("push")
 _QUEUE_KEY = "_pending_push_messages"
 
 
-# --- queueing ---------------------------------------------------------------
 
 
 def queue_push(db: Session, user_id: uuid.UUID, message: PushMessage) -> None:
@@ -105,7 +104,6 @@ def _send_guarded(user_id: uuid.UUID, message: PushMessage) -> None:
         logger.exception("push dispatch failed for user %s", user_id)
 
 
-# --- delivery ---------------------------------------------------------------
 
 
 def active_tokens_for_users(db: Session, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:

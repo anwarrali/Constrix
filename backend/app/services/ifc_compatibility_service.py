@@ -273,7 +273,6 @@ def evaluate_ifc_compatibility(
                         "expectedClasses": ", ".join(sorted(expected_classes))},
             ))
 
-    # ── Discipline coverage ────────────────────────────────────────────────
     # Scheduled work in a discipline that the model does not represent at all is
     # the mismatch that a plain element count never surfaces.
     normalized_tasks = [(task_id, _normalize(text)) for task_id, text in task_texts]
@@ -323,7 +322,6 @@ def evaluate_ifc_compatibility(
                     "taskCount": len(matching)},
         ))
 
-    # ── Model scale / asset context ────────────────────────────────────────
     storey_count = len(storey_names)
     expectation = next(
         (band for keyword, band in SCALE_EXPECTATIONS.items()
@@ -347,7 +345,6 @@ def evaluate_ifc_compatibility(
                 {},
             ))
 
-    # ── Scheduled work with no addressable model context ───────────────────
     if scheduled_tasks and storey_names:
         unmappable = []
         for item in scheduled_tasks:

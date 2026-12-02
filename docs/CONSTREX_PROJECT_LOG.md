@@ -30,7 +30,7 @@ every proposed AI behavior, external integrations, mobile/web parity, and IFC
 - Repository access is available.
 - Checked-out branch: `feat/ingestion-reliability`.
 - HEAD: `fe489dc758fda63ab121e7457e6594fe89c81c34` (`feat: improve job runner
-  reliability and automatic RAG indexing`, committed 2026-10-09).
+reliability and automatic RAG indexing`, committed 2026-10-09).
 - The branch has no displayed upstream; the same commit is referenced by the
   local `feat/job-runner` branch and `origin/feat/job-runner`.
 - The working tree is substantially dirty: 176 tracked diff entries and 189
@@ -53,7 +53,7 @@ every proposed AI behavior, external integrations, mobile/web parity, and IFC
 - Three newest Alembic migrations are untracked; migration files existing in
   the source tree do not prove that the current database is at that head.
 - No current full test run has been performed in this continuity stage.
-- `docs/MANUAL_QA_TEST_PLAN.md` still uses the former StructIQ name and contains
+- `docs/MANUAL_QA_TEST_PLAN.md` still uses the former Constrix name and contains
   many unchecked manual cases. Its later defect register reports automated
   fixes, but those fixes are largely in the uncommitted worktree and need fresh
   verification.

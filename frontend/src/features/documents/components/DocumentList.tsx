@@ -27,17 +27,18 @@ interface DocumentListProps {
   onAskAI?: (doc: Document) => void;
 }
 
-/** Only PDFs can be indexed, so the action is only offered on PDFs.
- *  Showing it on a .docx would offer something guaranteed to fail.
+/** Only formats with an evidence-preserving reader offer Ask AI.
  *
  *  This used to sniff the extension out of the public `fileUrl`, which no
  *  longer exists — documents are reached through an authenticated route that
  *  carries no filename. `detectedFormat` is a better answer anyway: it is what
  *  the server found in the bytes, not what the name claimed. */
-const isPdf = (doc: Document) =>
+export const isAskableDocument = (doc: Document) =>
   doc.mimeType === "application/pdf" ||
+  doc.mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
   doc.detectedFormat === "PDF" ||
-  /\.pdf$/i.test(doc.title || "");
+  doc.detectedFormat === "XLSX" ||
+  /\.(pdf|xlsx)$/i.test(doc.title || "");
 
 /* One glyph per document class, from the same icon family as the rest of the
    product, so the register scans by type without emoji. */
@@ -138,7 +139,7 @@ export const DocumentList = ({
                       />
                       {/* Opening it to an outside party: `document.share_external`. */}
                       <DocumentPartySharing doc={doc} />
-                      {onAskAI && isPdf(doc) && (
+                      {onAskAI && isAskableDocument(doc) && (
                         <Button variant="ghost" size="sm" onClick={() => onAskAI(doc)}>
                           {t("documentList.ask_ai")}
                         </Button>

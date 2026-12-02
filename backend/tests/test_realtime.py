@@ -108,7 +108,6 @@ def world(db):
         db.commit()
 
 
-# --- tickets ----------------------------------------------------------------
 
 
 def test_a_valid_ticket_decodes_to_its_user():
@@ -230,7 +229,6 @@ def test_authorization_refresh_is_time_bounded(world, monkeypatch):
     assert scope.refreshed_at > stamp, "did not refresh once stale"
 
 
-# --- subscriber narrowing ---------------------------------------------------
 
 
 def test_a_client_filter_can_narrow_but_not_widen(world):
@@ -269,7 +267,6 @@ def test_a_slow_client_drops_events_rather_than_blocking(world, monkeypatch):
     assert subscriber.dropped == 15
 
 
-# --- broker -----------------------------------------------------------------
 
 
 def test_the_broker_delivers_only_to_authorized_subscribers(world):
@@ -302,7 +299,6 @@ def test_removing_a_subscriber_cleans_it_up(world):
     assert subscriber.queue.qsize() == 0
 
 
-# --- publishing -------------------------------------------------------------
 
 
 def test_publish_refuses_an_unaddressed_event(db):
@@ -330,7 +326,6 @@ def test_a_publish_failure_never_raises(db, monkeypatch):
     assert publish_event(db, event_type=EventType.TASK_UPDATED, project_id=uuid.uuid4()) is False
 
 
-# --- envelope ---------------------------------------------------------------
 
 
 def test_the_envelope_round_trips():
@@ -355,7 +350,6 @@ def test_the_envelope_carries_no_business_content():
     assert set(event.to_payload()) <= {"id", "type", "ts", "projectId", "userId", "entityType", "entityId"}
 
 
-# --- cross-worker delivery --------------------------------------------------
 
 
 def test_an_event_published_on_another_connection_reaches_the_listener(db):

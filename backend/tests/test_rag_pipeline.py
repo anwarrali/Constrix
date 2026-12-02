@@ -45,7 +45,6 @@ from tests.office_roles import with_office_role
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-# --- stubs ------------------------------------------------------------------
 
 
 # The embedding stub lives in `tests/embedding_stub.py`: the `embedding`
@@ -64,8 +63,9 @@ class _StubAnswerClient:
         self.completions = self
         self.last_messages = None
 
-    def create(self, model, messages, temperature=None):
+    def create(self, model, messages, temperature=None, response_format=None):
         self.last_messages = messages
+        self.last_response_format = response_format
         return _StubCompletion(self._reply)
 
 
@@ -88,7 +88,6 @@ def _embedding_service() -> EmbeddingService:
     return EmbeddingService(client=_StubEmbeddingClient(), model="stub-embedding")
 
 
-# --- fixtures ---------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -116,7 +115,6 @@ def _make_pdf(path: Path, pages: list[str]) -> Path:
     return build_pdf(path, pages)
 
 
-# --- PDF page extraction ----------------------------------------------------
 
 
 def test_pages_are_extracted_separately_and_keep_their_numbers(tmp_path):
@@ -170,7 +168,6 @@ def test_a_traversing_file_url_is_refused(monkeypatch, tmp_path):
         resolve_upload_path("http://localhost:8000/uploads/../../etc/passwd")
 
 
-# --- chunking ---------------------------------------------------------------
 
 
 def test_a_chunk_never_spans_two_pages():
@@ -227,7 +224,6 @@ def test_token_counting_is_positive_for_real_text():
     assert count_tokens("retention is five per cent of each payment") > 0
 
 
-# --- embedding service ------------------------------------------------------
 
 
 def test_the_embedding_service_preserves_input_order():
@@ -283,7 +279,6 @@ def test_embedding_nothing_calls_no_provider():
 # chunk_first` below covers the behaviour that mattered.
 
 
-# --- vector store -----------------------------------------------------------
 
 
 @pytest.fixture()
@@ -461,7 +456,6 @@ def test_delete_source_removes_every_chunk(db, world):
     assert ingestion.chunk_count(db, world["doc_a"].id) == 0
 
 
-# --- retrieval --------------------------------------------------------------
 
 
 def test_retrieval_attaches_the_document_title_for_citations(db, world):
@@ -490,7 +484,6 @@ def test_retrieval_with_no_readable_documents_returns_nothing(db, world):
     ) == []
 
 
-# --- answering and citations ------------------------------------------------
 
 
 def _retrieved(document_id, title="Alpha Contract", page=14, content="Retention is 5%."):
@@ -532,7 +525,8 @@ def test_citations_can_only_reference_retrieved_chunks():
     result = AnswerService(client=liar, model="stub").answer("retention?", chunks)
 
     assert result.found is False
-    assert result.outcome == "UNSUPPORTED"
+    assert result.outcome == "ANSWER_VALIDATION_FAILED"
+    assert "could not be verified" in result.answer
     assert result.citations == []
 
 
@@ -560,6 +554,18 @@ def test_an_unsupported_question_reports_not_found():
     assert result.citations == []
 
 
+def test_structured_empty_claims_reports_verified_not_found():
+    chunks = [_retrieved(uuid.uuid4())]
+    service = AnswerService(client=_StubAnswerClient('{"claims":[]}'), model="stub")
+
+    result = service.answer("What is not in this document?", chunks)
+
+    assert result.found is False
+    assert result.verified is True
+    assert result.outcome == "INSUFFICIENT_EVIDENCE"
+    assert result.answer == NOT_FOUND_MESSAGE
+
+
 def test_no_retrieved_chunks_short_circuits_without_calling_the_model():
     """An empty context is an invitation to improvise; do not extend it."""
     client = _StubAnswerClient("this should never be returned")
@@ -580,8 +586,9 @@ def test_the_prompt_forbids_outside_knowledge_and_demands_citations():
     system = client.last_messages[0]["content"]
     assert "ONLY from the numbered context" in system
     assert "Never use general knowledge" in system
-    assert NOT_FOUND_TOKEN in system
-    assert "Every factual claim must carry a citation" in system
+    assert '"claims":[]' in system
+    assert "exact verbatim excerpt" in system
+    assert client.last_response_format["type"] == "json_schema"
 
 
 def test_the_context_names_the_document_and_page_of_each_passage():

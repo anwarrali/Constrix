@@ -14,5 +14,7 @@ def test_engineering_evidence_acceptance(case):
     result = (AnswerService().answer(case["question"], []) if case["evidence"] is None
               else answer(case["provider_output"], case["evidence"], case["question"]))
     assert result.found is case["expected_found"]
-    if not result.found:
+    if not result.found and result.outcome != "CONFLICTING_EVIDENCE":
+        # A conflict answer cites every disagreeing source on purpose; any
+        # other refusal must not present citations as if they supported it.
         assert not result.citations

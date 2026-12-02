@@ -23,7 +23,6 @@ def route(question, availability=EVERYTHING):
     return route_question(question, availability=availability)
 
 
-# --- Structured data is preferred when it holds the answer ------------------
 
 @pytest.mark.parametrize("question, topic", [
     ("what is the project progress?", VoiceQueryTopic.PROJECT_PROGRESS),
@@ -51,7 +50,6 @@ def test_arabic_project_questions_route_the_same_way():
     assert route("شو المشاكل المفتوحة").source is KnowledgeSource.PROJECT_STRUCTURED
 
 
-# --- Site reports -----------------------------------------------------------
 
 def test_a_request_for_the_latest_site_report_goes_to_site_reports():
     decision = route("what did the latest site report say")
@@ -64,7 +62,6 @@ def test_site_report_beats_the_generic_report_wording():
     assert route("آخر تقرير موقع").source is KnowledgeSource.SITE_REPORTS
 
 
-# --- IFC --------------------------------------------------------------------
 
 @pytest.mark.parametrize("question", [
     "what conflicts with this beam",
@@ -80,7 +77,6 @@ def test_ifc_wins_over_document_wording_when_the_question_is_about_a_clash():
     assert route("is there a clash shown on the drawing").source is KnowledgeSource.IFC_MODEL
 
 
-# --- Documents --------------------------------------------------------------
 
 @pytest.mark.parametrize("question", [
     "what does the specification say about concrete grade",
@@ -100,7 +96,6 @@ def test_asking_what_a_document_says_wins_even_when_a_task_is_named():
     assert decision.source is KnowledgeSource.DOCUMENTS
 
 
-# --- The safe direction -----------------------------------------------------
 
 def test_an_unrecognised_question_still_reaches_document_retrieval():
     """The pre-routing behaviour, preserved for everything not confidently placed."""
@@ -145,7 +140,6 @@ def test_an_unavailable_source_is_recorded_rather_than_silently_dropped():
     assert route("any clashes", without_ifc).unavailable == ["IFC_MODEL"]
 
 
-# --- Serialisation ----------------------------------------------------------
 
 def test_a_decision_serialises_with_its_reason():
     payload = route("what is the project progress?").as_json()

@@ -75,7 +75,6 @@ SUPPORTED_PROTOCOL_VERSIONS = (PROTOCOL_VERSION, "2025-03-26", "2024-11-05")
 SERVER_NAME = "construction-platform"
 SERVER_TITLE = "Construction Platform"
 
-# --- JSON-RPC error codes ---------------------------------------------------
 # The four standard ones plus MCP's convention of using the implementation-
 # defined range for its own conditions.
 PARSE_ERROR = -32700
@@ -107,7 +106,6 @@ def error_response(request_id: Any, code: int, message: str,
     return {"jsonrpc": "2.0", "id": request_id, "error": body}
 
 
-# --- Tool translation -------------------------------------------------------
 
 
 def _annotations(definition: dict) -> dict:
@@ -181,7 +179,6 @@ def _content_blocks(payload: dict) -> list[dict]:
     return [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, default=str)}]
 
 
-# --- Methods ----------------------------------------------------------------
 
 
 def _initialize(params: dict) -> dict:

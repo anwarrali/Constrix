@@ -40,7 +40,6 @@ from tests.test_ifc_authorization import (  # noqa: F401 - pytest fixtures
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-# --- the parser ---------------------------------------------------------------
 
 
 def _ifc4_with_ifc2x3_shaped_door(tmp_path: Path) -> Path:
@@ -96,7 +95,6 @@ def test_the_entity_limit_counts_products_not_step_records(monkeypatch):
     assert str(failure.value) == "IFC_ENTITY_LIMIT_EXCEEDED"
 
 
-# --- the memory guard ---------------------------------------------------------
 
 
 def test_a_model_beyond_the_memory_budget_is_refused_before_it_is_opened(monkeypatch):
@@ -122,7 +120,6 @@ def test_the_processable_size_follows_the_budget(monkeypatch):
     assert service.max_processable_file_mb() == 484
 
 
-# --- the worker reports what actually happened --------------------------------
 
 
 class _Queue:
@@ -169,7 +166,6 @@ def test_retry_is_offered_only_where_it_can_help():
     assert not is_retryable("IFC_DUPLICATE")
 
 
-# --- the HTTP surface ---------------------------------------------------------
 
 
 def _upload(client, headers, project_id, group_id, content: bytes, name="model.ifc"):
@@ -300,7 +296,6 @@ def test_upload_constraints_separate_storage_from_processing(client, world, monk
     assert body["maxProcessableFileMb"] == min(settings.IFC_MAX_FILE_MB, 174)
 
 
-# --- a failure is recorded, explained and logged --------------------------------
 
 
 def test_a_processing_failure_is_logged_under_its_support_id(world, db, monkeypatch, caplog):
@@ -355,7 +350,6 @@ def test_a_model_too_large_for_the_host_fails_fast_with_its_numbers(world, db, m
         db.commit()
 
 
-# --- recovery ------------------------------------------------------------------
 
 
 def test_a_successful_retry_clears_the_earlier_failure(world, db, monkeypatch):

@@ -1,4 +1,3 @@
-# app/core/security.py
 import hashlib
 import secrets
 from passlib.context import CryptContext

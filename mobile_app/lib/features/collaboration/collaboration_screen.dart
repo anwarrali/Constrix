@@ -57,7 +57,6 @@ class _CollaborationScreenState extends ConsumerState<CollaborationScreen> with 
         ),
       );
     }
-    // The two codes the endpoints behind these buttons check.
     final capabilities = capabilitiesOf(ref, projectId: project.id);
     final canRequest = capabilities.has('owner_request.create');
     final canVisit = capabilities.has('site_visit.schedule');

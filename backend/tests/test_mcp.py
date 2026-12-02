@@ -111,7 +111,6 @@ def rpc(method, params=None, request_id=1):
     return body
 
 
-# --- initialize -------------------------------------------------------------
 
 def test_initialize_advertises_tools_and_identifies_the_server(db, world):
     reply = call(db, world, rpc("initialize", {
@@ -157,7 +156,6 @@ def test_a_request_without_an_id_is_treated_as_a_notification(db, world):
     assert call(db, world, {"jsonrpc": "2.0", "method": "ping"}) is None
 
 
-# --- Protocol errors --------------------------------------------------------
 
 def test_a_wrong_jsonrpc_version_is_refused(db, world):
     with pytest.raises(protocol.ProtocolError) as error:
@@ -201,7 +199,6 @@ def test_absent_arguments_default_to_empty(db, world):
     assert reply["result"]["isError"] is False
 
 
-# --- tools/list -------------------------------------------------------------
 
 def test_the_tool_list_is_in_mcp_shape(db, world):
     tools = call(db, world, rpc("tools/list"))["result"]["tools"]
@@ -321,7 +318,6 @@ def test_the_protocol_adds_no_authorization_of_its_own(db, world, monkeypatch):
     assert called["args"] == (world["manager"].id, world["a"].id)
 
 
-# --- Results ----------------------------------------------------------------
 
 def test_a_successful_call_returns_content_and_structured_content(db, world):
     result = call(db, world, rpc("tools/call", {"name": "get_project"}))["result"]
@@ -378,7 +374,6 @@ def test_a_proposal_persists_nothing(db, world):
         assert "not been performed" in payload["proposal"]["confirmation"]
 
 
-# --- Transport --------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -541,7 +536,6 @@ def test_an_unknown_project_is_refused_rather_than_answered(client, committed):
     assert response.status_code == 403
 
 
-# --- Audit ------------------------------------------------------------------
 
 def test_a_proposal_is_recorded_in_the_audit_trail(client, committed):
     headers = auth(client, committed["manager"])
@@ -584,7 +578,6 @@ def test_a_read_is_not_written_to_the_audit_trail(client, committed):
         session.close()
 
 
-# --- The module contract ----------------------------------------------------
 
 def test_every_registered_tool_can_be_described(db, world):
     """A tool added to the table must not break the MCP listing."""

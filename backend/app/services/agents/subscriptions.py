@@ -4,12 +4,10 @@ Phase 6 let each agent *declare* the events it subscribes to. This resolves
 those declarations in the other direction — given an event, which agents want
 it — and decides whether a matched agent should actually run.
 
-**Nothing here executes anything.** There is no scheduler, no worker, no
-background thread. `agents_for_event` and `decide` are pure functions over
-declarations, and the orchestrator calls them only when something asks it to.
-That separation is deliberate: Phase 8 turns proactive analysis on by calling
-these from the event dispatcher, and it should be able to do that without first
-having to unpick an execution model built here on speculation.
+**Nothing here executes anything.** `agents_for_event` and `decide` are pure
+functions over declarations. The durable domain-event worker may call the
+orchestrator after a committed event is claimed, but scheduling, leases and
+retry ownership remain outside this module.
 
 The decision is separate from the match because "this agent subscribes to this
 event" and "this agent should run right now" are different questions. An agent

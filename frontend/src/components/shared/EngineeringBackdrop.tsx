@@ -51,7 +51,6 @@ export const EngineeringBackdrop = ({ className = "" }: { className?: string }) 
         <path d="M712 414 L712 446 M696 430 L728 430" strokeWidth="0.75" />
       </g>
 
-      {/* ── Registration marks in the sheet corners ── */}
       <g strokeWidth="1">
         <path d="M40 40 L40 76 M40 40 L76 40" />
         <path d="M1400 40 L1400 76 M1400 40 L1364 40" />

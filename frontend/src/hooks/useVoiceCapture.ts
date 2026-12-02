@@ -112,7 +112,7 @@ interface Options {
 }
 
 export const useVoiceCapture = (options: Options = {}): UseVoiceCapture => {
-  const { language = "en-US", maxSeconds = 180 } = options;
+  const { language = "en-US", maxSeconds = 600 } = options;
 
   const [state, setState] = useState<CaptureState>("idle");
   const [previewTranscript, setPreviewTranscript] = useState("");

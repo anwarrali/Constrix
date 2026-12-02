@@ -18,6 +18,13 @@ ifcopenshell==0.8.5
 # them; RAG reports itself unavailable instead of erroring.
 pypdf==5.1.0
 tiktoken==0.8.0
+# Safe, read-only extraction of XLSX cells for document RAG.  Workbooks are
+# opened with external links disabled and formulas are never evaluated.
+openpyxl==3.1.5
+# Deterministic, server-side Word template validation and rendering.  Report
+# data is already confirmed before this library sees it; no LLM processes the
+# document binary.
+python-docx==1.1.2
 # The SQLAlchemy column type for pgvector's `vector`, and the adapter that
 # sends a Python list as one. Required at import time by
 # `models/document_chunk.py`, so it is a hard dependency rather than an

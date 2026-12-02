@@ -149,7 +149,6 @@ class ProjectMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         primaryjoin="ProjectMember.id == ProjectMemberDiscipline.project_member_id",
     )
 
-    # --- read-only views for the API -------------------------------------
     # The membership row is what the team screen renders, and these are the
     # four things it needs to say that the retired `role_on_project` enum
     # could not: which configurable role, which outside party (if any),

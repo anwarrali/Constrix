@@ -131,7 +131,7 @@
     "ifcBim": "IFC / BIM",
     "aiInsights": "AI insights",
     "pendingReviews": "Pending reviews",
-    "voiceReports": "Voice reports",
+    "voiceReports": "Voice updates",
     "team": "Team",
     "activity": "Activity",
     "groupPlan": "Plan",
@@ -151,10 +151,10 @@
     "projects": "Projects",
     "coordination": "Coordination",
     "executiveOverview": "Executive overview",
-    "groupWork": "Work",
-    "groupSite": "Site",
-    "groupDocuments": "Documents & models",
-    "groupAnalysis": "Analysis",
+    "groupWork": "Project work",
+    "groupSite": "Field work",
+    "groupDocuments": "Project knowledge",
+    "groupAnalysis": "Intelligence",
     "collapseRail": "Collapse navigation",
     "expandRail": "Expand navigation",
     "breadcrumb": "Current location",
@@ -500,6 +500,14 @@
     }
   },
   "ai": {
+    "notProvided": "Not provided",
+    "noSupportingEvidence": "No supporting evidence was recorded for this finding.",
+    "noneRecorded": "None recorded",
+    "potentialImpact": "Potential engineering impact",
+    "affectedLocation": "Affected location",
+    "relatedRecords": "Related records",
+    "relatedIssue": "Issue {{id}}",
+    "relatedTask": "Task {{id}}",
     "title": "AI intelligence",
     "subtitle": "Structured construction analytics",
     "intro": "Persistent, evidence-backed analysis connecting the IFC model to tasks, issues, revisions and field evidence.",
@@ -633,10 +641,10 @@
     "positiveNumber": "Enter a number greater than zero."
   },
   "brand": {
-    "name": "StructIQ",
+    "name": "Constrix",
     "tagline": "Smart Construction Management Platform",
     "descriptor": "Smart Construction Management",
-    "copyright": "StructIQ"
+    "copyright": "Constrix"
   },
   "authAside": {
     "eyebrow": "Built for construction teams",
@@ -665,7 +673,7 @@
       "mobileAi": "Mobile + AI",
       "example": "Project example",
       "signIn": "Sign in",
-      "homeAria": "StructIQ — home"
+      "homeAria": "Constrix — home"
     },
     "hero": {
       "kicker": "Built for construction teams",
@@ -929,13 +937,7 @@
       "eyebrow": "BIM / IFC",
       "title": "A model is only useful when it is checked against the real project",
       "description": "Uploading an IFC gives you an element count. Comparing it with your tasks, schedule, disciplines and issues tells you whether the model matches the job.",
-      "inputs": [
-        "IFC model",
-        "Tasks",
-        "Schedule",
-        "Progress",
-        "Issues"
-      ],
+      "inputs": ["IFC model", "Tasks", "Schedule", "Progress", "Issues"],
       "exampleFinding": "Example finding",
       "findingStrong": "4 electrical installation tasks exist, but this IFC contains no electrical elements.",
       "findingRest": "The uploaded revision exposes none of the characteristic IFC classes for that discipline (IfcCableCarrierSegment, IfcLightFixture, IfcOutlet, IfcSwitchingDevice).",
@@ -1040,12 +1042,7 @@
         "Approve or reject",
         "Control technical approval gates"
       ],
-      "middle": [
-        "Execution",
-        "Review",
-        "Approval",
-        "Next activity"
-      ],
+      "middle": ["Execution", "Review", "Approval", "Next activity"],
       "loop": [
         "Contractor submits",
         "Consultant decides",
@@ -1095,11 +1092,7 @@
         "Ground Floor Columns",
         "Electrical Rough-In"
       ],
-      "activityStatuses": [
-        "Approved",
-        "In Progress",
-        "Blocked"
-      ],
+      "activityStatuses": ["Approved", "In Progress", "Blocked"],
       "selectedActivity": "Selected activity",
       "blockedBecause": "Blocked because",
       "blockedReason": "Waiting for Ground Floor Columns approval",
@@ -1172,7 +1165,7 @@
       "seeModules": "See the modules"
     },
     "footer": {
-      "rights": "{{year}} StructIQ. All rights reserved."
+      "rights": "{{year}} Constrix. All rights reserved."
     }
   },
   "pmDashboard": {
@@ -1800,6 +1793,7 @@
   },
   "documentsPage": {
     "project_documents_and_files": "Project documents and files",
+    "ask_documents": "Ask documents",
     "showing_the_document_opened_from_your": "Showing the document opened from your notification.",
     "show_all_documents": "Show all documents",
     "search_documents": "Search documents...",
@@ -2604,6 +2598,10 @@
     "constroplatform": "ConstroPlatform"
   },
   "siteReports": {
+    "create_manually": "Create manually",
+    "saved_reports": "Saved reports",
+    "saved_reports_hint": "Review drafts, submitted reports, verification status, attachments, and recorded site details.",
+    "report_details": "Report details",
     "daily_site_progress_reports": "Daily site progress reports",
     "showing_the_site_report_opened_from_your": "Showing the site report opened from your notification.",
     "show_all_reports": "Show all reports",
@@ -2648,7 +2646,86 @@
     "reject_report_description": "Tell the submitter why this report is being rejected. They will be notified with this reason.",
     "report_verified": "Site report verified.",
     "report_rejected": "Site report rejected.",
-    "review_failed": "The report could not be reviewed."
+    "review_failed": "The report could not be reviewed.",
+    "configure_template": "Configure template",
+    "template_version": "Template v{{version}}",
+    "missing_required": "Required information still missing",
+    "acknowledged_by": "Submitted and acknowledged by {{name}} on {{date}} · report version {{version}}. This is not managerial approval.",
+    "voice_draft_notice": "AI-assisted draft from a saved Voice Update",
+    "voice_draft_trace_hint": "Review every extracted value. Saving keeps this as a draft; submitting records your acknowledgement and sends it for separate verification.",
+    "select_value": "Select a value",
+    "template_load_failed": "The active report template could not be loaded.",
+    "template_save_failed": "The report template could not be saved.",
+    "template_saved": "Report template version {{version}} is now active.",
+    "template_versioning_hint": "Edit labels, required fields, and order. Saving creates a new version; existing reports keep their original template.",
+    "word_template": "Report Word template",
+    "word_template_hint": "Use approved placeholder names wrapped in double curly braces: company_name, project_name, report_date, completed_work, and issues_and_delays. Headers, footers, tables, and logos are preserved.",
+    "upload_word_template": "Upload Word template",
+    "word_template_uploaded": "Word template version {{version}} uploaded",
+    "word_template_upload_failed": "The Word template could not be uploaded.",
+    "download_word": "Download Word",
+    "word_download_failed": "The Word report could not be generated.",
+    "independent_default_template": "This independent project uses the default Constrix Site Report template.",
+    "template_language": "Report language",
+    "language_english": "English",
+    "language_arabic": "Arabic",
+    "report_uses_template_language": "This report uses the template language: {{language}}.",
+    "label_english": "English label",
+    "label_arabic": "Arabic label",
+    "required": "Required",
+    "move_up": "Move field up",
+    "move_down": "Move field down",
+    "save_template_version": "Save new version"
+  },
+  "voiceUpdates": {
+    "title": "Voice Updates",
+    "description": "Review recognized text, correct it, save it to this project, or start a Site Report draft.",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "loading": "Loading Voice Updates…",
+    "empty": "No Voice Updates have been recorded for this project.",
+    "loadFailed": "Voice Updates could not be loaded.",
+    "saveFailed": "The Voice Update could not be saved.",
+    "retryFailed": "The corrected transcript still could not be processed.",
+    "reportFailed": "The Site Report draft could not be created.",
+    "saved": "Voice Update saved.",
+    "currentUser": "You",
+    "noTranscript": "No transcript is available.",
+    "review": "Review and save",
+    "retryReview": "Review and retry",
+    "createReport": "Create Site Report draft",
+    "reviewTitle": "Review Voice Update",
+    "close": "Close",
+    "transcript": "Recognized transcript",
+    "category": "Update category",
+    "originalTranscript": "Original recognized transcript",
+    "cancel": "Cancel",
+    "save": "Save update",
+    "retryProcessing": "Retry processing",
+    "categories": {
+      "GENERAL_OBSERVATION": "General observation",
+      "PROGRESS_UPDATE": "Progress update",
+      "SITE_ISSUE": "Site issue",
+      "MATERIAL_DELIVERY": "Material / delivery",
+      "SAFETY_OBSERVATION": "Safety observation",
+      "OTHER_FIELD_NOTE": "Other field note"
+    },
+    "status": {
+      "saved": "Saved",
+      "UPLOADED": "Uploaded",
+      "TRANSCRIBING": "Transcribing",
+      "TRANSCRIBED": "Transcribed",
+      "ANALYZING": "Understanding",
+      "NEEDS_CLARIFICATION": "Clarification required",
+      "READY_FOR_CONFIRMATION": "Draft ready",
+      "COMPLETED": "Ready to save",
+      "FAILED": "Failed · retry available",
+      "CANCELLED": "Cancelled",
+      "CONFIRMED": "Confirmed",
+      "EXECUTING": "Saving actions",
+      "EXECUTED": "Completed",
+      "PARTIALLY_EXECUTED": "Partially completed"
+    }
   },
   "taskCard": {
     "critical": "Critical",
@@ -2785,7 +2862,7 @@
   },
   "voiceReports": {
     "select_a_project_to_review_voice_reports": "Select a project to review voice reports.",
-    "voice_assistant_review_inbox": "Voice Assistant Review Inbox",
+    "voice_assistant_review_inbox": "Voice Updates Review",
     "discipline": "Discipline",
     "all_disciplines": "All disciplines",
     "intent": "Intent",
@@ -2813,7 +2890,7 @@
     "official_progress": "Official progress %",
     "engineer_note": "Engineer note",
     "required_reason_for_resubmission": "Required reason for resubmission",
-    "review_field_reports_evidence_and": "Review field reports, evidence, and proposed project actions.",
+    "review_field_reports_evidence_and": "Review voice observations, field evidence, and proposed project actions. Formal site reports remain in Site reports.",
     "field_report": "Field report",
     "field_report_label": "Field report",
     "no_pending_voice_reports_match": "No pending voice reports match these filters.",
@@ -2996,6 +3073,10 @@
   },
   "documentAssistant": {
     "title": "Ask about this document",
+    "project_title": "Ask project documents",
+    "project_description": "Search the indexed documents and files you are authorized to read in this project.",
+    "project_scope": "Project document search",
+    "project_scope_hint": "Only indexed sources you are permitted to read are searched. Sources are identified in every supported answer.",
     "index_state": "AI index:",
     "index_for_ai": "Index for AI",
     "reindex": "Re-index",
@@ -3011,7 +3092,9 @@
     "asking": "Asking…",
     "ask_failed": "The question could not be answered.",
     "searching": "Searching the document…",
+    "searching_project": "Searching authorized project documents…",
     "answers_from_this_document": "Answers come only from this document.",
+    "answers_from_project_documents": "Answers use authorized, indexed sources across this project.",
     "index_before_asking": "Index the document before asking a question.",
     "not_found_hint": "Nothing in the indexed text answers this. Try rephrasing, or check that the right document is indexed.",
     "sources_one": "Source",
@@ -3027,6 +3110,22 @@
     "evidenceExcerpt": "Source excerpts; engineering approval has not been established."
   },
   "voiceAssistant": {
+    "conversation": "Conversation",
+    "user": "You",
+    "assistant": "Constrix",
+    "replyLabel": "Reply, add details, or correct an observation",
+    "sendReply": "Send reply",
+    "reportLanguage": "Report output language",
+    "autoLanguage": "Speech is transcribed automatically in Arabic, English, or both. The live browser preview may recognize only the interface language. Report language is a separate choice.",
+    "openReportDraft": "Save draft and open report editor",
+    "restoreFailed": "Could not restore this conversation. Your saved observations are available in Voice Updates.",
+    "cancelFailed": "Could not cancel the conversation. Please retry.",
+    "suggestion": {
+      "CREATE_SITE_REPORT_DRAFT": "Create Site Report",
+      "CREATE_ISSUE": "Create Issue",
+      "UPDATE_TASK_PROGRESS": "Update Task",
+      "SAVE_VOICE_UPDATE": "Save Voice Update"
+    },
     "action": {
       "CREATE_TASK": "Create task",
       "START_TASK": "Start task",
@@ -3036,6 +3135,7 @@
       "CREATE_FIELD_SUBMISSION": "Field report for review",
       "ADD_TASK_NOTE": "Add note",
       "CREATE_SITE_REPORT_DRAFT": "Draft site report",
+      "CREATE_PROJECT": "Create project",
       "CREATE_TASK_MESSAGE": "Task message",
       "PREPARE_CONSULTANT_REVIEW": "Consultant review",
       "CREATE_DESIGN_CHANGE_REPORT": "Proposed design change",
@@ -3043,12 +3143,25 @@
       "SEND_OWNER_UPDATE": "Owner update"
     },
     "answer": "Answer",
+    "states": {
+      "idle": "Idle · ready to record",
+      "listening": "Listening",
+      "transcribingUnderstanding": "Transcribing and understanding",
+      "clarificationRequired": "Clarification required",
+      "draftReady": "Draft ready for review",
+      "awaitingConfirmation": "Awaiting your confirmation",
+      "saving": "Saving confirmed actions",
+      "completed": "Completed",
+      "failed": "Failed · retry available"
+    },
     "applied_one": "One update applied.",
     "applied_other": "{{count}} updates applied.",
     "applying": "Applying…",
     "browserUnsupported": "This browser cannot record audio. Use the mobile app or a recent Chrome or Edge.",
     "cancel": "Cancel",
     "chooseAnotherTask": "Choose another task",
+    "progressCorrectionPrompt": "This changes progress from {{current}}% to {{proposed}}%. Confirm that this is an intentional correction.",
+    "confirmCorrection": "Confirm correction",
     "confidence": "Confidence",
     "confirmAndApply": "Confirm and apply",
     "currentValues": "Currently {{status}} at {{progress}}%",

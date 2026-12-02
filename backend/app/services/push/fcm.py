@@ -111,7 +111,6 @@ class FCMProvider(PushProvider):
             and self._credentials.get("private_key")
         )
 
-    # --- authentication ----------------------------------------------------
 
     def _mint_access_token(self) -> str | None:
         credentials = self._credentials or {}
@@ -155,7 +154,6 @@ class FCMProvider(PushProvider):
             self._access_token = self._mint_access_token()
             return self._access_token
 
-    # --- sending -----------------------------------------------------------
 
     def _platform_blocks(self, message: PushMessage) -> dict:
         """Per-platform envelopes for one logical notification.

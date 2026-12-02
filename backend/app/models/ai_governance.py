@@ -65,12 +65,21 @@ class DomainEvent(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     event_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
     entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    entity_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     correlation_id: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    causation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("domain_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    changed_fields_json: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     payload_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    sensitivity: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="PROJECT_INTERNAL", server_default="PROJECT_INTERNAL"
+    )
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING", server_default="PENDING")
     processing_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

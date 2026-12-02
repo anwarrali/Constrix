@@ -277,6 +277,54 @@ def query_project_knowledge(db, actor: User, project_id, args) -> dict:
     return payload
 
 
+#: Passage text handed to a reasoning model is bounded, so one huge chunk
+#: cannot crowd every other source out of the context window.
+PASSAGE_TEXT_LIMIT = 1200
+
+
+def retrieve_passages(db, actor: User, project_id, args) -> dict:
+    """Top passages for a query, as evidence rather than as an answer.
+
+    `query_project_knowledge` answers a question; an analyst that must compare
+    a requirement against a site record needs the requirement's own words. The
+    sources searched are narrowed exactly as they are there.
+    """
+    readable = readable_document_ids(db, actor, project_id)
+    allowed = [row[0] for row in db.query(Document.id).filter(
+        Document.id.in_(readable), Document.index_status == rag.STATUS_READY,
+    ).all()] if readable else []
+    readable_files = readable_ingested_file_ids(db, actor, project_id)
+    allowed_files = [row[0] for row in db.query(IngestedFile.id).filter(
+        IngestedFile.id.in_(readable_files),
+        IngestedFile.index_status == rag.STATUS_READY,
+    ).all()] if readable_files else []
+    if not allowed and not allowed_files:
+        return {"passages": [], "sourceState": "NO_INDEXED_SOURCES"}
+    try:
+        retrieved = rag.retrieve(
+            db, project_id=project_id, readable_document_ids=allowed,
+            readable_ingested_file_ids=allowed_files, query=args.query, k=args.limit,
+        )
+    except Exception as error:  # embedding provider unavailable or misconfigured
+        raise ToolError("RETRIEVAL_UNAVAILABLE", f"Passage retrieval is unavailable: {error}")
+    from app.services.insight_access import require_readable_chunks
+    require_readable_chunks(db, actor, project_id, retrieved)
+    # `total` equals what is returned: a top-k search is complete by
+    # definition, and the agent coverage check must not read it as truncated.
+    return {"sourceState": "AVAILABLE", "total": len(retrieved), "passages": [
+        {
+            "chunkId": str(item.chunk.chunk_id),
+            "sourceType": item.source_type,
+            "sourceId": str(item.chunk.document_id or item.chunk.ingested_file_id),
+            "title": item.source_title,
+            "page": item.chunk.page_number,
+            "score": round(float(item.chunk.score), 4),
+            "text": item.chunk.content[:PASSAGE_TEXT_LIMIT],
+        }
+        for item in retrieved
+    ]}
+
+
 def query_ifc(db, actor: User, project_id, args) -> dict:
     question = getattr(args, "question", None) or ""
     result = answer_ifc_question(db, project_id=project_id, question=question)

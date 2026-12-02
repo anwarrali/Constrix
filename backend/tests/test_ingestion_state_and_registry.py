@@ -16,7 +16,6 @@ from app.services.ingestion.errors import ERRORS, NO_PROCESSOR, public_error
 from app.services.ingestion.processors import PROCESSOR_CLASSES, build_registry
 
 
-# --- The lifecycle ----------------------------------------------------------
 
 def test_the_happy_path_is_walkable_end_to_end():
     path = [state.UPLOADED, state.VALIDATING, state.CLASSIFIED,
@@ -71,7 +70,6 @@ def test_the_settled_states_are_exactly_the_three_outcomes():
     assert state.SETTLED_STATUSES == {state.READY, state.PARTIAL, state.FAILED}
 
 
-# --- Outcomes ---------------------------------------------------------------
 
 def test_a_failure_without_a_reason_is_a_programming_error():
     with pytest.raises(ValueError):
@@ -112,7 +110,6 @@ def test_a_published_error_never_carries_internal_detail():
         assert "/" not in rendered.replace("and/or", "")
 
 
-# --- The registry -----------------------------------------------------------
 
 def test_every_category_resolves_to_exactly_one_processor():
     registry = build_registry()

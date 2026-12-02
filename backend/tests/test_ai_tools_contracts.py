@@ -33,7 +33,6 @@ def test_tool_names_are_unique():
     assert len(BY_NAME) == len(TOOLS)
 
 
-# --- Contracts --------------------------------------------------------------
 
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda tool: tool.name)
 def test_every_tool_has_a_usable_contract(tool):
@@ -99,7 +98,6 @@ def test_analyze_ifc_is_declared_read_only_despite_its_name():
     assert "does not re-run" in tool.description.casefold() or "not re-run" in tool.description
 
 
-# --- Shared definitions with voice ------------------------------------------
 
 def test_write_tools_map_onto_capabilities_voice_already_declares():
     """Phase 5 asks Voice and Agents to share definitions. This is that sharing.
@@ -122,7 +120,6 @@ def test_write_tools_map_onto_capabilities_voice_already_declares():
     assert write_tools.capability_for is not None
 
 
-# --- Argument validation ----------------------------------------------------
 
 def test_an_invented_argument_is_rejected_rather_than_ignored():
     """A model that invents `force=true` must fail loudly, not be humoured."""

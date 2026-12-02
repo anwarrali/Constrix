@@ -49,7 +49,6 @@ def _administrator(db):
     return db.query(User).filter(User.email == ADMIN.email).one()
 
 
-# --- the gap -------------------------------------------------------------------
 
 def test_migrations_alone_leave_a_fresh_database_with_no_roles(fresh_db):
     """The root cause, pinned: no migration seeds the role templates.
@@ -62,7 +61,6 @@ def test_migrations_alone_leave_a_fresh_database_with_no_roles(fresh_db):
     assert _count(fresh_db, User) == 0
 
 
-# --- bootstrap initializes the deployment -------------------------------------
 
 def test_bootstrap_seeds_every_role_template_before_creating_the_administrator(fresh_db):
     bootstrap_admin(fresh_db, ADMIN)
@@ -112,7 +110,6 @@ def test_archived_role_semantics_are_seeded_unchanged(fresh_db):
     assert archived == {"archived_field_staff"}
 
 
-# --- idempotence -----------------------------------------------------------------
 
 def test_the_start_sequence_seeds_roles_with_no_administrator_configured(fresh_db):
     """`bootstrap_admin --if-configured` with nothing configured: roles, no account."""
@@ -149,7 +146,6 @@ def test_initialization_is_idempotent(fresh_db):
     assert _count(fresh_db, User) == 1
 
 
-# --- existing databases are left alone --------------------------------------------
 
 def test_an_initialized_database_keeps_its_role_customizations(fresh_db):
     """Roles that already exist are never re-seeded, so nothing is re-granted.
@@ -248,7 +244,6 @@ def test_the_shared_development_database_is_already_initialized():
         db.close()
 
 
-# --- a legacy database ----------------------------------------------------------
 
 #: (email, users.role, engineer_affiliation, the office role it must land on)
 LEGACY_PEOPLE = (

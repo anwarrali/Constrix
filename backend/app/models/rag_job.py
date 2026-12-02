@@ -95,7 +95,6 @@ class RagIndexJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     #: so the history of one project's re-index is one row per request.
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
-    # --- Counts -------------------------------------------------------------
     # Written as the run progresses, not at the end: a run that dies half-way
     # should still say how far it got.
     total_sources: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

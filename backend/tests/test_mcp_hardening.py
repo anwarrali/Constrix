@@ -159,7 +159,6 @@ def propose_tool_name() -> str:
     raise AssertionError("the tool table has no PROPOSE tool to test with")
 
 
-# --- Issuing ----------------------------------------------------------------
 
 def test_a_token_is_bound_to_one_project_and_expires(db, world):
     row, secret = mint(db, world)
@@ -215,7 +214,6 @@ def test_a_revoked_token_does_not_count_against_the_cap(db, world, monkeypatch):
     assert mint(db, world)  # no longer refused
 
 
-# --- Resolving --------------------------------------------------------------
 
 def test_a_client_token_resolves_to_its_owner_and_project(db, world):
     row, secret = mint(db, world, scopes=[SCOPE_READ, SCOPE_PROPOSE])
@@ -383,7 +381,6 @@ def test_a_client_token_reaches_only_its_own_project(db, world):
     assert not credential.allows_project(world["b"].id)
 
 
-# --- The budget -------------------------------------------------------------
 
 def test_only_tool_calls_are_charged():
     assert limits.cost(rpc("ping")) == 0
@@ -496,7 +493,6 @@ def test_retry_after_waits_for_the_oldest_hit_not_the_newest(db, world, monkeypa
     assert 5 <= refused.retry_after <= 15
 
 
-# --- Transport --------------------------------------------------------------
 
 @pytest.fixture()
 def client():

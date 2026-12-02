@@ -11,12 +11,6 @@ import 'core/push/firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase and the background handler are registered here, before the app
-  // starts, because both must exist before any message can arrive — a push
-  // that lands while the app is terminated has no other opportunity to be
-  // handled. Wrapped in try/catch so a build with no Firebase configuration
-  // still launches: push is an enhancement, and every notification remains
-  // readable in the notification screen without it.
   try {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(

@@ -87,7 +87,6 @@ def _fresh(db, user, purpose=PURPOSE, now=None):
     return request_challenge(db, user, purpose, now=now)
 
 
-# --- generation --------------------------------------------------------------
 
 def test_the_code_has_the_configured_length_and_is_numeric(db, people):
     _, code = _fresh(db, people["admin"])
@@ -113,7 +112,6 @@ def test_the_plaintext_code_is_never_stored(db, people):
     assert challenge.code_hash != sha256(code.encode()).hexdigest()
 
 
-# --- verification ------------------------------------------------------------
 
 def test_the_correct_code_verifies_and_grants_step_up(db, people):
     _, code = _fresh(db, people["admin"])
@@ -183,7 +181,6 @@ def test_every_failure_reports_the_same_message(db, people):
     assert len(messages) == 1
 
 
-# --- attempts and lockout ----------------------------------------------------
 
 def test_the_challenge_locks_after_the_configured_attempts(db, people):
     challenge, code = _fresh(db, people["admin"])
@@ -198,7 +195,6 @@ def test_the_challenge_locks_after_the_configured_attempts(db, people):
         verify_challenge(db, people["admin"], PURPOSE, code)
 
 
-# --- resend ------------------------------------------------------------------
 
 def test_a_resend_invalidates_the_previous_code(db, people):
     """Scenario H: resending must not leave two working codes."""
@@ -232,7 +228,6 @@ def test_too_many_sends_in_the_window_are_refused(db, people):
     assert error.value.status_code == 429
 
 
-# --- grants ------------------------------------------------------------------
 
 def test_a_sensitive_action_without_step_up_is_denied(db, people):
     with pytest.raises(HTTPException) as error:

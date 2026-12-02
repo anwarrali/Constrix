@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from uuid import UUID, uuid4
 
@@ -78,6 +78,8 @@ from app.services.voice_task_matcher import (
 
 
 logger = logging.getLogger(__name__)
+
+CLARIFICATION_TTL = timedelta(minutes=30)
 
 
 ALLOWED_TRANSITIONS: dict[VoiceAnalysisStatus, set[VoiceAnalysisStatus]] = {
@@ -227,12 +229,23 @@ def interpret_command(
         command.detected_language or result.detected_language,
     )
     try:
+        from app.services.voice_dialogue import allowed_actions, mark_report_intent, report_requested
+        wants_report = report_requested(command.raw_transcript or "") or any(
+            action.type == SuggestedActionType.CREATE_SITE_REPORT_DRAFT for action in result.suggested_actions
+        )
+        if wants_report and (command.provider_metadata or {}).get("explicitConversation") and (command.provider_metadata or {}).get("reportPreviewEnabled", True) and "CREATE_SITE_REPORT_DRAFT" in allowed_actions(db, command, user):
+            mark_report_intent(db, command, user)
+            return
         _route_command(db, command=command, result=result, user=user)
     finally:
         language = str(
             (command.provider_metadata or {}).get("replyLanguage") or language
         )
         ensure_visible_state(command, language=language, reason="interpretation")
+        from app.services.voice_dialogue import decorate
+        decorate(db, command, user)
+        # Reporting consumes the actual observations, never an abbreviated summary.
+        command.normalized_transcript = command.raw_transcript or command.normalized_transcript
 
 
 def _route_command(
@@ -308,7 +321,7 @@ def _route_command(
     # A correction comes first of all: "لا، قصدي المهمة السابعة" is said at a
     # review card, about a proposal that is already complete, and treating it
     # as a new request would leave the wrong proposal standing beside it.
-    correctable = voice_conversation_service.find_correctable_request(
+    correctable = None if (command.provider_metadata or {}).get("explicitConversation") else voice_conversation_service.find_correctable_request(
         db, user=user, project_id=command.project_id, exclude_id=command.id,
     )
     if correctable is not None and voice_conversation_service.is_correction(
@@ -337,7 +350,7 @@ def _route_command(
     # meaningless on its own and is the whole answer in context. Only utterances
     # that propose nothing of their own are considered, so a real new
     # instruction can never be swallowed by an old question.
-    pending = voice_conversation_service.find_open_request(
+    pending = None if (command.provider_metadata or {}).get("explicitConversation") else voice_conversation_service.find_open_request(
         db, user=user, project_id=command.project_id, exclude_id=command.id,
     )
     answers_pending = False
@@ -734,7 +747,7 @@ def _ask_neutral_clarification(
         question_ar = (
             "تمام، سمعتك. بس شو بدك أعمل بهالمعلومة؟"
             if repeated
-            else "ما التقطت شو بدك تعمل بالضبط. ممكن تعيدها بكلمات تانية؟"
+            else "حفظت ملاحظاتك في المحادثة. اختر الإجراء المناسب أو تابع وصف ما حدث."
         )
         question_en = "What would you like me to do about it?"
     else:
@@ -742,8 +755,7 @@ def _ask_neutral_clarification(
         question_en = (
             "I heard you. What would you like me to do about it?"
             if repeated
-            else "I did not catch what you would like to do. "
-            "Could you say it again in different words?"
+            else "I have your observations. Choose a suggested action or keep describing what happened."
         )
 
     composer = VoiceResponseComposer()
@@ -1117,11 +1129,10 @@ def _resolve_payload_fields(
     # does the result is an issue called "بدي أرفع مشكلة" — so the echo is
     # caught here rather than trusted, and the field goes back to being a
     # question.
-    if _echoes_the_request(resolved.get("title"), spoken):
+    if (command.provider_metadata or {}).get("actionChoice") != capability.action.value and _echoes_the_request(resolved.get("title"), spoken):
         resolved.pop("title", None)
         resolved.pop("description", None)
 
-    # -- dates --------------------------------------------------------------
     # Only for capabilities that *have* a date field. Hunting for one in every
     # sentence would write `dueDate` onto an issue report that happened to
     # mention "اليوم" — a field its contract forbids, so the rules engine would
@@ -1164,7 +1175,6 @@ def _resolve_payload_fields(
                 for option in found.options
             )
 
-    # -- priority and issue state ------------------------------------------
     if resolved.get("priority"):
         matched = priority_value(str(resolved["priority"]))
         if matched:
@@ -1178,7 +1188,6 @@ def _resolve_payload_fields(
         else:
             resolved.pop("issueStatus", None)
 
-    # -- people -------------------------------------------------------------
     if capability.action == SuggestedActionType.SEND_OWNER_UPDATE:
         owner = project_owner(db, command.project_id)
         if owner is not None:
@@ -1295,6 +1304,7 @@ def _refuse_capability(
 #: because "you do not have permission to update how far along a task is" is
 #: not a sentence anybody says in either language.
 _PURPOSE_AR: dict[SuggestedActionType, str] = {
+    SuggestedActionType.CREATE_PROJECT: "تنشئ مشاريع",
     SuggestedActionType.CREATE_TASK: "تنشئ مهام",
     SuggestedActionType.START_TASK: "تبدأ المهام",
     SuggestedActionType.UPDATE_TASK_PROGRESS: "تحدّث نسبة إنجاز المهام",
@@ -1408,16 +1418,11 @@ def _record_review_summary(
     fallback_ar = "تمام، جهّزت التعديل. راجعه وأكّده."
     fallback_en = "Ready — have a look at this and confirm it."
     sentence = fallback_ar if arabic else fallback_en
-    composer = VoiceResponseComposer()
-    if composer.available:
-        # A daily update can propose several things at once; the sentence
-        # covers all of them, because confirming is one decision.
-        sentence = composer.compose_confirmation(
-            spoken=command.raw_transcript or command.normalized_transcript or "",
-            understood=described[0] if len(described) == 1 else {"changes": described},
-            language=language,
-            fallback=sentence,
-        )
+    # Action analysis has already made the only model call this mutation path
+    # needs. A second provider request used only to rephrase this one sentence
+    # added a median ~1.5s to the measured drafting stage and could not improve
+    # validation or extraction. Keep the grounded bilingual sentence here;
+    # read-only question answering still uses the natural response composer.
     _record_answer(command, VoiceAnswer(
         topic="REVIEW",
         text_en=fallback_en if arabic else sentence,
@@ -1483,7 +1488,10 @@ def create_target_clarifications(
     tables in `voice_action_requirements` where it is not. Both say the same
     thing; only one of them sounds like a person.
     """
-    composer = VoiceResponseComposer()
+    # The main analysis already identified the missing slot. Asking a second
+    # model to paraphrase a field-specific, localized question is redundant
+    # latency; the prompt table is complete and deterministic.
+    composer = None
     sequence = len(command.clarifications)
     heard = spoken or command.raw_transcript or command.normalized_transcript or ""
     asked = {
@@ -1700,7 +1708,7 @@ def _target_label(db: Session, draft: VoiceActionDraft) -> str | None:
 
 
 def _phrase_question(
-    composer: VoiceResponseComposer,
+    composer: VoiceResponseComposer | None,
     *,
     action_type: SuggestedActionType,
     payload: dict,
@@ -1718,7 +1726,7 @@ def _phrase_question(
     """
     question_ar = prompt.question_ar
     question_en = prompt.question_en
-    if not composer.available:
+    if composer is None or not composer.available:
         return question_ar, question_en
     phrased = composer.compose_clarification(
         spoken=heard,
@@ -1830,6 +1838,14 @@ def answer_clarification(
     shown only once nothing is outstanding.
     """
     assert_command_access(db, command, user, owner_only=True)
+    last_activity = command.updated_at or command.created_at
+    if last_activity and last_activity < datetime.now(timezone.utc) - CLARIFICATION_TTL:
+        transition(command, VoiceAnalysisStatus.CANCELLED)
+        db.commit()
+        raise HTTPException(
+            status_code=410,
+            detail="This clarification expired. Start a new voice request; no action was applied.",
+        )
     if command.status != VoiceAnalysisStatus.NEEDS_CLARIFICATION:
         raise HTTPException(status_code=409, detail="This command is not waiting for clarification")
     if clarification.voice_analysis_id != command.id or clarification.answer_text:

@@ -317,6 +317,19 @@ async def _process_analysis(
         analysis.raw_transcript = transcription.transcript
         analysis.detected_language = transcription.language
         transition(analysis, VoiceAnalysisStatus.TRANSCRIBED)
+        reply_to = (analysis.provider_metadata or {}).get("replyTo")
+        if reply_to:
+            from app.services.voice_dialogue import reply, session_command
+            parent = session_command(db, UUID(reply_to), current_user, analysis.project_id)
+            await reply(db, parent, current_user, text=transcription.transcript,
+                        output_language=analysis.provider_metadata.get("outputLanguage", "en"),
+                        request_id=str(analysis.id))
+            analysis.status = VoiceAnalysisStatus.COMPLETED
+            measured = latency.finish()
+            analysis.provider_metadata = {**analysis.provider_metadata, "latencyMs": measured}
+            parent.provider_metadata = {**(parent.provider_metadata or {}), "latencyMs": measured}
+            db.commit()
+            return
         record_audit(
             db, actor_id=current_user.id, action="voice_transcription_completed",
             entity_type="voice_analysis", entity_id=analysis.id,
@@ -329,7 +342,7 @@ async def _process_analysis(
             # The engineer's own unfinished request, if the assistant asked them
             # something a moment ago. Supplying it is what lets a two-word reply
             # be interpreted as the answer it is.
-            pending = find_open_request(
+            pending = None if (analysis.provider_metadata or {}).get("explicitConversation") else find_open_request(
                 db, user=current_user, project_id=analysis.project_id,
                 exclude_id=analysis.id,
             )
@@ -359,6 +372,7 @@ async def _process_analysis(
                 db, command=analysis, result=result, user=current_user,
             )
         analysis.provider_metadata = {
+            **(analysis.provider_metadata or {}),
             "transcriptionProvider": "openai",
             "transcriptionModel": transcription.model,
             "analysisProvider": "openai",

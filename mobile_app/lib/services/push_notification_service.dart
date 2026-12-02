@@ -28,7 +28,7 @@ class PushNotificationService {
   /// silently discard a notification whose channel does not exist on the
   /// device, which fails in the most confusing way possible: FCM reports
   /// success and nothing appears.
-  static const androidChannelId = 'structiq_default';
+  static const androidChannelId = 'Constrix_default';
 
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
     androidChannelId,
@@ -219,8 +219,7 @@ class PushNotificationService {
 
   Map<String, String> _payloadOf(RemoteMessage message) {
     final payload = <String, String>{
-      for (final entry in message.data.entries)
-        entry.key: '${entry.value}',
+      for (final entry in message.data.entries) entry.key: '${entry.value}',
     };
     final notification = message.notification;
     if (notification != null) {
@@ -233,9 +232,8 @@ class PushNotificationService {
   // The local-notifications plugin carries a single string, so the payload is
   // flattened. Values are backend-generated ids and short labels; the
   // separators cannot occur in them.
-  String _encodePayload(Map<String, String> payload) => payload.entries
-      .map((entry) => '${entry.key}=${entry.value}')
-      .join('&');
+  String _encodePayload(Map<String, String> payload) =>
+      payload.entries.map((entry) => '${entry.key}=${entry.value}').join('&');
 
   Map<String, String> _decodePayload(String raw) {
     final result = <String, String>{};

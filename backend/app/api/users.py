@@ -11,7 +11,7 @@ from app.models.project import Project, ProjectMember
 from app.models.task import Task, TaskComment, task_assignees
 from app.models.issue import Issue
 from app.models.document import Document, MediaAsset
-from app.models.site_report import SiteReport
+from app.models.site_report import SiteReport, SiteReportTemplate
 from app.models.design_change import DesignChange
 from app.models.message import Conversation, Message
 from app.models.attachment import Attachment
@@ -411,7 +411,6 @@ def update_user_by_admin(
                 raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
             user.status = update_data.status
 
-        # --- the configurable model ----------------------------------------
         # Changing somebody's office role changes what they may do, so it takes
         # the step-up challenge. `assign_org_role` moves `is_internal`
         # with it, which is what keeps an account from being reclassified
@@ -557,6 +556,7 @@ def permanently_delete_user(
         "documents or media": db.query(Document.id).filter(Document.uploaded_by_id == user.id).first()
             or db.query(MediaAsset.id).filter(MediaAsset.uploaded_by_id == user.id).first(),
         "site reports": db.query(SiteReport.id).filter(SiteReport.submitted_by_id == user.id).first(),
+        "site report templates": db.query(SiteReportTemplate.id).filter(SiteReportTemplate.created_by_id == user.id).first(),
         "design changes": db.query(DesignChange.id).filter(DesignChange.proposed_by_id == user.id).first(),
         "messages": db.query(Message.id).filter(Message.sender_id == user.id).first(),
         "conversations created": db.query(Conversation.id).filter(Conversation.created_by_id == user.id).first(),

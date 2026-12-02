@@ -40,7 +40,6 @@ def test_each_agent_has_a_distinct_source_engine():
     assert len(set(engines)) == len(engines)
 
 
-# --- Tools and permissions are explicit -------------------------------------
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
 def test_every_granted_tool_exists(agent):
@@ -79,7 +78,6 @@ def test_the_document_agent_cannot_reach_the_model():
     assert not granted & {"analyze_ifc", "query_ifc"}
 
 
-# --- Proactive-compatible, not proactive ------------------------------------
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
 def test_subscribed_events_are_ones_the_platform_actually_emits(agent):

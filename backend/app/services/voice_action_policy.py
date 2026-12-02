@@ -7,6 +7,7 @@ from app.schemas.voice_analysis import ActionRiskLevel, SuggestedActionType
 
 
 RISK_BY_ACTION = {
+    SuggestedActionType.CREATE_PROJECT: ActionRiskLevel.HIGH,
     SuggestedActionType.CREATE_TASK: ActionRiskLevel.HIGH,
     SuggestedActionType.ADD_TASK_NOTE: ActionRiskLevel.LOW,
     SuggestedActionType.CREATE_FIELD_SUBMISSION: ActionRiskLevel.LOW,

@@ -55,7 +55,6 @@ from tests.embedding_stub import STUB_MODEL, StubEmbeddingClient, zero_vector
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-# --- stubs ------------------------------------------------------------------
 
 
 class _StubAnswerClient:
@@ -78,7 +77,6 @@ def _embeddings() -> EmbeddingService:
     return EmbeddingService(client=StubEmbeddingClient(), model=STUB_MODEL)
 
 
-# --- world ------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -202,7 +200,6 @@ def _file(db, project, owner, filename) -> IngestedFile:
     return row
 
 
-# --- chunk fixtures ---------------------------------------------------------
 
 
 def store_chunks(db, source: ChunkSource, project_id, texts) -> int:
@@ -461,7 +458,6 @@ def test_the_store_requires_both_sets_to_be_passed_explicitly(db, world):
         )
 
 
-# --- Citations --------------------------------------------------------------
 
 def _answer(db, world, *, documents=(), files=()):
     retrieved = retrieve(
@@ -525,12 +521,14 @@ def test_the_wire_citation_keeps_the_document_field_populated(db, world):
     assert payload["documentId"] == world["doc_a"].id
     assert payload["ingestedFileId"] is None
     assert payload["sourceType"] == "DOCUMENT"
+    # `sheet` / `cellRange` were added for spreadsheet citations; additive only.
     assert set(payload) == {
         "sourceType", "documentId", "ingestedFileId", "title", "page", "snippet",
+        "sheet", "cellRange",
     }
+    assert payload["sheet"] is None and payload["cellRange"] is None
 
 
-# --- readable_ingested_file_ids ---------------------------------------------
 
 def test_office_staff_read_every_file_on_their_project(db, world):
     ids = readable_ingested_file_ids(db, world["manager_a"], world["project_a"].id)
@@ -587,7 +585,6 @@ def test_asserting_readability_refuses_an_unshared_file(db, world):
     assert refusal.value.status_code == 404
 
 
-# --- The endpoint -----------------------------------------------------------
 
 
 def _query(db, world, user, project=None, document_id=None):
@@ -685,7 +682,6 @@ def test_the_response_shape_is_unchanged_for_a_document_only_project(
         assert citation.ingested_file_id is None
 
 
-# --- Chunk-level sanity -----------------------------------------------------
 
 def test_chunks_of_both_kinds_coexist_and_keep_their_project(db, world):
     index_everything(db, world)

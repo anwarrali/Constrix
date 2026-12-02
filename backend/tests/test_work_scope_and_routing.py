@@ -173,9 +173,6 @@ def office(db):
     }
 
 
-# ---------------------------------------------------------------------------
-# The office-authority ceiling
-# ---------------------------------------------------------------------------
 
 OFFICE_AUTHORITY = (
     "task.review", "design_change.approve", "cost_validation.review",
@@ -280,9 +277,7 @@ def test_an_internal_office_role_is_not_external(db, office):
     assert rbac.is_external_participant(db, person, None) is False
 
 
-# ---------------------------------------------------------------------------
 # Task scope: a union, not a branch
-# ---------------------------------------------------------------------------
 
 def test_somebody_who_both_holds_and_reviews_work_sees_both(db, office):
     """The case the retired either/or branching could not express.
@@ -332,9 +327,6 @@ def test_an_external_participant_is_narrowed_to_their_own_work(db, office):
     assert visible == []
 
 
-# ---------------------------------------------------------------------------
-# Discipline scope
-# ---------------------------------------------------------------------------
 
 def test_a_reviewer_is_narrowed_to_the_disciplines_they_cover(db, office):
     codes = work_scope.scoped_discipline_codes(
@@ -380,9 +372,6 @@ def test_somebody_with_no_discipline_recorded_is_not_narrowed(db, office):
     ) is None
 
 
-# ---------------------------------------------------------------------------
-# Site responsibility and site reports
-# ---------------------------------------------------------------------------
 
 def test_a_project_can_have_several_site_engineers_of_different_disciplines(db, office):
     ids = work_scope.site_engineer_ids(db, office["project"].id)
@@ -454,9 +443,6 @@ def test_reports_from_several_site_engineers_are_distinguishable(db, office):
     assert reports[0].discipline_id != reports[1].discipline_id
 
 
-# ---------------------------------------------------------------------------
-# Finding routing
-# ---------------------------------------------------------------------------
 
 class _Insight:
     """The two fields routing reads. A real AIInsight has many more."""

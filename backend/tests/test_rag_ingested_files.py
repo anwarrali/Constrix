@@ -53,7 +53,6 @@ from tests.office_roles import with_office_role
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-# --- stubs ------------------------------------------------------------------
 
 
 class _FailingEmbeddingClient:
@@ -68,7 +67,6 @@ def _embeddings(client=None) -> EmbeddingService:
     return EmbeddingService(client=client or StubEmbeddingClient(), model=STUB_MODEL)
 
 
-# --- world ------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -148,7 +146,6 @@ def _purge(db, project_ids, user_ids):
     db.commit()
 
 
-# --- builders ---------------------------------------------------------------
 
 
 def _write(world, key: str, payload: bytes) -> str:
@@ -322,7 +319,8 @@ def test_a_file_that_has_not_finished_processing_says_so(db, world):
 def test_a_text_verdict_for_a_format_with_no_reader_is_refused_loudly(db, world):
     """A processor gaining text extraction without a reader being added here
     is a bug worth surfacing, not a reason to index an empty string."""
-    file = make_file(db, world, category="XLSX", extraction="TEXT")
+    # XLSX gained a reader; legacy `.xls` still has none.
+    file = make_file(db, world, category="XLS", extraction="TEXT")
     assert text_source.is_indexable(file) is False
     assert "not supported yet" in text_source.why_not_indexable(file)
 
@@ -335,7 +333,6 @@ def test_the_reason_carries_the_processors_own_limitation_when_it_has_one(db, wo
     assert "closed binary format" in text_source.why_not_indexable(file)
 
 
-# --- Failure handling -------------------------------------------------------
 
 def test_a_scanned_pdf_fails_with_a_reason_a_person_can_act_on(db, world):
     """`extraction` said TEXT, but the bytes turned out unreadable. That IS a
@@ -398,7 +395,6 @@ def test_a_failed_run_never_leaves_the_row_looking_indexed(db, world):
     assert (file.index_status, file.indexed_at) == (ingestion.STATUS_FAILED, None)
 
 
-# --- Status transitions -----------------------------------------------------
 
 def test_a_new_file_starts_not_indexed(db, world):
     file = make_file(db, world)
@@ -446,7 +442,6 @@ def test_re_indexing_clears_a_previous_error(db, world):
     assert file.index_error is None
 
 
-# --- Chunk provenance -------------------------------------------------------
 
 def test_chunks_from_a_file_name_the_file_and_never_a_document(db, world):
     file = pdf_file(db, world, ["Retention is five per cent."])
@@ -530,7 +525,6 @@ def test_deleting_a_file_takes_its_chunks_with_it(db, world):
         DocumentChunk.ingested_file_id == file_id).count() == 0
 
 
-# --- Idempotency ------------------------------------------------------------
 
 def test_indexing_the_same_file_twice_does_not_duplicate_chunks(db, world):
     file = pdf_file(db, world, ["Retention is five per cent.", "Concrete curing."])
@@ -660,7 +654,6 @@ def test_a_file_id_offered_as_a_document_id_retrieves_nothing(db, world):
     assert found and found[0].ingested_file_id == file.id
 
 
-# --- The legacy Document path still works -----------------------------------
 
 def test_the_document_path_is_unchanged(db, world):
     document = make_document(db, world)
@@ -702,7 +695,6 @@ def test_document_chunks_are_still_retrievable_after_files_exist_alongside(db, w
     assert "five per cent" in results[0].content
 
 
-# --- API --------------------------------------------------------------------
 
 def test_the_status_endpoint_explains_an_unindexable_file(db, world):
     file = make_file(db, world, category="DRAWING", extraction="NONE")
@@ -791,7 +783,6 @@ def test_an_unknown_file_is_a_404(db, world):
     assert refusal.value.status_code == 404
 
 
-# --- The background job -----------------------------------------------------
 
 def test_the_background_job_runs_on_the_shared_job_queue(monkeypatch):
     """Not a new executor. `IFC_MAX_CONCURRENT_PROCESSING` stays one ceiling

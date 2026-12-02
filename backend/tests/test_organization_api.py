@@ -137,9 +137,6 @@ def _purge(db, *, company_id, project_id, user_ids):
     db.commit()
 
 
-# ---------------------------------------------------------------------------
-# Creating and using a role
-# ---------------------------------------------------------------------------
 
 def test_an_administrator_creates_a_role_and_it_grants_immediately(db, office):
     """The acceptance criterion, driven through the endpoints."""
@@ -293,9 +290,6 @@ def test_removing_a_permission_takes_effect_for_everybody_holding_the_role(db, o
     assert "document.upload" not in effective_permissions(db, person)
 
 
-# ---------------------------------------------------------------------------
-# Project parties
-# ---------------------------------------------------------------------------
 
 def test_a_project_records_a_contractor_and_its_subcontractor(db, office):
     contractor = create_project_party(

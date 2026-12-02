@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
 import { Button } from "../../../components/ui/Button";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { Upload } from "lucide-react";
+import { Sparkles, Upload } from "lucide-react";
 import { Card } from "../../../components/ui/Card";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
@@ -34,6 +34,7 @@ export const DocumentsPage = () => {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   // The document currently open in the question-answering modal, or null.
   const [assistantDocument, setAssistantDocument] = useState<Document | null>(null);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [projects, setProjects] = useState<Array<{id:string;name:string}>>([]);
   const debouncedSearch = useDebounce(search);
   const isFirstRender = useRef(true);
@@ -103,7 +104,10 @@ export const DocumentsPage = () => {
         context={workspace.project?.name}
         title={t("nav.documents")}
         description={t("documentsPage.project_documents_and_files")}
-        actions={canUpload && <Button leftIcon={<Upload size={15} />} onClick={() => setIsUploadOpen(true)}>{t("docUploader.upload_document")}</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          {activeProjectId && <Button variant="outline" leftIcon={<Sparkles size={15} />} onClick={() => { setAssistantDocument(null); setIsAssistantOpen(true); }}>{t("documentsPage.ask_documents")}</Button>}
+          {canUpload && <Button leftIcon={<Upload size={15} />} onClick={() => setIsUploadOpen(true)}>{t("docUploader.upload_document")}</Button>}
+        </div>}
       />
       {focusedDocumentId && <div className="flex items-center justify-between border bg-card px-3 py-2 text-sm"><span>{t("documentsPage.showing_the_document_opened_from_your")}</span><Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>{t("documentsPage.show_all_documents")}</Button></div>}
 
@@ -142,7 +146,7 @@ export const DocumentsPage = () => {
           onDelete={canUpload ? handleDelete : undefined}
           // Offered to everyone who can see the row: the server applies the
           // same document permissions to a question as to a download.
-          onAskAI={setAssistantDocument}
+          onAskAI={(document) => { setAssistantDocument(document); setIsAssistantOpen(true); }}
         />
       </Card>
 
@@ -156,8 +160,9 @@ export const DocumentsPage = () => {
 
       <DocumentAssistant
         document={assistantDocument}
-        isOpen={assistantDocument !== null}
-        onClose={() => setAssistantDocument(null)}
+        projectId={activeProjectId || assistantDocument?.projectId || ""}
+        isOpen={isAssistantOpen}
+        onClose={() => { setIsAssistantOpen(false); setAssistantDocument(null); }}
       />
 
       {canUpload && <DocumentUploader

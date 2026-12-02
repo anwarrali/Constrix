@@ -1,4 +1,4 @@
-"""Word and Excel, read with the standard library and nothing else.
+"""Bounded Word and Excel extraction for file intelligence and retrieval.
 
 `docs/FILE_INTELLIGENCE.md` recorded DOCX and XLSX as "stored and downloadable
 only — no reader is installed". That was true, and it was also a bigger
@@ -7,13 +7,10 @@ two facts the platform actually wants from them — the body text of a
 specification, the sheet names of a bill of quantities — are readable with
 `zipfile` and no dependency at all.
 
-So this processor does that much, and stops there. It is not a Word engine: it
-does not read tables as tables, headers, footnotes, tracked changes, or
-formatting, and it does not read *cell values* out of a workbook. Doing those
-properly needs `python-docx` and `openpyxl`, which is a dependency decision
-with a maintenance cost, and no evidence yet says the project needs it. What it
-needs today is enough text to tell a method statement from a bill of
-quantities, and enough structure to say what a workbook contains.
+Word stays a deliberately small XML reader. Excel uses openpyxl in read-only
+mode after the shared archive guards: values, headers, formulas and stored
+cached formula results are extracted, but formulas are never executed and
+visual layout, charts and macros are not interpreted.
 
 The legacy binary formats — `.doc` and `.xls`, both OLE2 — are stored and not
 parsed. There is no standard-library path into them at all.
@@ -42,8 +39,6 @@ from app.services.ingestion.errors import (
 #: in sibling parts and are deliberately not read — they are boilerplate, and
 #: including them would put a page number in front of every classification.
 DOCX_BODY_PART = "word/document.xml"
-#: The part of an .xlsx that names the sheets.
-XLSX_WORKBOOK_PART = "xl/workbook.xml"
 
 #: How much decompressed XML one part may produce. A specification is large;
 #: a bomb is larger.
@@ -54,7 +49,6 @@ _TAG = re.compile(rb"<[^>]+>")
 #: Word marks paragraph and line breaks with these; turning them into newlines
 #: before stripping tags is what stops every heading running into its body.
 _BREAKS = re.compile(rb"</w:p>|<w:br\b[^>]*/?>|</w:tr>")
-_SHEET_NAME = re.compile(r'<sheet\b[^>]*\bname="([^"]*)"', re.IGNORECASE)
 
 
 def _entry(archive: zipfile.ZipFile, part: str) -> bytes | None:
@@ -126,53 +120,50 @@ class DocxProcessor(BaseProcessor):
 class XlsxProcessor(BaseProcessor):
     name = "xlsx"
     categories = frozenset({FileCategory.XLSX})
-    #: Sheet names are structure, not content. Nothing here reads cell values.
-    extracts_text = False
+    extracts_text = True
 
     def extract(self, context: ProcessorContext) -> dict:
+        from app.services.rag.xlsx_text import extract_workbook
+
         try:
-            archive = _open(context)
-        except IngestionRejected as exc:
-            raise ProcessingError(exc.code, exc.detail) from exc
-        try:
-            with archive:
-                payload = _entry(archive, XLSX_WORKBOOK_PART)
-        except IngestionRejected as exc:
-            raise ProcessingError(exc.code, exc.detail) from exc
+            with context.storage.local_path(context.file.storage_key) as path:
+                workbook = extract_workbook(path)
         except Exception as exc:
             raise ProcessingError(EXTRACTION_FAILED, f"{type(exc).__name__}: {exc}") from exc
-
-        if payload is None:
-            return {"sheets": []}
-        xml = payload.decode("utf-8", errors="replace")
-        return {"sheets": [name.strip() for name in _SHEET_NAME.findall(xml) if name.strip()]}
+        text = "\n".join(page.text for page in workbook.pages)
+        return {
+            "sheets": workbook.sheet_names,
+            "text": text,
+            "nonempty_cells": workbook.nonempty_cells,
+            "formula_cells": workbook.formula_cells,
+        }
 
     def normalize(self, raw: dict, context: ProcessorContext) -> dict:
         sheets = raw.get("sheets") or []
         return {
             "sheetCount": len(sheets),
             "sheetNames": sheets,
-            "cellValuesRead": False,
-            "limitation": (
-                "Sheet names only. Reading cell values needs a spreadsheet "
-                "library, which is not installed."
-            ),
+            "cellValuesRead": bool(raw.get("text")),
+            "nonemptyCellCount": raw.get("nonempty_cells", 0),
+            "formulaCellCount": raw.get("formula_cells", 0),
+            "textCharacters": len(raw.get("text") or ""),
+            "textSample": (raw.get("text") or "")[:SAMPLE_CHARACTERS] or None,
+            "formulaPolicy": "Formula text and stored cached values only; formulas are not evaluated.",
         }
 
     def process(self, context: ProcessorContext) -> ProcessorOutcome:
         self.validate(context)
         details = self.normalize(self.extract(context), context)
-        envelope = self.envelope(context, details, extraction="METADATA")
+        envelope = self.envelope(context, details, extraction="TEXT")
         if not details["sheetCount"]:
             return ProcessorOutcome.partial(
                 EXTRACTION_FAILED, envelope, detail="no sheets found in xl/workbook.xml",
             )
-        # PARTIAL, not READY: the workbook's actual contents — the quantities,
-        # the rates, the dates — were not read. Calling this READY would tell
-        # a person their BOQ had been understood.
-        return ProcessorOutcome.partial(
-            FORMAT_NOT_PARSED, envelope, detail="sheet names extracted; cell values not read",
-        )
+        if not details["cellValuesRead"]:
+            return ProcessorOutcome.partial(
+                EXTRACTION_FAILED, envelope, detail="no readable cell values found",
+            )
+        return ProcessorOutcome.ready(envelope)
 
 
 class LegacyOfficeProcessor(BaseProcessor):

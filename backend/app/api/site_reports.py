@@ -1,15 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Form, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, Form, UploadFile, File, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Optional
 import uuid
+import json
+from io import BytesIO
 from datetime import date, datetime, time, timezone
 
 from app.db.database import get_db
 from app.models.user import User, EngineerProfile
-from app.models.site_report import SiteReport
+from app.models.site_report import SiteReport, SiteReportTemplate
 from app.models.voice_recording import VoiceRecording
-from app.schemas.site_report import SiteReportOut, SiteReportCreate, SiteReportUpdate, SiteReportReviewRequest
+from app.schemas.site_report import (
+    SiteReportOut, SiteReportCreate, SiteReportUpdate, SiteReportReviewRequest,
+    SiteReportTemplateOut, SiteReportTemplateUpdate, TEMPLATE_FIELD_KEYS,
+)
 from app.core.deps import (
     get_current_user,
     user_has_project_access,
@@ -28,16 +34,224 @@ from app.models.project import ProjectMember
 from app.models.notification import Notification
 from app.models.task import Task
 from app.models.attachment import Attachment
+from app.models.company import Company
 from app.services.audit_service import record_audit
 from app.services.notification_service import (
     CATEGORY_DIRECT, CATEGORY_WORKFLOW, PRIORITY_IMPORTANT, PRIORITY_NORMAL, notify,
 )
+from app.services.site_report_generation import (
+    active_template, apply_structured_values, mark_user_edits, missing_required_fields,
+)
+from app.api.downloads import attachment_headers
+from app.services.site_report_docx import (
+    DOCX_MEDIA_TYPE, UnsafeDocxTemplate, render_report_docx, report_context,
+    validate_docx_template,
+)
+from app.schemas.report_document import ReportDocument
 
 router = APIRouter(tags=["Site Reports"])
 
 #: Reading reports. Checked on every read endpoint, not only by the route
 #: guard, so revoking it in Access Control closes the API as well as the page.
 VIEW = "site_report.view"
+
+
+@router.get("/site-report-templates/active", response_model=SiteReportTemplateOut)
+def get_active_site_report_template(
+    project_id: uuid.UUID = Query(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not has_permission(db, current_user, "org.manage_roles"):
+        require(db, current_user, "site_report.submit", project_id)
+    project = db.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    template, snapshot = active_template(db, project.company_id, project.id)
+    if template:
+        return template
+    return SiteReportTemplateOut.model_validate(snapshot)
+
+
+@router.put("/site-report-templates/active", response_model=SiteReportTemplateOut)
+def replace_active_site_report_template(
+    data: SiteReportTemplateUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    require(db, current_user, "org.manage_roles")
+    project = db.get(Project, data.project_id)
+    if not project or not user_has_project_access(db, current_user, data.project_id):
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.company_id and current_user.company_id != project.company_id:
+        raise HTTPException(status_code=403, detail="Templates can only be managed for your company")
+    scope_filter = (
+        SiteReportTemplate.company_id == project.company_id
+        if project.company_id
+        else SiteReportTemplate.project_id == project.id
+    )
+    previous = db.query(SiteReportTemplate).filter(
+        scope_filter,
+        SiteReportTemplate.is_active.is_(True),
+    ).all()
+    next_version = (db.query(func.max(SiteReportTemplate.version)).filter(
+        scope_filter,
+        SiteReportTemplate.name == data.name,
+    ).scalar() or 0) + 1
+    for item in previous:
+        item.is_active = False
+    template = SiteReportTemplate(
+        company_id=project.company_id,
+        project_id=None if project.company_id else project.id,
+        name=data.name, language=data.language,
+        version=next_version,
+        is_active=True,
+        fields=[field.model_dump(mode="json", by_alias=True) for field in data.fields],
+        docx_storage_key=previous[0].docx_storage_key if previous else None,
+        docx_filename=previous[0].docx_filename if previous else None,
+        docx_placeholders=previous[0].docx_placeholders if previous else None,
+        created_by_id=current_user.id,
+    )
+    db.add(template)
+    db.flush()
+    record_audit(
+        db, actor_id=current_user.id, action="site_report_template_version_created",
+        entity_type="site_report_template", entity_id=template.id,
+        details={"company_id": str(project.company_id) if project.company_id else None,
+                 "project_id": str(project.id) if not project.company_id else None,
+                 "version": next_version,
+                 "language": data.language},
+    )
+    db.commit()
+    db.refresh(template)
+    return template
+
+
+@router.post("/site-report-templates/active/docx", response_model=SiteReportTemplateOut)
+async def upload_active_site_report_word_template(
+    project_id: uuid.UUID = Query(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Create an immutable template version containing a validated DOCX."""
+    require(db, current_user, "org.manage_roles")
+    project = db.get(Project, project_id)
+    if not project or not user_has_project_access(db, current_user, project_id):
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.company_id and current_user.company_id != project.company_id:
+        raise HTTPException(status_code=403, detail="Templates can only be managed for your company")
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith(".docx") or file.content_type not in {
+        DOCX_MEDIA_TYPE, "application/octet-stream",
+    }:
+        raise HTTPException(status_code=415, detail="Only .docx Word templates are supported")
+    data = await file.read()
+    try:
+        placeholders = validate_docx_template(data)
+    except UnsafeDocxTemplate as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await file.seek(0)
+    storage_key, _ = await private_storage.save(file, "site-report-templates")
+    try:
+        current, snapshot = active_template(db, project.company_id, project.id)
+        scope_filter = (
+            SiteReportTemplate.company_id == project.company_id
+            if project.company_id
+            else SiteReportTemplate.project_id == project.id
+        )
+        previous = db.query(SiteReportTemplate).filter(
+            scope_filter,
+            SiteReportTemplate.is_active.is_(True),
+        ).all()
+        next_version = (db.query(func.max(SiteReportTemplate.version)).filter(
+            scope_filter,
+            SiteReportTemplate.name == snapshot["name"],
+        ).scalar() or 0) + 1
+        for item in previous:
+            item.is_active = False
+        template = SiteReportTemplate(
+            company_id=project.company_id,
+            project_id=None if project.company_id else project.id,
+            name=snapshot["name"], version=next_version,
+            language=snapshot.get("language", "en"), is_active=True,
+            fields=snapshot["fields"], created_by_id=current_user.id,
+            docx_storage_key=storage_key, docx_filename=filename,
+            docx_placeholders=placeholders,
+        )
+        db.add(template)
+        db.flush()
+        record_audit(
+            db, actor_id=current_user.id, action="site_report_docx_template_version_created",
+            entity_type="site_report_template", entity_id=template.id,
+            details={"company_id": str(project.company_id) if project.company_id else None,
+                     "project_id": str(project.id) if not project.company_id else None,
+                     "version": next_version,
+                     "language": snapshot.get("language", "en"),
+                     "placeholders": placeholders},
+        )
+        db.commit()
+        db.refresh(template)
+        return template
+    except Exception:
+        db.rollback()
+        private_storage.delete(storage_key)
+        raise
+
+
+@router.get("/site-reports/{report_id}/word")
+def download_site_report_word(
+    report_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    report = db.get(SiteReport, report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="Site report not found")
+    require(db, current_user, VIEW, report.project_id)
+    if report.review_status == "draft" or not report.acknowledged_by_id:
+        raise HTTPException(status_code=409, detail="Submit and acknowledge the report before generating Word output")
+    project = db.get(Project, report.project_id)
+    engineer = db.get(User, report.submitted_by_id)
+    if not project or not engineer:
+        raise HTTPException(status_code=409, detail="Report project or author metadata is incomplete")
+    template = db.get(SiteReportTemplate, report.template_id) if report.template_id else None
+    snapshot_company_id = (report.template_snapshot or {}).get("companyId")
+    snapshot_project_id = (report.template_snapshot or {}).get("projectId")
+    if project.company_id and template and template.company_id != project.company_id:
+        raise HTTPException(status_code=403, detail="The report template belongs to another company")
+    if not project.company_id and template:
+        template_project_id = getattr(template, "project_id", None)
+        if template_project_id and (
+            template_project_id != project.id or snapshot_project_id != str(template_project_id)
+        ):
+            raise HTTPException(status_code=403, detail="The report template belongs to another project")
+        if not template_project_id and snapshot_company_id != str(template.company_id):
+            raise HTTPException(status_code=403, detail="The report template is not part of this report's history")
+    company_id = project.company_id or (template.company_id if template else None)
+    company = db.get(Company, company_id) if company_id else None
+    if company_id and not company:
+        raise HTTPException(status_code=409, detail="The report's company metadata is unavailable")
+    template_bytes = None
+    if template and template.docx_storage_key:
+        try:
+            with private_storage.open(template.docx_storage_key) as handle:
+                template_bytes = handle.read()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail="The report's Word template is unavailable") from exc
+    report_language = (report.template_snapshot or {}).get("language", "en")
+    output = render_report_docx(
+        template_bytes,
+        report_context(report, project, engineer, company),
+        language=report_language,
+        fields=(report.template_snapshot or {}).get("fields"),
+        report_document=(report.structured_data or {}).get("reportDocument"),
+    )
+    filename = f"site-report-{report.report_date}-v{report.report_version}.docx"
+    return StreamingResponse(
+        BytesIO(output), media_type=DOCX_MEDIA_TYPE,
+        headers=attachment_headers(filename, len(output)),
+    )
 
 @router.get("/site-reports", response_model=List[SiteReportOut])
 @router.get("/reports", response_model=List[SiteReportOut])
@@ -169,6 +383,7 @@ async def submit_site_report(
     delays: Optional[str] = Form(None),
     issues_summary: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
+    structured_data_json: Optional[str] = Form(None),
     review_status: str = Form("submitted"),
     photos: List[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
@@ -216,6 +431,30 @@ async def submit_site_report(
         parsed_date = date.fromisoformat(report_date)
     except ValueError:
         raise HTTPException(status_code=400, detail="reportDate must use YYYY-MM-DD format")
+
+    project = db.get(Project, proj_uuid)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    template, template_snapshot = active_template(db, project.company_id, project.id)
+    structured = {
+        "reportDate": parsed_date.isoformat(), "summaryText": content,
+        "weatherConditions": weather_conditions, "workersCount": workers_count,
+        "equipment": equipment, "workCompleted": work_completed,
+        "workInProgress": work_in_progress, "delays": delays,
+        "issuesSummary": issues_summary, "notes": notes,
+    }
+    structured = {key: value for key, value in structured.items() if value not in (None, "", [])}
+    if structured_data_json:
+        try:
+            custom = json.loads(structured_data_json)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="structuredDataJson must be valid JSON")
+        if not isinstance(custom, dict) or any(key not in TEMPLATE_FIELD_KEYS for key in custom):
+            raise HTTPException(status_code=400, detail="structuredDataJson contains unsupported fields")
+        structured.update(custom)
+    missing = missing_required_fields(template_snapshot, structured)
+    if review_status == "submitted" and missing:
+        raise HTTPException(status_code=422, detail={"message": "Required report fields are missing", "fields": missing})
         
     if visit_uuid:
         from app.models.collaboration import SiteVisit
@@ -243,6 +482,14 @@ async def submit_site_report(
         issues_summary=issues_summary,
         notes=notes,
         review_status=review_status,
+        template_id=template.id if template else None,
+        template_version=int(template_snapshot["version"]),
+        template_snapshot=template_snapshot,
+        structured_data=structured,
+        source_trace={key: {"source": "explicit_user_edit", "userId": str(current_user.id), "confidence": "confirmed"} for key in structured},
+        missing_required_fields=missing,
+        acknowledged_by_id=current_user.id if review_status == "submitted" else None,
+        acknowledged_at=datetime.now(timezone.utc) if review_status == "submitted" else None,
         # Which discipline this visit covered. Without it a project with three
         # site engineers produces three reports a day that cannot be told
         # apart, filtered, or routed to the right reviewer.
@@ -253,7 +500,6 @@ async def submit_site_report(
     
     db.add(new_report)
     db.flush()
-    project = db.get(Project, proj_uuid)
     if review_status == "submitted" and project and project.project_manager_id and project.project_manager_id != current_user.id:
         notify(
             db, user_id=project.project_manager_id,
@@ -386,9 +632,40 @@ def update_site_report_draft(
     ):
         if field in data.model_fields_set:
             setattr(report, field, getattr(data, field))
+    changed: dict[str, object] = {}
+    template_key_by_model_field = {
+        "report_date": "reportDate", "summary_text": "summaryText",
+        "weather_conditions": "weatherConditions",
+        "workers_count": "workersCount", "equipment": "equipment",
+        "work_completed": "workCompleted", "work_in_progress": "workInProgress",
+        "delays": "delays", "issues_summary": "issuesSummary", "notes": "notes",
+    }
+    for model_field, template_key in template_key_by_model_field.items():
+        if model_field in data.model_fields_set:
+            changed[template_key] = getattr(data, model_field)
+    if "structured_data" in data.model_fields_set and data.structured_data is not None:
+        if any(key not in TEMPLATE_FIELD_KEYS for key in data.structured_data):
+            raise HTTPException(status_code=400, detail="structuredData contains unsupported fields")
+        changed.update(data.structured_data)
+    if "report_document" in data.model_fields_set and data.report_document is not None:
+        if not (report.structured_data or {}).get("reportDocument"):
+            raise HTTPException(status_code=400, detail="This report has no adaptive document")
+        expected_language = (report.template_snapshot or {}).get("language", "en")
+        if data.report_document.language != expected_language:
+            raise HTTPException(status_code=400, detail="Report language must match the saved draft")
+        changed["reportDocument"] = data.report_document.model_dump(mode="json")
+    if changed:
+        mark_user_edits(report, changed, current_user.id)
     if data.review_status:
         report.review_status = data.review_status
     if report.review_status == "submitted":
+        if report.missing_required_fields:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Required report fields are missing", "fields": report.missing_required_fields},
+            )
+        report.acknowledged_by_id = current_user.id
+        report.acknowledged_at = datetime.now(timezone.utc)
         project = db.get(Project, report.project_id)
         if project and project.project_manager_id and project.project_manager_id != current_user.id:
             notify(
@@ -402,12 +679,15 @@ def update_site_report_draft(
                 message_key="siteReport.awaitingVerification",
                 message_params={"project": project.name},
             )
+    report.report_version += 1
     record_audit(db, actor_id=current_user.id,
                  action="submitted" if report.review_status == "submitted" else "draft_updated",
                  entity_type="site_report", entity_id=report.id, project_id=report.project_id)
-    from app.services.domain_event_dispatcher import emit_domain_event
-    emit_domain_event(db, project_id=report.project_id, event_type="SITE_REPORT_REVIEWED",
-                      entity_type="SITE_REPORT", entity_id=report.id, actor_user_id=current_user.id)
+    if report.review_status == "submitted":
+        from app.services.domain_event_dispatcher import emit_domain_event
+        emit_domain_event(db, project_id=report.project_id, event_type="SITE_REPORT_REVIEWED",
+                          entity_type="SITE_REPORT", entity_id=report.id,
+                          actor_user_id=current_user.id)
     db.commit()
     db.refresh(report)
     return report
@@ -457,7 +737,6 @@ async def upload_voice_recording(
     
     audio_key, _ = await private_storage.save(audio, "audio")
     
-    # Create voice recording
     vr = VoiceRecording(
         project_id=proj_uuid,
         recorded_by_id=current_user.id,

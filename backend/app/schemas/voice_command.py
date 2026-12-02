@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 
 from app.models.enums import VoiceAnalysisStatus
 from app.schemas.voice_analysis import StrictVoiceModel, SuggestedActionType
+from app.schemas.user import UserOut
 
 
 class VoiceDraftUpdate(StrictVoiceModel):
@@ -72,12 +73,29 @@ class VoiceExecuteRequest(StrictVoiceModel):
 class VoiceTranscriptCommandCreate(StrictVoiceModel):
     """Authenticated test/development input; identity and permissions stay server-derived."""
 
-    transcript: str = Field(min_length=2, max_length=8000)
+    transcript: str = Field(min_length=2, max_length=20000)
     project_id: UUID
     task_id: UUID | None = None
     source: Literal["mobile_voice_simulation", "api_json_test"] = "mobile_voice_simulation"
     idempotency_key: str = Field(min_length=8, max_length=100)
     client_context: dict[str, Any] = Field(default_factory=dict)
+
+
+class VoiceConversationReply(StrictVoiceModel):
+    text: str = Field(min_length=1, max_length=20000)
+    action: Literal["CREATE_SITE_REPORT_DRAFT", "CREATE_ISSUE", "UPDATE_TASK_PROGRESS"] | None = None
+    output_language: Literal["ar", "en"] = "en"
+    row_version: int = Field(ge=1)
+    request_id: str = Field(min_length=8, max_length=100)
+
+
+class VoiceUpdateSaveRequest(StrictVoiceModel):
+    transcript: str = Field(min_length=2, max_length=20000)
+    category: Literal[
+        "GENERAL_OBSERVATION", "PROGRESS_UPDATE", "SITE_ISSUE",
+        "MATERIAL_DELIVERY", "SAFETY_OBSERVATION", "OTHER_FIELD_NOTE",
+    ] = "GENERAL_OBSERVATION"
+    row_version: int = Field(ge=1)
 
 
 class VoiceTaskCandidateOut(StrictVoiceModel):
@@ -159,6 +177,11 @@ class VoiceCommandOut(StrictVoiceModel):
     error_code: str | None = None
     error_detail: str | None = None
     row_version: int
+    is_saved_update: bool = False
+    update_category: str | None = None
+    saved_at: datetime | None = None
+    correction_history: list[dict[str, Any]] | None = None
+    user: UserOut | None = None
     action_drafts: list[VoiceDraftOut] = Field(default_factory=list)
     clarifications: list[VoiceClarificationOut] = Field(default_factory=list)
     action_results: list[dict[str, Any]] | None = None

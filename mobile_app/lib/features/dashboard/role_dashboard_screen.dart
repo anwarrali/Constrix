@@ -108,12 +108,6 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
     await _dashboard;
   }
 
-  /// Which dashboard shape the server should build.
-  ///
-  /// The four kinds are views, not roles: reviewing work, running a project,
-  /// the client's summary, or your own assignments. Each is chosen by the
-  /// capability that makes it meaningful, so an office that gives review
-  /// authority to a role it invented gets the review dashboard for it.
   String _kindFor(Capabilities capabilities) {
     if (capabilities.has('task.review')) return 'consultant';
     if (capabilities.has('task.view_all')) return 'manager';
@@ -149,8 +143,6 @@ class _DashboardContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Primary: what needs this person now. Nothing above it, and
-                // on a clear project it is the whole screen above the fold.
                 SectionHeader(
                   title: context.l10n.dashboardTodayTitle,
                   subtitle: context.l10n.dashboardTodayBody,
@@ -171,7 +163,6 @@ class _DashboardContent extends StatelessWidget {
                       ),
                     ),
 
-                // Secondary: how the project as a whole is doing.
                 const SizedBox(height: AppSpacing.lg),
                 ProjectProgressCard(
                   progress: project.completionPercentage,
@@ -375,9 +366,7 @@ class _AllClearCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: AppColors.stateVerifiedWash,
       borderRadius: BorderRadius.circular(AppRadius.panel),
-      border: Border.all(
-        color: AppColors.stateVerified.withValues(alpha: .22),
-      ),
+      border: Border.all(color: AppColors.stateVerified.withValues(alpha: .22)),
     ),
     child: Row(
       children: [
@@ -538,8 +527,9 @@ class _DashboardHeader extends StatelessWidget {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.control),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: .1),
                             ),

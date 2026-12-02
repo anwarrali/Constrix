@@ -41,7 +41,7 @@ A push that fails costs the user a buzz, never the record. Concretely:
 - `notify()` writes the row inside the caller's existing transaction and
   **never commits** — a notification cannot half-commit somebody else's
   business write.
-- The push is *queued on the SQLAlchemy session*, not sent. An `after_commit`
+- The push is _queued on the SQLAlchemy session_, not sent. An `after_commit`
   listener flushes the queue; an `after_rollback` listener discards it. A
   rolled-back transaction therefore never rings a doorbell for something that
   did not happen.
@@ -71,24 +71,24 @@ already owns (`utils/projectRoutes.ts`, `routeForEntity` in
 
 ### `notifications` (existing table, one column added)
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | UUID | PK |
-| `user_id` | UUID | FK → `users.id`, `ON DELETE CASCADE` |
-| `project_id` | UUID? | FK → `projects.id`, `ON DELETE SET NULL` |
-| `task_id` | UUID? | FK → `tasks.id`, `ON DELETE SET NULL` |
-| `type` | enum | `notification_type` |
-| `status` | enum | `notification_status` |
-| `title`, `message` | str / text | English fallback text |
-| `is_read` | bool | |
-| **`read_at`** | timestamptz? | **new** — when it was actually read |
-| `category` | str | `DIRECT` / `WORKFLOW` / `REMINDERS` / `DEADLINE` / `SYSTEM` |
-| `priority` | str | `INFO` / `NORMAL` / `IMPORTANT` / `CRITICAL` |
-| `requires_action` | bool | |
-| `related_entity_type` / `_id` | str? / UUID? | the subject |
-| `dedupe_key` | str? | idempotency for repeatable evaluations |
-| `message_key` / `message_params_json` | str? / JSONB | localization |
-| `created_at`, `updated_at` | timestamptz | |
+| Column                                | Type         | Notes                                                       |
+| ------------------------------------- | ------------ | ----------------------------------------------------------- |
+| `id`                                  | UUID         | PK                                                          |
+| `user_id`                             | UUID         | FK → `users.id`, `ON DELETE CASCADE`                        |
+| `project_id`                          | UUID?        | FK → `projects.id`, `ON DELETE SET NULL`                    |
+| `task_id`                             | UUID?        | FK → `tasks.id`, `ON DELETE SET NULL`                       |
+| `type`                                | enum         | `notification_type`                                         |
+| `status`                              | enum         | `notification_status`                                       |
+| `title`, `message`                    | str / text   | English fallback text                                       |
+| `is_read`                             | bool         |                                                             |
+| **`read_at`**                         | timestamptz? | **new** — when it was actually read                         |
+| `category`                            | str          | `DIRECT` / `WORKFLOW` / `REMINDERS` / `DEADLINE` / `SYSTEM` |
+| `priority`                            | str          | `INFO` / `NORMAL` / `IMPORTANT` / `CRITICAL`                |
+| `requires_action`                     | bool         |                                                             |
+| `related_entity_type` / `_id`         | str? / UUID? | the subject                                                 |
+| `dedupe_key`                          | str?         | idempotency for repeatable evaluations                      |
+| `message_key` / `message_params_json` | str? / JSONB | localization                                                |
+| `created_at`, `updated_at`            | timestamptz  |                                                             |
 
 Indexes: `(user_id, created_at)`, `(user_id, is_read)`, `(user_id, dedupe_key)`,
 plus single-column indexes on `user_id`, `status`, `category`,
@@ -100,19 +100,19 @@ inventing history.
 
 ### `device_tokens` (new table)
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | UUID | PK |
-| `user_id` | UUID | FK → `users.id`, `ON DELETE CASCADE` |
-| `token` | varchar(512) | FCM registration token — **unique** |
-| `platform` | enum `device_platform` | `ANDROID` / `IOS` / `WEB` |
-| `device_id` | varchar(200)? | stable per-installation id |
-| `device_name` | varchar(200)? | e.g. "Chrome on Windows" |
-| `app_version` | varchar(50)? | |
-| `is_active` | bool | |
-| `last_used_at` | timestamptz? | refreshed on register and on a successful send |
-| `deactivated_reason` | varchar(200)? | why it was retired; `NULL` while active |
-| `created_at`, `updated_at` | timestamptz | |
+| Column                     | Type                   | Notes                                          |
+| -------------------------- | ---------------------- | ---------------------------------------------- |
+| `id`                       | UUID                   | PK                                             |
+| `user_id`                  | UUID                   | FK → `users.id`, `ON DELETE CASCADE`           |
+| `token`                    | varchar(512)           | FCM registration token — **unique**            |
+| `platform`                 | enum `device_platform` | `ANDROID` / `IOS` / `WEB`                      |
+| `device_id`                | varchar(200)?          | stable per-installation id                     |
+| `device_name`              | varchar(200)?          | e.g. "Chrome on Windows"                       |
+| `app_version`              | varchar(50)?           |                                                |
+| `is_active`                | bool                   |                                                |
+| `last_used_at`             | timestamptz?           | refreshed on register and on a successful send |
+| `deactivated_reason`       | varchar(200)?          | why it was retired; `NULL` while active        |
+| `created_at`, `updated_at` | timestamptz            |                                                |
 
 Indexes: `(user_id, is_active)` for dispatch, `token` **unique**, `device_id`,
 `user_id`.
@@ -139,19 +139,19 @@ Three decisions worth knowing:
 All require a valid access token. All are scoped to the caller: the user id
 comes from the token and never from a parameter or body.
 
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/api/v1/notifications` | Paginated history, newest first |
-| `GET` | `/api/v1/notifications/unread-count` | Unread total (optionally per project) |
-| `GET` | `/api/v1/notifications/{id}` | One notification — how a tapped push resolves |
-| `PATCH` | `/api/v1/notifications/{id}/read` | Mark one read |
-| `PUT` | `/api/v1/notifications/{id}/read` | Same, kept for shipped clients |
-| `PATCH` | `/api/v1/notifications/read-all` | Mark all read (optionally per project) |
-| `PUT` | `/api/v1/notifications/read-all` | Same, kept for shipped clients |
-| `POST` | `/api/v1/notifications/devices` | Register this device for push |
-| `GET` | `/api/v1/notifications/devices` | The caller's devices (never returns tokens) |
-| `DELETE` | `/api/v1/notifications/devices` | Retire a device on sign-out |
-| `POST` | `/api/v1/notifications/dev/test-notification` | **Dev only** — see §10 |
+| Method   | Path                                          | Purpose                                       |
+| -------- | --------------------------------------------- | --------------------------------------------- |
+| `GET`    | `/api/v1/notifications`                       | Paginated history, newest first               |
+| `GET`    | `/api/v1/notifications/unread-count`          | Unread total (optionally per project)         |
+| `GET`    | `/api/v1/notifications/{id}`                  | One notification — how a tapped push resolves |
+| `PATCH`  | `/api/v1/notifications/{id}/read`             | Mark one read                                 |
+| `PUT`    | `/api/v1/notifications/{id}/read`             | Same, kept for shipped clients                |
+| `PATCH`  | `/api/v1/notifications/read-all`              | Mark all read (optionally per project)        |
+| `PUT`    | `/api/v1/notifications/read-all`              | Same, kept for shipped clients                |
+| `POST`   | `/api/v1/notifications/devices`               | Register this device for push                 |
+| `GET`    | `/api/v1/notifications/devices`               | The caller's devices (never returns tokens)   |
+| `DELETE` | `/api/v1/notifications/devices`               | Retire a device on sign-out                   |
+| `POST`   | `/api/v1/notifications/dev/test-notification` | **Dev only** — see §10                        |
 
 `PATCH` is the correct verb and what new clients should use. `PUT` is kept
 because the shipped web and Flutter clients call it; breaking installed apps to
@@ -181,16 +181,16 @@ Idempotent — safe to call on every app start.
 
 ### Backend (`backend/.env`)
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PUSH_ENABLED` | `false` | Master switch. With it off, notifications are still persisted and readable everywhere. |
-| `FCM_PROJECT_ID` | — | Firebase project id (falls back to the one in the service account). |
-| `FCM_CREDENTIALS_FILE` | — | Path to the service account JSON. **Preferred.** |
-| `FCM_CREDENTIALS_JSON` | — | The same JSON inline, for PaaS hosts with env vars only. |
-| `PUSH_TIMEOUT_SECONDS` | `10` | Per-request FCM timeout. |
-| `PUSH_ANDROID_CHANNEL_ID` | `structiq_default` | Must match the Flutter channel and the Android manifest. |
-| `PUSH_SYNCHRONOUS` | `false` | Deliver on the calling thread. Tests and scripts only. |
-| `NOTIFICATION_DEV_TEST_ENABLED` | `false` | Exposes the dev test endpoint. **Keep false in production.** |
+| Variable                        | Default            | Meaning                                                                                |
+| ------------------------------- | ------------------ | -------------------------------------------------------------------------------------- |
+| `PUSH_ENABLED`                  | `false`            | Master switch. With it off, notifications are still persisted and readable everywhere. |
+| `FCM_PROJECT_ID`                | —                  | Firebase project id (falls back to the one in the service account).                    |
+| `FCM_CREDENTIALS_FILE`          | —                  | Path to the service account JSON. **Preferred.**                                       |
+| `FCM_CREDENTIALS_JSON`          | —                  | The same JSON inline, for PaaS hosts with env vars only.                               |
+| `PUSH_TIMEOUT_SECONDS`          | `10`               | Per-request FCM timeout.                                                               |
+| `PUSH_ANDROID_CHANNEL_ID`       | `Constrix_default` | Must match the Flutter channel and the Android manifest.                               |
+| `PUSH_SYNCHRONOUS`              | `false`            | Deliver on the calling thread. Tests and scripts only.                                 |
+| `NOTIFICATION_DEV_TEST_ENABLED` | `false`            | Exposes the dev test endpoint. **Keep false in production.**                           |
 
 The backend **refuses to boot** if `PUSH_ENABLED=true` with neither credential
 variable set. A silently unconfigured provider is indistinguishable from
@@ -199,18 +199,18 @@ diagnosing a missing notification.
 
 ### Frontend (`frontend/.env`)
 
-| Variable | Meaning |
-|---|---|
-| `VITE_FIREBASE_API_KEY` | Web app config |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Web app config |
-| `VITE_FIREBASE_PROJECT_ID` | Web app config |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Web app config |
-| `VITE_FIREBASE_APP_ID` | Web app config |
-| `VITE_FIREBASE_VAPID_KEY` | Web Push certificate — public key pair |
+| Variable                            | Meaning                                |
+| ----------------------------------- | -------------------------------------- |
+| `VITE_FIREBASE_API_KEY`             | Web app config                         |
+| `VITE_FIREBASE_AUTH_DOMAIN`         | Web app config                         |
+| `VITE_FIREBASE_PROJECT_ID`          | Web app config                         |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Web app config                         |
+| `VITE_FIREBASE_APP_ID`              | Web app config                         |
+| `VITE_FIREBASE_VAPID_KEY`           | Web Push certificate — public key pair |
 
 **These are not secrets.** A Firebase web config and a VAPID public key are
 client identifiers: they name the project to Google and grant nothing on their
-own. The service account that can actually *send* is server-side only and is
+own. The service account that can actually _send_ is server-side only and is
 git-ignored.
 
 ### Flutter
@@ -277,7 +277,7 @@ are yours:
 1. Firebase Console → **Add app** → **Android**.
 2. Package name: **`com.example.mobile_app`** — this must match
    `applicationId` in `mobile_app/android/app/build.gradle.kts` exactly.
-   *(If you change the application id before release, register the new one.)*
+   _(If you change the application id before release, register the new one.)_
 3. Download `google-services.json` → place in
    `mobile_app/android/app/google-services.json`.
 4. Nothing else — the Gradle plugin is already declared and applies itself when
@@ -443,16 +443,16 @@ cd mobile_app && flutter test && flutter analyze
 Wired through `NotificationService`, so each reaches the notification centre
 **and** push:
 
-| Event | Recipients | Source |
-|---|---|---|
-| Task assigned | new assignees | `api/tasks.py` |
-| Task submitted for review / status requiring review | reviewers, project manager | `api/tasks.py` |
-| Issue created | PM, owner, discipline engineers | `api/issues.py` |
-| **Issue assigned** | the assignee | `api/issues.py` — **new** |
-| Design change raised / approved / rejected | reviewers, proposer, PM, owner | `api/design_changes.py` |
-| Site report submitted / verified / rejected | project manager, author | `api/site_reports.py` |
-| Task deadlines and reminders | assignees, PM | `services/reminder_service.py` |
-| Owner requests, site visits, field submissions | per existing RBAC | `api/collaboration.py`, `api/field_submissions.py` |
+| Event                                               | Recipients                      | Source                                             |
+| --------------------------------------------------- | ------------------------------- | -------------------------------------------------- |
+| Task assigned                                       | new assignees                   | `api/tasks.py`                                     |
+| Task submitted for review / status requiring review | reviewers, project manager      | `api/tasks.py`                                     |
+| Issue created                                       | PM, owner, discipline engineers | `api/issues.py`                                    |
+| **Issue assigned**                                  | the assignee                    | `api/issues.py` — **new**                          |
+| Design change raised / approved / rejected          | reviewers, proposer, PM, owner  | `api/design_changes.py`                            |
+| Site report submitted / verified / rejected         | project manager, author         | `api/site_reports.py`                              |
+| Task deadlines and reminders                        | assignees, PM                   | `services/reminder_service.py`                     |
+| Owner requests, site visits, field submissions      | per existing RBAC               | `api/collaboration.py`, `api/field_submissions.py` |
 
 ### Two notes on scope
 
@@ -492,7 +492,7 @@ one-line change: replace `db.add(Notification(...))` with a
   benefit.
 - **A device cannot be unsubscribed by guessing.** `unregister_device` is
   scoped to `user_id` in the WHERE clause.
-- **Sign-out retires the device** on both clients, *before* the session ends
+- **Sign-out retires the device** on both clients, _before_ the session ends
   while the access token is still valid — otherwise a shared site phone keeps
   delivering the previous user's notifications.
 - **Credentials.** The service account is read at runtime from a mounted file

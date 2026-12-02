@@ -38,6 +38,9 @@ from app.services.field_submission_authorization import can_submit_field_evidenc
 from app.services.field_submission_authorization import authorized_reviewer_ids
 from app.services.task_progress_service import update_task_progress
 from app.services.domain_event_dispatcher import emit_domain_event
+from app.services.site_report_generation import (
+    active_template, apply_structured_values, missing_required_fields, voice_report_values,
+)
 
 
 def execute_confirmed_actions(
@@ -190,6 +193,24 @@ def _execute_one(
         "confirmed_by_user_id": str(current_user.id),
     }
     payload = action.payload_dict()
+    if action.type == SuggestedActionType.CREATE_PROJECT:
+        require(db, current_user, "platform.create_project")
+        from app.api.projects import create_project
+        from app.schemas.project import ProjectCreate
+        created = create_project(
+            ProjectCreate(
+                name=str(payload["name"]).strip(),
+                description=str(payload.get("description") or "").strip() or None,
+                location=str(payload.get("location") or "").strip() or None,
+                project_type=str(payload.get("projectType") or "").strip() or None,
+                start_date=_as_date(payload["startDate"], "startDate") if payload.get("startDate") else None,
+                planned_end_date=_as_date(payload["plannedEndDate"], "plannedEndDate") if payload.get("plannedEndDate") else None,
+                budget_total=float(payload["budgetTotal"]) if payload.get("budgetTotal") is not None else None,
+            ),
+            db=db,
+            current_user=current_user,
+        )
+        return _success(action_index, action.type, "Project created", created.id)
     if action.type == SuggestedActionType.CREATE_TASK:
         # `task.create` is what the tasks endpoint checks, so Voice cannot
         # route anybody past it — nor refuse somebody the office granted it.
@@ -494,7 +515,7 @@ def _execute_one(
             entity_type="FIELD_SUBMISSION",
             entity_id=submission.id,
             actor_user_id=current_user.id,
-            payload={"taskId": str(task.id), "description": str(payload["description"]).strip()},
+            payload={"taskId": str(task.id), "status": submission.status.value},
             correlation_id=getattr(analysis, "idempotency_key", None) or str(analysis.id),
             idempotency_key=f"FIELD_SUBMISSION_CREATED:{submission.id}",
         )
@@ -525,17 +546,25 @@ def _execute_one(
             raise HTTPException(status_code=403, detail="Only an assigned Site Engineer can create a report draft")
         if task:
             _assigned_task(db, current_user, analysis.project_id, task.id)
+        project = db.get(Project, analysis.project_id)
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        template, template_snapshot = active_template(db, project.company_id, project.id)
+        structured, trace = voice_report_values(analysis, date.today())
         report = SiteReport(
             project_id=analysis.project_id, task_id=task.id if task else None,
             submitted_by_id=current_user.id, report_date=date.today(),
-            summary_text=str(payload["summaryText"]).strip(),
-            work_completed=_join(payload.get("workCompleted")),
-            delays=_join(payload.get("delays")),
-            issues_summary=_join(payload.get("issues")),
-            notes=str(payload.get("notes") or "").strip() or None,
             review_status="draft",
             voice_analysis_id=analysis.id,
+            template_id=template.id if template else None,
+            template_version=int(template_snapshot["version"]),
+            template_snapshot=template_snapshot,
+            structured_data=structured,
+            source_trace=trace,
+            missing_required_fields=missing_required_fields(template_snapshot, structured),
         )
+        apply_structured_values(report, structured)
+        report.weather_conditions = _join(structured.get("weatherConditions"))
         db.add(report)
         db.flush()
         _audit_entity(db, analysis, current_user, "draft_created", "site_report", report.id, metadata)

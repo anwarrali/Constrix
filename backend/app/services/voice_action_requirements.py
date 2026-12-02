@@ -90,6 +90,13 @@ FIELD_PROMPTS: dict[str, FieldPrompt] = {
         question_ar="شو اسم المهمة الجديدة؟",
         fills=("title",),
     ),
+    "payload.projectName": FieldPrompt(
+        answer_type="TEXT",
+        description="the new project's name",
+        question_en="What is the project name?",
+        question_ar="شو اسم المشروع الجديد؟",
+        fills=("name",),
+    ),
     "payload.description": FieldPrompt(
         answer_type="TEXT",
         description="what happened on site that should be recorded",
@@ -192,6 +199,7 @@ TASK_REQUIRED_ACTIONS: frozenset[SuggestedActionType] = frozenset({
 #: phrasing model so it can confirm the understood half of a request without
 #: ever seeing — or repeating — an action type name.
 ACTION_PURPOSE: dict[SuggestedActionType, str] = {
+    SuggestedActionType.CREATE_PROJECT: "create a new construction project",
     SuggestedActionType.CREATE_TASK: "add a new task to the project",
     SuggestedActionType.START_TASK: "start a task",
     SuggestedActionType.UPDATE_TASK_PROGRESS: "update how far along a task is",
@@ -213,6 +221,7 @@ ACTION_PURPOSE: dict[SuggestedActionType, str] = {
 #: title and its description), which is why this maps to a *prompt* and not to
 #: a field name.
 _PATH_BY_KEY: dict[str, str] = {
+    "name": "payload.projectName",
     "progressPercentage": "payload.progressPercentage",
     "title": "payload.taskTitle",
     "description": "payload.description",
@@ -232,6 +241,7 @@ _PATH_BY_KEY: dict[str, str] = {
 #: problem somebody just reported would be absurd.
 _PATH_OVERRIDES: dict[tuple[SuggestedActionType, str], str] = {
     (SuggestedActionType.CREATE_ISSUE, "title"): "payload.issue",
+    (SuggestedActionType.CREATE_TASK, "title"): "payload.taskTitle",
 }
 
 #: Capabilities whose contract marks everything optional but which still cannot

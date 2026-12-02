@@ -99,7 +99,6 @@ def world(db):
             "contractor": contractor, "client": client, "office": office, "suffix": suffix}
 
 
-# --- inactive accounts ----------------------------------------------------------
 
 @pytest.mark.parametrize("status", [UserStatus.PENDING, UserStatus.SUSPENDED, UserStatus.INACTIVE])
 def test_an_account_that_is_not_active_holds_nothing(world, status):
@@ -110,7 +109,6 @@ def test_an_account_that_is_not_active_holds_nothing(world, status):
     assert effective_permissions(db, manager, world["project"].id) == set()
 
 
-# --- tokens -----------------------------------------------------------------------
 
 def test_a_token_carries_identity_and_no_role():
     """Authorization is resolved from the database on every request; a token
@@ -122,7 +120,6 @@ def test_a_token_carries_identity_and_no_role():
         assert not {key for key in claims if "role" in key.lower()}
 
 
-# --- a role the office invented -----------------------------------------------------
 
 def test_a_custom_role_manages_photo_categories_through_its_permission(world):
     """Was "Project Manager or Admin"; now whoever may staff the project."""
@@ -144,7 +141,6 @@ def test_a_custom_role_holds_exactly_what_the_office_gave_it(world):
     assert granted == {"project.manage_members", "task.view", "task.view_all"}
 
 
-# --- the project-principal picker -----------------------------------------------------
 
 def test_eligible_principals_answer_by_the_project_rules(world):
     db = world["db"]
@@ -176,7 +172,6 @@ def test_the_principal_picker_rejects_an_unknown_purpose(world):
     assert refusal.value.status_code == 400
 
 
-# --- the member pickers -------------------------------------------------------------------
 
 def test_task_assignees_are_the_members_who_may_record_progress(world):
     db, project_id = world["db"], world["project"].id

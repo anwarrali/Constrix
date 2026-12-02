@@ -66,9 +66,6 @@ ORG_CLIENT = "CLIENT"
 ORG_OTHER = "OTHER"
 
 
-# ---------------------------------------------------------------------------
-# Base permission sets
-# ---------------------------------------------------------------------------
 # What each kind of role does before a template adds or withholds anything.
 
 OFFICE_ADMINISTRATION: frozenset[str] = frozenset({
@@ -187,7 +184,6 @@ _NO_REVIEW_AUTHORITY = ("task.review", "design_change.approve")
 
 
 TEMPLATES: tuple[RoleTemplate, ...] = (
-    # --- office administration ---------------------------------------------
     _t("org_admin", "Office Administrator", "مدير النظام", SCOPE_ORG, True,
        OFFICE_ADMINISTRATION, extra=("agents.view",), rank=10, undeletable=True,
        description="Runs the platform for the office: accounts, roles and permissions."),
@@ -212,12 +208,10 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        rank=30,
        description="Technical authority across projects, without account administration."),
 
-    # --- project leadership -------------------------------------------------
     _t("project_manager", "Project Manager", "مدير المشروع", SCOPE_BOTH, True,
        PROJECT_LEADERSHIP, rank=40,
        description="Runs a project: team, schedule, tasks and reviews."),
 
-    # --- engineering --------------------------------------------------------
     # Withholds `project.view_all_disciplines` deliberately. This is where retired
     # `external_consultant` accounts land, and the platform narrowed those
     # people's document access to their own discipline. Keeping that narrowing
@@ -252,7 +246,6 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        frozenset(), extra=("task.view",), rank=110,
        description="Office administration. Starts with read access only."),
 
-    # --- external project participants --------------------------------------
     # Every one of these is project-scoped and non-internal. `is_internal_only`
     # is False, which is what lets them be attached to a ProjectParty.
     _t("client_representative", "Client Representative", "ممثل العميل",
@@ -268,7 +261,6 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        SCOPE_PROJECT, False, ENGINEERING, rank=230,
        description="An outside consultant reviewing work on this project."),
 
-    # --- migration target ---------------------------------------------------
     # Where removed worker accounts land. Zero permissions on purpose: the
     # account survives so its field evidence stays attributable, and it can
     # do nothing. See docs/CONSULTING_OFFICE_REDESIGN.md §7.
@@ -288,9 +280,6 @@ LEGACY_CONSULTANT_TEMPLATE = _t(
 )
 
 
-# ---------------------------------------------------------------------------
-# Disciplines
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class DisciplineTemplate:

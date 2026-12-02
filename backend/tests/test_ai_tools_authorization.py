@@ -119,7 +119,6 @@ def call(db, world, actor, name, arguments=None, project=None):
     )
 
 
-# --- The layer refuses before it runs ---------------------------------------
 
 def test_an_unknown_tool_is_refused_by_name(db, world):
     result = call(db, world, "manager", "drop_all_tables")
@@ -163,7 +162,6 @@ def test_a_failure_is_returned_as_data_rather_than_raised(db, world):
     assert result.as_json()["errorCode"] == "NOT_FOUND"
 
 
-# --- Reads are scoped to the caller -----------------------------------------
 
 def test_a_member_can_read_the_project(db, world):
     result = call(db, world, "manager", "get_project")

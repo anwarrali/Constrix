@@ -260,7 +260,6 @@ def _urls(world) -> dict[str, str]:
     }
 
 
-# --- the authorized path ----------------------------------------------------
 
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_a_person_on_the_project_receives_the_bytes(client, world, category):
@@ -271,7 +270,6 @@ def test_a_person_on_the_project_receives_the_bytes(client, world, category):
     assert "attachment;" in response.headers["content-disposition"]
 
 
-# --- the unauthorized paths -------------------------------------------------
 
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_a_person_on_another_project_is_refused(client, world, category):
@@ -294,7 +292,6 @@ def test_an_unauthenticated_caller_is_refused(client, world, category):
     assert response.status_code in (401, 403), f"{category}: {response.status_code}"
 
 
-# --- the hole itself --------------------------------------------------------
 
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_the_public_mount_no_longer_serves_the_file(client, world, category):

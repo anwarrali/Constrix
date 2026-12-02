@@ -178,6 +178,9 @@ class VoiceViewModel {
     try {
       final value = await _processing.createAnalysis(
         projectId: projectId,
+        conversationId: analysis != null &&
+                !['EXECUTED', 'PARTIALLY_EXECUTED', 'CANCELLED', 'FAILED'].contains(analysis!.status)
+            ? analysis!.id : null,
         taskId: taskId,
         filePath: path!,
         duration: duration,

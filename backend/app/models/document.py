@@ -48,7 +48,6 @@ class Document(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     version: Mapped[int] = mapped_column(nullable=False, default=1)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # --- RAG indexing state -------------------------------------------------
     # A document is only queryable when `index_status` is READY. Every other
     # value — including a run that died halfway — makes retrieval refuse it,
     # so a partial index is unreachable by construction rather than by
@@ -75,7 +74,6 @@ class Document(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     index_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    # --- File intelligence --------------------------------------------------
     # `document_type` above is the uploader's choice and stays authoritative.
     # These record what the file itself turned out to be, so a bill of
     # quantities filed as "other" is still findable, and so a disagreement

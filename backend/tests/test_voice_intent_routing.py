@@ -15,7 +15,7 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from app.models.enums import TaskStatus, VoiceAnalysisStatus
+from app.models.enums import TaskStatus, UserStatus, VoiceAnalysisStatus
 from app.schemas.voice_analysis import (
     ConstructionVoiceResult,
     DetectedLocation,
@@ -461,11 +461,13 @@ class ReasoningTests(TestCase):
                           return_value=project_tasks()), \
              patch.object(voice_command_service, "build_action_drafts") as drafts, \
              patch.object(voice_command_service, "answer_query",
-                          return_value=None) as answering:
+                          return_value=None) as answering,              patch("app.services.voice_dialogue.allowed_actions", return_value=[]):
+            # The reply's "what you can do next" list needs real RBAC rows.
             voice_command_service.interpret_command(
                 MagicMock(), command=subject,
                 result=result(request_kind=VoiceRequestKind.REASONING),
-                user=SimpleNamespace(id=uuid4()),
+                # An inactive or status-less caller is refused before routing.
+                user=SimpleNamespace(id=uuid4(), status=UserStatus.ACTIVE),
             )
         drafts.assert_not_called()
         answering.assert_called_once()

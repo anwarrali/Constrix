@@ -34,6 +34,9 @@ export interface RagCitation {
   title: string;
   page: number;
   snippet: string;
+  /** Present for spreadsheet evidence; null for page-based documents. */
+  sheet?: string | null;
+  cellRange?: string | null;
 }
 
 export interface RagQueryResponse {

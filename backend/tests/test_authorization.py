@@ -132,7 +132,6 @@ def _task(world, discipline, assignees):
     return task
 
 
-# --- defaults ---------------------------------------------------------------
 
 def test_the_catalogue_defaults_match_the_roles_the_app_shipped_with(world):
     """Installing this layer must not silently change anybody's access."""
@@ -164,7 +163,6 @@ def test_an_unknown_permission_code_is_denied_rather_than_ignored(world):
     assert not has_permission(world["db"], world["admin"], "totally.made.up")
 
 
-# --- overrides --------------------------------------------------------------
 
 
 def _configure_role(db, user, code, allowed):
@@ -223,7 +221,6 @@ def test_a_person_level_grant_beats_the_role(world):
     world["db"].add(UserPermissionOverride(user_id=world["civil"].id, permission_code="issue.resolve", allowed=True))
     world["db"].flush()
     assert has_permission(world["db"], world["civil"], "issue.resolve", world["project"].id)
-    # and only for that person
     assert not has_permission(world["db"], world["electrical"], "issue.resolve", world["project"].id)
 
 
@@ -280,7 +277,6 @@ def test_require_raises_forbidden_for_a_denied_operation(world):
     assert raised.value.status_code == 403
 
 
-# --- consultants ------------------------------------------------------------
 
 def test_each_consultant_reviews_only_their_own_discipline(world):
     civil_task = _task(world, "civil", [world["civil"]])
@@ -335,7 +331,6 @@ def test_a_consultant_who_is_not_a_project_member_reviews_nothing(world):
     world["db"].execute(text("DELETE FROM users WHERE id = :id"), {"id": stranger.id})
 
 
-# --- catalogue integrity ----------------------------------------------------
 
 def test_every_permission_code_is_unique_and_grouped():
     codes = [item.code for item in CATALOGUE]
@@ -354,7 +349,6 @@ def test_only_office_administration_roles_hold_platform_administration():
         assert holders == {"org_admin", "office_director"}, (code, holders)
 
 
-# --- direct API access ------------------------------------------------------
 # Hiding a control in the browser is not protection. These call the endpoint
 # functions the router exposes, exactly as a crafted HTTP request would.
 
@@ -419,7 +413,6 @@ def test_an_owner_cannot_shift_the_schedule_directly(world):
     assert raised.value.status_code == 403
 
 
-# --- migrated permission families -------------------------------------------
 # Each of these calls the endpoint function directly, which is what a crafted
 # HTTP request reaches. The frontend is never the boundary.
 

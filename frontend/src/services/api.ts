@@ -69,9 +69,11 @@ import type {
 import type { ConsultantDashboardData, ConsultantReviewDetail, ConsultantReviewSummary } from "../types/consultant";
 import type {
   VoiceCommand,
+  VoiceCommandPage,
   VoiceReportReadiness,
   VoiceTaskCandidates,
 } from "../types/voice";
+import type { SiteReportTemplate, SiteReportTemplateField } from "../features/site-reports/types";
 import type { FieldSubmission } from "../types/fieldSubmission";
 import type {
   EvidencePhotoArchiveItem,
@@ -404,6 +406,8 @@ const api = {
         projectId: string;
         taskId?: string;
         durationSeconds?: number;
+        conversationId?: string;
+        outputLanguage?: "ar" | "en";
         idempotencyKey: string;
         audio: Blob;
         filename: string;
@@ -412,6 +416,10 @@ const api = {
     ) => {
       const form = new FormData();
       form.append("project_id", body.projectId);
+      form.append("new_conversation", String(!body.conversationId));
+      form.append("report_preview", "true");
+      if (body.conversationId) form.append("conversation_id", body.conversationId);
+      form.append("output_language", body.outputLanguage || "en");
       if (body.taskId) form.append("task_id", body.taskId);
       if (body.durationSeconds) form.append("duration_seconds", String(body.durationSeconds));
       form.append("idempotency_key", body.idempotencyKey);
@@ -426,6 +434,9 @@ const api = {
         })
         .then((res) => res.data);
     },
+
+    reply: (commandId: string, body: { text: string; action?: string; outputLanguage: "ar" | "en"; rowVersion: number; requestId: string }) =>
+      axiosInstance.post<VoiceCommand>(`${ENDPOINTS.VOICE.COMMAND(commandId)}/reply`, body, { timeout: 300000 }).then(res => res.data),
 
     taskCandidates: (projectId: string, q: string, signal?: AbortSignal) =>
       axiosInstance
@@ -479,6 +490,26 @@ const api = {
       axiosInstance
         .get<VoiceReportReadiness>(ENDPOINTS.VOICE.REPORT_READINESS, {
           params: { project_id: projectId, ...(reportDate ? { report_date: reportDate } : {}) },
+        })
+        .then((res) => res.data),
+    history: (projectId: string, page = 1) =>
+      axiosInstance
+        .get<VoiceCommandPage>(ENDPOINTS.VOICE.HISTORY, {
+          params: { project_id: projectId, page, page_size: 50 },
+        })
+        .then((res) => res.data),
+    saveUpdate: (
+      commandId: string,
+      body: { transcript: string; category: string; rowVersion: number },
+    ) => axiosInstance
+      .patch<VoiceCommand>(ENDPOINTS.VOICE.SAVE_UPDATE(commandId), body)
+      .then((res) => res.data),
+    createSiteReportDraft: (commandId: string, idempotencyKey: string, outputLanguage: "ar" | "en", reportDocument?: import("../features/site-reports/components/ReportDocumentEditor").ReportDocument) =>
+      axiosInstance
+        .post<{ id: string; projectId: string }>(ENDPOINTS.VOICE.SITE_REPORT_DRAFT(commandId), {
+          idempotencyKey,
+          outputLanguage,
+          reportDocument,
         })
         .then((res) => res.data),
   },
@@ -679,6 +710,7 @@ const api = {
       notes?: string;
       taskId?: string;
       reviewStatus?: "draft" | "submitted";
+      structuredData?: Record<string, unknown>;
     }) => {
       const formData = new FormData();
       formData.append("project_id", data.projectId);
@@ -696,6 +728,7 @@ const api = {
       if (data.delays) formData.append("delays", data.delays);
       if (data.issuesSummary) formData.append("issues_summary", data.issuesSummary);
       if (data.notes) formData.append("notes", data.notes);
+      if (data.structuredData) formData.append("structured_data_json", JSON.stringify(data.structuredData));
       if (data.photos) {
         data.photos.forEach((photo) => formData.append("photos", photo));
       }
@@ -826,6 +859,23 @@ const api = {
       axiosInstance
         .put(ENDPOINTS.SITE_REPORTS.REVIEW(id), data)
         .then((res) => res.data),
+    activeTemplate: (projectId: string) =>
+      axiosInstance
+        .get<SiteReportTemplate>(ENDPOINTS.SITE_REPORTS.ACTIVE_TEMPLATE, { params: { project_id: projectId } })
+        .then((res) => res.data),
+    replaceActiveTemplate: (projectId: string, name: string, language: "ar" | "en", fields: SiteReportTemplateField[]) =>
+      axiosInstance
+        .put<SiteReportTemplate>(ENDPOINTS.SITE_REPORTS.ACTIVE_TEMPLATE, { projectId, name, language, fields })
+        .then((res) => res.data),
+    uploadWordTemplate: (projectId: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return axiosInstance
+        .post<SiteReportTemplate>(ENDPOINTS.SITE_REPORTS.ACTIVE_TEMPLATE_DOCX, form, { params: { project_id: projectId } })
+        .then((res) => res.data);
+    },
+    downloadWord: (id: string) =>
+      axiosInstance.get<Blob>(ENDPOINTS.SITE_REPORTS.WORD(id), { responseType: "blob" }),
   },
 
   dashboard: {

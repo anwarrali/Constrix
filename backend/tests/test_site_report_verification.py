@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.site_reports import review_site_report
+from app.api.site_reports import review_site_report, update_site_report_draft
 from app.db.database import SessionLocal
 from app.models.audit_log import AuditLog
 from app.models.enums import ProjectStatus, UserStatus
@@ -22,7 +22,7 @@ from app.models.permission import UserPermissionOverride
 from app.models.project import Project, ProjectMember
 from app.models.site_report import SiteReport
 from app.models.user import User
-from app.schemas.site_report import SiteReportReviewRequest
+from app.schemas.site_report import SiteReportReviewRequest, SiteReportUpdate
 from tests.office_roles import with_office_role
 
 
@@ -99,7 +99,6 @@ def _purge(db, project_ids, user_ids):
     db.commit()
 
 
-# --- happy path --------------------------------------------------------------
 
 def test_the_assigned_manager_can_verify_a_submitted_report(db, world):
     report = world["report"]()
@@ -158,7 +157,6 @@ def test_rejecting_without_a_reason_is_rejected(db, world):
     assert report.review_status == "submitted"
 
 
-# --- permission enforcement ---------------------------------------------------
 
 def test_a_manager_cannot_verify_a_report_on_someone_elses_project(db, world):
     report = world["report"]()
@@ -214,7 +212,6 @@ def test_an_administrator_needs_an_explicit_grant_to_verify(db, world):
     assert result.review_status == "approved"
 
 
-# --- state transitions ---------------------------------------------------------
 
 def test_a_draft_report_cannot_be_verified(db, world):
     report = world["report"](status="draft")
@@ -222,6 +219,22 @@ def test_a_draft_report_cannot_be_verified(db, world):
         review_site_report(report.id, SiteReportReviewRequest(approved=True),
                            db=db, current_user=world["manager"])
     assert error.value.status_code == 409
+
+
+def test_report_author_can_submit_draft_with_acknowledgement_and_domain_event(db, world):
+    report = world["report"](status="draft")
+    report.template_snapshot = {"fields": []}
+    report.structured_data = {"summaryText": report.summary_text}
+    report.missing_required_fields = []
+    db.flush()
+    result = update_site_report_draft(
+        report.id, SiteReportUpdate(review_status="submitted"),
+        db=db, current_user=world["submitter"],
+    )
+    assert result.review_status == "submitted"
+    assert result.acknowledged_by_id == world["submitter"].id
+    assert result.acknowledged_at is not None
+    assert result.report_version == 2
 
 
 def test_an_already_approved_report_cannot_be_reviewed_again(db, world):

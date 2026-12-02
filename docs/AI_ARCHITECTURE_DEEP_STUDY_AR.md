@@ -1,4 +1,4 @@
-# دراسة طبقة الذكاء الاصطناعي في StructIQ / Smart Construction Platform
+# دراسة طبقة الذكاء الاصطناعي في Constrix / Smart Construction Platform
 
 تاريخ الدراسة: 30 أكتوبر 2026  
 النطاق: الكود الحالي، الاختبارات الموجودة، ورقتا RAPTOR وGraphRAG الأصليتان، وتجربة اصطناعية معزولة بلا شبكة أو بيانات خاصة.
@@ -39,18 +39,18 @@
 
 ### 3.1 استقبال الملفات، الاستخراج، OCR، التقسيم والفهرسة
 
-| القدرة | الحالة | الدليل من الكود | الحكم |
-|---|---|---|---|
-| تسجيل الملف والتخزين الخاص والتصنيف والتحقق من التكرار | موجود | `backend/app/services/ingestion/pipeline.py`: `register_upload`, `_classify_stored`, `_mark_duplicate`, `queue`, `run` | مسار موحد بحالات وأخطاء ووظيفة خلفية. |
-| PDF ذو text layer | موجود | `ingestion/processors/pdf.py:PDFProcessor`; `rag/pdf_text.py:extract_pages`; `rag/text_source.py:_pdf_pages` | يحفظ page number الحقيقي ويعيد قراءة النص الكامل وقت الفهرسة. |
-| PDF ممسوح ضوئيًا | غير موجود | `rag/pdf_text.py:extract_pages` يعيد خطأ “no extractable text layer”; `file_intelligence.py` يصرح أن OCR غير مدعوم | هذه فجوة مؤكدة، لا خطأ RAG. |
-| DOCX | موجود جزئيًا | `ingestion/processors/office.py:DocxProcessor`; `rag/text_source.py:pages_for` | يقرأ body XML؛ الجداول تُسطّح كنص، ولا يقرأ headers/footers/footnotes/tracked changes. كل الملف page 1، فتضعف دقة المرجع. |
-| XLSX | موجود كـmetadata فقط | `office.py:XlsxProcessor` | أسماء الأوراق فقط؛ لا قيم خلايا ولا جداول، وبالتالي لا تحليل BOQ/schedule spreadsheet حقيقي. |
-| TXT | موجود | `ingestion/processors/misc.py:TextProcessor`; `rag/text_source.py` | قابل للفهرسة كصفحة واحدة. |
-| IFC | موجود في محرك متخصص | `ingestion/processors/ifc.py` يفوض إلى IFC workspace | لا يحوله إلى نص RAG، وهذا صحيح لأن حقائقه منظمة. |
-| التقسيم | موجود | `rag/chunking.py:chunk_page/chunk_pages`؛ defaults في `core/config.py` | 500 token مع overlap 75، ولا يتجاوز chunk صفحة PDF. لا توجد semantic/section-aware chunks. |
-| embedding والتخزين | موجود | `rag/embeddings.py:EmbeddingService`، batches=64؛ `models/document_chunk.py`؛ `rag/store.py:PgVectorStore` | `text-embedding-3-small` وvector(1536) افتراضيًا، HNSW cosine. |
-| الفهرسة التلقائية | موجود لكن feature-gated | `core/config.py:RAG_ENABLED=false`, `RAG_AUTO_INDEX_ENABLED=true`; `rag/ingestion.py:should_auto_index*`; `api/documents.py` | RAG كله مغلق افتراضيًا. عند تفعيله، الملفات المؤهلة تُصفّ في background. |
+| القدرة                                                 | الحالة                  | الدليل من الكود                                                                                                              | الحكم                                                                                                                     |
+| ------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| تسجيل الملف والتخزين الخاص والتصنيف والتحقق من التكرار | موجود                   | `backend/app/services/ingestion/pipeline.py`: `register_upload`, `_classify_stored`, `_mark_duplicate`, `queue`, `run`       | مسار موحد بحالات وأخطاء ووظيفة خلفية.                                                                                     |
+| PDF ذو text layer                                      | موجود                   | `ingestion/processors/pdf.py:PDFProcessor`; `rag/pdf_text.py:extract_pages`; `rag/text_source.py:_pdf_pages`                 | يحفظ page number الحقيقي ويعيد قراءة النص الكامل وقت الفهرسة.                                                             |
+| PDF ممسوح ضوئيًا                                       | غير موجود               | `rag/pdf_text.py:extract_pages` يعيد خطأ “no extractable text layer”; `file_intelligence.py` يصرح أن OCR غير مدعوم           | هذه فجوة مؤكدة، لا خطأ RAG.                                                                                               |
+| DOCX                                                   | موجود جزئيًا            | `ingestion/processors/office.py:DocxProcessor`; `rag/text_source.py:pages_for`                                               | يقرأ body XML؛ الجداول تُسطّح كنص، ولا يقرأ headers/footers/footnotes/tracked changes. كل الملف page 1، فتضعف دقة المرجع. |
+| XLSX                                                   | موجود كـmetadata فقط    | `office.py:XlsxProcessor`                                                                                                    | أسماء الأوراق فقط؛ لا قيم خلايا ولا جداول، وبالتالي لا تحليل BOQ/schedule spreadsheet حقيقي.                              |
+| TXT                                                    | موجود                   | `ingestion/processors/misc.py:TextProcessor`; `rag/text_source.py`                                                           | قابل للفهرسة كصفحة واحدة.                                                                                                 |
+| IFC                                                    | موجود في محرك متخصص     | `ingestion/processors/ifc.py` يفوض إلى IFC workspace                                                                         | لا يحوله إلى نص RAG، وهذا صحيح لأن حقائقه منظمة.                                                                          |
+| التقسيم                                                | موجود                   | `rag/chunking.py:chunk_page/chunk_pages`؛ defaults في `core/config.py`                                                       | 500 token مع overlap 75، ولا يتجاوز chunk صفحة PDF. لا توجد semantic/section-aware chunks.                                |
+| embedding والتخزين                                     | موجود                   | `rag/embeddings.py:EmbeddingService`، batches=64؛ `models/document_chunk.py`؛ `rag/store.py:PgVectorStore`                   | `text-embedding-3-small` وvector(1536) افتراضيًا، HNSW cosine.                                                            |
+| الفهرسة التلقائية                                      | موجود لكن feature-gated | `core/config.py:RAG_ENABLED=false`, `RAG_AUTO_INDEX_ENABLED=true`; `rag/ingestion.py:should_auto_index*`; `api/documents.py` | RAG كله مغلق افتراضيًا. عند تفعيله، الملفات المؤهلة تُصفّ في background.                                                  |
 
 ملاحظة drift مهمة: `file_intelligence.py` ما زال يصف DOCX/TEXT بأنهما غير موصولين بالفهرسة، بينما `rag/text_source.py` يدعمهما فعليًا. الوثيقة/جدول القدرات هنا أقدم من التنفيذ؛ يجب توليد capability status من registry واحد بدل نسختين متعارضتين.
 
@@ -140,14 +140,14 @@
 
 ### 3.8 تسجيل الاستدعاءات والتوكنات والزمن والتكلفة والأخطاء
 
-| المسار | ما يُسجَّل | الفجوة |
-|---|---|---|
-| Voice | `api/voice.py` ينشئ `AIProviderCall` ويحدث latency/success | token fields لا تظهر دائمًا من المسار المفحوص. |
+| المسار                  | ما يُسجَّل                                                                       | الفجوة                                                          |
+| ----------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Voice                   | `api/voice.py` ينشئ `AIProviderCall` ويحدث latency/success                       | token fields لا تظهر دائمًا من المسار المفحوص.                  |
 | RAG indexing embeddings | `rag/ingestion.py:_record_provider_call` يسجل model/latency/input_tokens/success | لا سعر، لا currency، لا cost estimate، ولا provider request id. |
-| Query embedding | `rag/retrieval.py` يستدعي `embed_one` | لا `AIProviderCall`. |
-| RAG answer | `rag/answering.py` يسجل debug latency فقط | لا DB metric، لا input/output tokens، لا error row، لا cost. |
-| Agents | `AgentRun` يسجل duration/tool calls/findings/status | حتمية ولا token لها؛ لا breakdown لزمن كل tool/query. |
-| IFC/jobs | processing/job duration وحالات الخطأ | لا CPU/RSS/queue wait per job ولا throughput dashboard. |
+| Query embedding         | `rag/retrieval.py` يستدعي `embed_one`                                            | لا `AIProviderCall`.                                            |
+| RAG answer              | `rag/answering.py` يسجل debug latency فقط                                        | لا DB metric، لا input/output tokens، لا error row، لا cost.    |
+| Agents                  | `AgentRun` يسجل duration/tool calls/findings/status                              | حتمية ولا token لها؛ لا breakdown لزمن كل tool/query.           |
+| IFC/jobs                | processing/job duration وحالات الخطأ                                             | لا CPU/RSS/queue wait per job ولا throughput dashboard.         |
 
 إذًا تكلفة التحليل الحالية **غير قابلة للحساب الكامل من قاعدة البيانات**. لا ينبغي مقارنة RAPTOR/GraphRAG ماليًا قبل إكمال telemetry.
 
@@ -236,7 +236,7 @@
 - annotation يدوي لـ150 summary وجد minor hallucinations في 4%؛ القول إنها لم تنتشر في تجربتهم لا يزيل الخطر في أرقام ووحدات تعاقدية.
 - ablation clustering مقابل contiguous balanced tree كان 56.6% مقابل 55.8% فقط في إعداد QuALITY/UnifiedQA، أي أن فائدة clustering نفسها ليست ضخمة في ذلك الاختبار.
 
-فرضيات تحتاج اختبارًا في StructIQ:
+فرضيات تحتاج اختبارًا في Constrix:
 
 - هل summaries الهرمية تحسن recall لقضية ممتدة عبر تقارير؟
 - هل تحفظ الأرقام/الوحدات/negation/revision status؟
@@ -258,22 +258,22 @@
 - global answer متعدد الاستدعاءات: community map ثم reduce. query cost أعلى من استدعاء واحد ويمكن أن يزيد مع communities.
 - larger chunks أرخص لكن تقل entity recall؛ GPT-4 استخرج تقريبًا ضعف entity references عند 600 مقابل 2400 token في عينة HotPotQA، لذلك تستخدم الطريقة gleaning/self-reflection باستدعاءات إضافية.
 
-لا تدعم الورقة أن GraphRAG أفضل للأسئلة المحلية الدقيقة، ولا أنها آمنة تلقائيًا مع صلاحيات دقيقة، ولا أن graph extraction بـLLM يتفوق على العلاقات الحتمية الموجودة في قاعدة StructIQ.
+لا تدعم الورقة أن GraphRAG أفضل للأسئلة المحلية الدقيقة، ولا أنها آمنة تلقائيًا مع صلاحيات دقيقة، ولا أن graph extraction بـLLM يتفوق على العلاقات الحتمية الموجودة في قاعدة Constrix.
 
 ## 7. المقارنة للمشروع
 
-| المعيار | تحسين الحالي | RAPTOR | GraphRAG الورقي | دمج محدود مقترح |
-|---|---|---|---|---|
-| علاقات task/IFC/change/report | يستعملها مباشرة | ضعيف؛ شجرة نص | يعيد استخراج graph نصي غالبًا | يستعمل DB edges ثم text retrieval |
-| global sensemaking | محدود حاليًا | جيد للوثائق الطويلة | الأقوى بحثيًا للأسئلة global | قضية/زمن محدد بدل corpus كله |
-| التفاصيل الدقيقة والأرقام | chunks أصلية جيدة | summary قد يفقدها | community summary قد يفقدها | always drill-down إلى الأصل |
-| provenance | موجود page/source | يحتاج child lineage | record refs لكن عدة طبقات | claim→chunk→source/version |
-| التحديث/الحذف | reindex source واضح | recluster/ancestor rebuild | entity/community rebuild معقد | invalidate case dependencies فقط |
-| تكلفة البناء | embedding فقط | embedding + recursive LLM | استخراج graph + gleaning + summaries | علاقات DB مجانية نسبيًا + LLM انتقائي |
-| query cost | query embed + answer | مشابه مع mixed-level nodes | map-reduce متعدد | retrieval + verifier واحد غالبًا |
-| الصلاحيات | قوية per-source | summary قد يمزج visibility | community leakage خطر كبير | filter قبل traversal؛ cache cohort-bound |
-| الدمج والصيانة | الأقل | schema/tree jobs جديدة | pipeline كبيرة ومراقبة graph | متوسط، فوق الجداول الحالية |
-| ملاءمة مكتب صغير | عالية بعد القياس | لاحقًا لحالات محددة | ضعيفة الآن | الأعلى إذا ثبتت فائدة القضية |
+| المعيار                       | تحسين الحالي         | RAPTOR                     | GraphRAG الورقي                      | دمج محدود مقترح                          |
+| ----------------------------- | -------------------- | -------------------------- | ------------------------------------ | ---------------------------------------- |
+| علاقات task/IFC/change/report | يستعملها مباشرة      | ضعيف؛ شجرة نص              | يعيد استخراج graph نصي غالبًا        | يستعمل DB edges ثم text retrieval        |
+| global sensemaking            | محدود حاليًا         | جيد للوثائق الطويلة        | الأقوى بحثيًا للأسئلة global         | قضية/زمن محدد بدل corpus كله             |
+| التفاصيل الدقيقة والأرقام     | chunks أصلية جيدة    | summary قد يفقدها          | community summary قد يفقدها          | always drill-down إلى الأصل              |
+| provenance                    | موجود page/source    | يحتاج child lineage        | record refs لكن عدة طبقات            | claim→chunk→source/version               |
+| التحديث/الحذف                 | reindex source واضح  | recluster/ancestor rebuild | entity/community rebuild معقد        | invalidate case dependencies فقط         |
+| تكلفة البناء                  | embedding فقط        | embedding + recursive LLM  | استخراج graph + gleaning + summaries | علاقات DB مجانية نسبيًا + LLM انتقائي    |
+| query cost                    | query embed + answer | مشابه مع mixed-level nodes | map-reduce متعدد                     | retrieval + verifier واحد غالبًا         |
+| الصلاحيات                     | قوية per-source      | summary قد يمزج visibility | community leakage خطر كبير           | filter قبل traversal؛ cache cohort-bound |
+| الدمج والصيانة                | الأقل                | schema/tree jobs جديدة     | pipeline كبيرة ومراقبة graph         | متوسط، فوق الجداول الحالية               |
+| ملاءمة مكتب صغير              | عالية بعد القياس     | لاحقًا لحالات محددة        | ضعيفة الآن                           | الأعلى إذا ثبتت فائدة القضية             |
 
 ### القرار
 
@@ -364,10 +364,10 @@ GraphRAG الورقي يصبح مرشحًا فقط لميزة portfolio/global t
 
 النتائج المقاسة في هذا التشغيل:
 
-| الحالة | Flat recall/precision | Evidence graph recall/precision | تسرب |
-|---|---:|---:|---:|
-| procurement delay | 1.00 / 1.00 | 1.00 / 1.00 | 0 |
-| concrete contradiction | 1.00 / 1.00 | 1.00 / 1.00 | 0 |
+| الحالة                 | Flat recall/precision | Evidence graph recall/precision | تسرب |
+| ---------------------- | --------------------: | ------------------------------: | ---: |
+| procurement delay      |           1.00 / 1.00 |                     1.00 / 1.00 |    0 |
+| concrete contradiction |           1.00 / 1.00 |                     1.00 / 1.00 |    0 |
 
 Median latency كان نحو 0.21–0.24 ms على corpus الصغير؛ graph-assisted أبطأ قليلًا. عند 1200 source في proxy Python، median نحو 10.69 ms flat و10.76 ms graph-assisted. حذف source أزاله من result وأثبت dependency invalidation condition. 100 query على 8 threads أعادت نتائج متطابقة.
 
@@ -530,6 +530,6 @@ GraphRAG full يدخل فقط إذا كان السؤال global corpus sensemaki
 
 ## الخلاصة التنفيذية
 
-StructIQ يملك أساسًا جيدًا: structured domain model، IFC version intelligence، permission-safe tools، pgvector، jobs، traceable insights، ومراجعة بشرية. المشكلة ليست غياب “تقنية RAG متقدمة”، بل أن البيانات المهمة لا تصل كلها إلى طبقة التحليل، والاسترجاع أحادي، والclaims غير متحققة، والنتائج لا تُدار كقضايا زمنية، والقياس المالي/الزمني ناقص.
+Constrix يملك أساسًا جيدًا: structured domain model، IFC version intelligence، permission-safe tools، pgvector، jobs، traceable insights، ومراجعة بشرية. المشكلة ليست غياب “تقنية RAG متقدمة”، بل أن البيانات المهمة لا تصل كلها إلى طبقة التحليل، والاسترجاع أحادي، والclaims غير متحققة، والنتائج لا تُدار كقضايا زمنية، والقياس المالي/الزمني ناقص.
 
 لذلك أفضل خطوة ليست إعادة الكتابة، بل بناء baseline علمي وتحسين coverage/retrieval/provenance، ثم Evidence Cases على حالتين واضحتين. RAPTOR وGraphRAG يبقيان baselines بحثية أو إضافات انتقائية، لا وجهة افتراضية.

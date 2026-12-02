@@ -71,7 +71,13 @@ def update_task_progress(*, db: Session, current_user: User, task_id: UUID,
         entity_type="TASK",
         entity_id=task.id,
         actor_user_id=current_user.id,
-        payload=details,
+        payload={
+            "previousProgress": previous_progress,
+            "progress": float(progress_percentage),
+            "previousStatus": previous_status.value,
+            "status": task.status.value,
+            "source": source,
+        },
         correlation_id=str((audit_metadata or {}).get("analysis_id") or f"task:{task.id}"),
         idempotency_key=(
             f"TASK_PROGRESS_CHANGED:{task.id}:{(audit_metadata or {}).get('analysis_id')}"

@@ -128,7 +128,6 @@ def ask(db, world, question, language=None):
     )
 
 
-# --- Structured data is preferred, and no documents are touched -------------
 
 def test_project_progress_is_answered_from_records_not_documents(db, world):
     response = ask(db, world, "what is the project progress?")
@@ -148,7 +147,6 @@ def test_the_same_question_in_arabic_reaches_the_same_source(db, world):
     assert ask(db, world, "شو نسبة الإنجاز؟").source == "PROJECT_STRUCTURED"
 
 
-# --- IFC knowledge is retrievable -------------------------------------------
 
 def test_a_clash_question_is_answered_from_the_model(db, world):
     response = ask(db, world, "what conflicts with the transfer beam")

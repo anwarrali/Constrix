@@ -90,7 +90,6 @@ def get_unread_count(
 
 
 
-# --- push device registration -----------------------------------------------
 # Mounted under /notifications rather than a router of its own: a device token
 # exists for exactly one reason, and keeping it here means one authentication
 # story and one place to look. Both routes are scoped to the caller — the
@@ -146,7 +145,6 @@ def unregister_device(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# --- read state -------------------------------------------------------------
 # PATCH is the correct verb for a partial state change and is what new clients
 # should call. PUT is kept alongside it because the shipped web and Flutter
 # clients call PUT today, and breaking installed apps to tidy a verb would be
@@ -250,7 +248,6 @@ def get_notification(
     return notification
 
 
-# --- development-only test trigger ------------------------------------------
 
 
 @router.post("/dev/test-notification", response_model=NotificationOut)

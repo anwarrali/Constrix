@@ -2,14 +2,14 @@
 <!--
   The Struct IQ mark, as the adaptive-icon foreground.
 
-  Same geometry as the web logo (frontend/src/components/brand/StructIQLogo.tsx)
+  Same geometry as the web logo (frontend/src/components/brand/ConstrixLogo.tsx)
   and the Flutter painter (lib/core/widgets/brand_mark.dart), transcribed from
   the shared 32-unit grid onto the 108-unit adaptive viewport: a point (x, y)
   maps to (54 + (x - 16.85) * 1.85, 54 + (y - 15.85) * 1.85). That scale is
   chosen so the furthest point of the mark — the filled decision node — lands
   just inside the 66% safe circle and survives every launcher mask.
 
-  This is the inverted variant, matching StructIQLogo(inverted: true): white
+  This is the inverted variant, matching ConstrixLogo(inverted: true): white
   frame and the lighter verdant used on navy surfaces.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

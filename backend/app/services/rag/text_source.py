@@ -51,7 +51,7 @@ EXTRACTION_TEXT = "TEXT"
 #: starts producing text for a format RAG has no reader for; refusing loudly
 #: is better than indexing an empty string.
 SUPPORTED_CATEGORIES = frozenset({
-    FileCategory.PDF, FileCategory.DOCX, FileCategory.TEXT,
+    FileCategory.PDF, FileCategory.DOCX, FileCategory.XLSX, FileCategory.TEXT,
 })
 
 
@@ -170,6 +170,12 @@ def pages_for(db, file: IngestedFile) -> list[PageText]:
         from app.services.ingestion.processors.office import DocxProcessor
 
         return _processor_text(db, file, DocxProcessor())
+
+    if category is FileCategory.XLSX:
+        from app.services.rag.xlsx_text import extract_pages as extract_xlsx_pages
+
+        with private_storage.local_path(file.storage_key) as path:
+            return extract_xlsx_pages(path)
 
     from app.services.ingestion.processors.misc import TextProcessor
 

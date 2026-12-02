@@ -218,7 +218,6 @@ def create_issue(
         db, project_id=new_issue.project_id, event_type="ISSUE_CREATED",
         entity_type="ISSUE", entity_id=new_issue.id, actor_user_id=current_user.id,
         payload={
-            "title": new_issue.title,
             "severity": new_issue.severity.value if new_issue.severity else None,
             "category": new_issue.category,
         },

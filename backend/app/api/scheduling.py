@@ -210,7 +210,6 @@ def shift_task_schedule(
     if payload.shift_days == 0:
         return {"message": "No shift applied"}
 
-    # Cascade using BFS
     queue = [root_task]
     visited = set([root_task.id])
 
@@ -219,7 +218,6 @@ def shift_task_schedule(
     while queue:
         current = queue.pop(0)
         
-        # Shift current task
         old_start = current.planned_start_date
         old_end = current.planned_end_date
         
@@ -228,7 +226,6 @@ def shift_task_schedule(
         if current.planned_end_date:
             current.planned_end_date += timedelta(days=payload.shift_days)
 
-        # Log the shift
         log = TaskRescheduleLog(
             task_id=current.id,
             triggered_by_task_id=root_task.id if current.id != root_task.id else None,

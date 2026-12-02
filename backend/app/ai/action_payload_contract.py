@@ -56,6 +56,11 @@ class ActionContract:
 # Ordered so the rendered prompt is stable between runs; an unstable prompt
 # would invalidate provider-side prompt caching for no reason.
 ACTION_CONTRACTS: dict[SuggestedActionType, ActionContract] = {
+    SuggestedActionType.CREATE_PROJECT: ActionContract(
+        "Create a project using the same validated contract as the Projects screen.",
+        required=("name",),
+        optional=("description", "location", "projectType", "startDate", "plannedEndDate", "budgetTotal"),
+    ),
     SuggestedActionType.CREATE_TASK: ActionContract(
         "Propose a new task. Carries everything the create form carries, so "
         "\"أنشئ مهمة لمهندس الكهرباء وخلي موعدها الأحد\" is ONE action — never "
@@ -132,9 +137,14 @@ ACTION_CONTRACTS: dict[SuggestedActionType, ActionContract] = {
         required=("content",),
     ),
     SuggestedActionType.CREATE_SITE_REPORT_DRAFT: ActionContract(
-        "Draft a site report for the speaker to review.",
+        "Draft a structured site report for the speaker to review. Include only facts explicitly stated by the speaker.",
         required=("summaryText",),
-        optional=("workCompleted", "delays", "issues", "notes"),
+        optional=(
+            "location", "weatherConditions", "workersCount", "equipment",
+            "workCompleted", "workInProgress", "delays", "materialsDeliveries",
+            "issues", "safetyObservations", "qualityObservations",
+            "followUpActions", "notes",
+        ),
     ),
     SuggestedActionType.CREATE_TASK_MESSAGE: ActionContract(
         "Post a message into a task's discussion thread.",

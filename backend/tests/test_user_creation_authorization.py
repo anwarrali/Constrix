@@ -115,7 +115,6 @@ def _grant_manage_users(db, user):
     db.flush()
 
 
-# --- who may provision -------------------------------------------------------
 
 def test_an_administrator_can_create_an_account(office):
     db = office["db"]
@@ -264,7 +263,6 @@ def test_a_bare_user_row_is_refused_by_the_database(office):
     db.rollback()
 
 
-# --- every creation path assigns the role itself -----------------------------
 
 def test_an_external_role_is_written_external(office):
     db = office["db"]
@@ -302,7 +300,6 @@ def test_the_demo_seed_assigns_its_role_before_writing(office):
     assert user.is_internal is False
 
 
-# --- staffability ------------------------------------------------------------
 
 def test_an_account_on_an_archived_role_is_not_staffable(office):
     db = office["db"]
