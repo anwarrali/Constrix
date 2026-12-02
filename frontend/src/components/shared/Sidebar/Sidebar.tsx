@@ -112,8 +112,8 @@ export const Sidebar = ({
         {!collapsed && (
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold leading-none">
-              <span className="text-white">Struct</span>
-              <span className="text-brand-accent">IQ</span>
+              <span className="text-white">Constr</span>
+              <span className="text-brand-accent">ix</span>
             </p>
             <p className="mt-1 truncate text-[10px] leading-none text-sidebar-foreground/60">
               {orgRoleLabel}

@@ -3382,7 +3382,7 @@
   },
   "agents": {
     "title": "Project agents",
-    "subtitle": "Five bounded analysts over data this project already holds. Each reads through the tool layer with your permissions, reasons deterministically, and files what it finds for review. None of them changes project data.",
+    "subtitle": "Bounded analysts over data this project already holds: five rule-based agents and, where enabled, an AI agent that reviews the whole project with a language model and verifies every quote it cites. Each reads through the tool layer with your permissions and files what it finds for review. None of them changes project data.",
     "loading": "Loading agents…",
     "loadFailed": "The agents could not be loaded.",
     "refresh": "Refresh",

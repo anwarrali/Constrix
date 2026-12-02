@@ -1,4 +1,4 @@
-/// The Struct IQ design system on mobile.
+/// The Constrix design system on mobile.
 ///
 /// These tests pin the things that made the app drift from the web in the
 /// first place: a stale accent colour, a rounding scale from a different
@@ -114,9 +114,9 @@ void main() {
       await tester.pumpWidget(_host(const ConstrixWordmark()));
       final span = tester.widget<Text>(find.byType(Text)).textSpan! as TextSpan;
       final parts = span.children!.cast<TextSpan>();
-      expect(parts[0].text, 'Struct');
+      expect(parts[0].text, 'Constr');
       expect(parts[0].style!.color, AppColors.brandInk);
-      expect(parts[1].text, 'IQ');
+      expect(parts[1].text, 'ix');
       expect(parts[1].style!.color, AppColors.brandAccent);
     });
 

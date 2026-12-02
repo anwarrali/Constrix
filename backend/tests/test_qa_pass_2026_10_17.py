@@ -231,8 +231,20 @@ def test_an_engineer_without_the_permission_cannot_reach_the_agents_api(client, 
     assert run.status_code == 403
 
 
-def test_the_project_manager_needs_an_explicit_grant_too(client, site):
-    assert _agents(client, site["manager"], site["project"].id).status_code == 403
+def test_the_project_manager_holds_the_agents_page_by_role(client, db, site):
+    # Changed 2026-12-02: agent findings are addressed to the project manager,
+    # so the role carries `agents.view`. It is still an ordinary grant: a
+    # per-person denial closes the page again.
+    assert _agents(client, site["manager"], site["project"].id).status_code == 200
+    deny = UserPermissionOverride(user_id=site["manager"].id, project_id=None,
+                                  permission_code="agents.view", allowed=False)
+    db.add(deny)
+    db.commit()
+    try:
+        assert _agents(client, site["manager"], site["project"].id).status_code == 403
+    finally:
+        db.delete(deny)
+        db.commit()
 
 
 def test_an_explicit_grant_opens_the_page_and_revoking_closes_it(client, db, site):
@@ -256,7 +268,8 @@ def test_the_permission_is_in_the_catalogue_and_on_the_administrator_template():
 
     assert "agents.view" in BY_CODE
     holders = {template.code for template in TEMPLATES if "agents.view" in template.permissions()}
-    assert holders == {"org_admin"}
+    # Project managers since 2026-12-02: findings are addressed to them.
+    assert holders == {"org_admin", "project_manager"}
 
 
 # The server transcribes and interprets without a locale hint; these pin that,

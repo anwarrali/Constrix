@@ -70,6 +70,7 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.view_all",
     }),
     "project_manager": frozenset({
+        "agents.view",  # 2026-12-02: agent findings are addressed to the PM
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "cost_validation.review", "design_change.propose", "design_change.view",
         "document.share_external", "document.upload", "document.view",

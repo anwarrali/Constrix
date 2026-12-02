@@ -208,8 +208,10 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        rank=30,
        description="Technical authority across projects, without account administration."),
 
+    # `agents.view` (2026-12-02): the project manager is who agent findings are
+    # addressed to, so the page that runs and explains the agents is theirs too.
     _t("project_manager", "Project Manager", "مدير المشروع", SCOPE_BOTH, True,
-       PROJECT_LEADERSHIP, rank=40,
+       PROJECT_LEADERSHIP, extra=("agents.view",), rank=40,
        description="Runs a project: team, schedule, tasks and reviews."),
 
     # Withholds `project.view_all_disciplines` deliberately. This is where retired

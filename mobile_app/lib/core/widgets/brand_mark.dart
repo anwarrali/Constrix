@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n_labels.dart';
 import '../theme/app_colors.dart';
 
-/// The Struct IQ brand mark and lockup.
+/// The Constrix brand mark and lockup.
 ///
 /// The symbol is a chamfered structural frame — the plan of a braced core,
 /// the cut corner of a section detail — with a two-node connection tail
@@ -122,7 +122,7 @@ class _MarkPainter extends CustomPainter {
       old.frame != frame || old.tail != tail;
 }
 
-/// The wordmark: "Struct" in ink, "IQ" in the accent.
+/// The wordmark: "Constr" in ink, "ix" in the accent.
 ///
 /// Set in the interface face rather than as outlines so it stays crisp at
 /// every size — the Latin wordmark is the brand in both locales, which is
@@ -141,11 +141,11 @@ class ConstrixWordmark extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(
-            text: 'Struct',
+            text: 'Constr',
             style: TextStyle(color: ink),
           ),
           TextSpan(
-            text: 'IQ',
+            text: 'ix',
             style: TextStyle(
               color: inverted ? AppColors.navMark : AppColors.brandAccent,
             ),

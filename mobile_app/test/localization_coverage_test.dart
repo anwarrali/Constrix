@@ -165,7 +165,7 @@ void main() {
       if (RegExp(r'^[A-Z0-9_]+$').hasMatch(value)) return false;
       if (value.startsWith('/') || value.startsWith('http')) return false;
       if (RegExp(r'^[\W\d\s]+$').hasMatch(value)) return false;
-      const allowed = {'Struct', 'IQ', 'Struct IQ', 'name@company.com'};
+      const allowed = {'Constr', 'ix', 'Constrix', 'name@company.com'};
       if (allowed.contains(value)) return false;
       // Arabic counts as prose too. The rule is "no hardcoded copy", not "no
       // hardcoded English" — the voice clarification card shipped four

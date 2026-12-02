@@ -22,7 +22,7 @@ class ConstructionFieldApp extends ConsumerWidget {
 
   Widget _buildApp(BuildContext context, WidgetRef ref) => MaterialApp.router(
     // The product name is the brand in both languages and is not translated.
-    title: 'Struct IQ',
+    title: 'Constrix',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
     // English and Arabic, the same pair the web ships. `AppL10n` carries the

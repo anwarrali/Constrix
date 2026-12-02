@@ -140,7 +140,8 @@ def test_the_migration_chain_has_exactly_one_head():
     # the Office Administrator role. Data only.
     # Bumped by `j7a4b9d2e681` → `m0d7e2a5b914`: voice updates and site-report
     # Word templates (language, independent templates).
-    assert heads == ["m0d7e2a5b914"], f"expected exactly one head, found: {heads}"
+    # Bumped by `n1e8f3b6c025`, which grants `agents.view` to project managers.
+    assert heads == ["n1e8f3b6c025"], f"expected exactly one head, found: {heads}"
 
     # Every down_revision must point at a migration that actually exists —
     # a dangling reference would mean the chain is broken, not just branched.

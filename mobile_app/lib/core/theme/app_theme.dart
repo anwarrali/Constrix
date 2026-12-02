@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_radius.dart';
 
-/// The Struct IQ mobile theme.
+/// The Constrix mobile theme.
 ///
 /// Built from the same tokens as the web (see [AppColors]) so the two
 /// platforms read as one product, but expressed with mobile ergonomics:
@@ -204,7 +204,7 @@ abstract final class AppTheme {
       ),
 
       // Without this the FABs fall back to Material's `secondaryContainer`,
-      // which came out pale blue — a colour that is in no Struct IQ palette
+      // which came out pale blue — a colour that is in no Constrix palette
       // and reads as informational rather than as the primary action.
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.accent,

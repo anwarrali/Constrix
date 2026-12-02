@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Struct IQ colour tokens, transcribed from the web design tokens in
+/// Constrix colour tokens, transcribed from the web design tokens in
 /// `frontend/src/styles/variables.css`.
 ///
 /// The identity is built from the logo outward: a chamfered structural frame

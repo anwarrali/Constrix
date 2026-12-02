@@ -169,10 +169,14 @@ export const SiteReportsPage = () => {
     catch { setTemplate(null); }
   }, []);
 
+  /* The active template serves people who file reports or manage templates;
+     anyone else (a client representative reading reports) is refused by the
+     server, so the page does not ask. */
+  const usesTemplate = hasCapability("site_report.submit") || hasCapability("org.manage_roles");
   useEffect(() => {
     const selectedProjectId = activeProjectId || projectId;
-    if (selectedProjectId) void loadTemplate(selectedProjectId);
-  }, [activeProjectId, loadTemplate, projectId]);
+    if (selectedProjectId && usesTemplate) void loadTemplate(selectedProjectId);
+  }, [activeProjectId, loadTemplate, projectId, usesTemplate]);
 
   // Opening a site report from a scheduled visit prefills the report from that
   // visit instead of asking the engineer to retype what the platform knows.

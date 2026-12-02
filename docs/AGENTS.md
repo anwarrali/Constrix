@@ -1,7 +1,8 @@
-# The five project agents
+# The project agents
 
-Five bounded analysts over data the platform already holds. Each reads through
-the Phase 5 tool layer, reasons deterministically, and produces findings stored
+Five deterministic rule agents, plus the optional LLM-backed **Project
+Intelligence Agent** (see the section of that name below). Each reads through
+the Phase 5 tool layer and produces findings stored
 as `AIInsight` — the record the review queue, the severity filters, the
 promotion endpoints and the AI Intelligence page already work against.
 
@@ -297,6 +298,63 @@ learn to ignore the channel.
 
 Automatic analysis produces findings with status `NEW` and no applied entity.
 Acting on one remains a person's move through the existing promotion path.
+
+## Project Intelligence Agent (LLM, December 2026)
+
+The rule agents each see one slice of the project and fire on fixed patterns.
+They cannot notice that a site report says the wiring is 85% done while the
+task record says it has not started, or that a report records C25 concrete on
+a task whose specification passage demands C35. This agent can.
+
+Code: `services/agents/intelligence.py`. Switch: `AI_REASONING_AGENT_ENABLED`
+(off by default, because every run sends project data to the model provider).
+Model: `AI_REASONING_MODEL` (default `gpt-4.1-mini`; `gpt-4.1` measured no
+better on the evaluation below).
+
+**What it reads.** Through the same tool layer and with the same authority as
+every agent (the caller, or the project manager for an event-started run):
+tasks, the twelve most recent site reports in full, issues, design changes,
+document metadata, and specification passages from pgvector via the
+`retrieve_passages` tool, retrieved separately for every site report and for
+the live tasks. Every record gets a short reference (`T3`, `R1`, `P4`...).
+
+**Two stages.**
+
+1. *Focused checks*, one small model call per site report (run four at a time):
+   the report, its task and its own passages, with the instruction to check
+   every stated value against them. A failed check loses that report's
+   findings, not the review.
+2. *Project review*, one call over everything, for problems that need several
+   records together: design changes not reflected in tasks, equipment or
+   supply problems that threaten upcoming work, sequencing. Stage-1 results are
+   listed as already reported.
+
+**Verification, not trust.** A cited reference that does not exist, or a quote
+that does not appear in the cited record (verbatim, or near-verbatim with every
+number intact), is dropped. A finding left with no verified evidence is
+dropped. `DETECTED` resting on a single source is downgraded to `INFERRED`.
+Confidence is capped by the usual ceilings and reduced in proportion to
+rejected evidence. Duplicates are merged: a finding whose evidence overlaps an
+earlier one, or is a subset of it, or whose title is mostly the same, updates
+that finding instead of creating a twin (and a twin notification).
+
+**Output** is an ordinary `AgentFinding`, code `AI_<CATEGORY>`, with an Arabic
+title and description in `affected_json.ar`, shown when the interface is in
+Arabic. It is stored, re-authorized per source on every read, routed by
+discipline to the people who must act, and promoted only by a person.
+
+**Measured.** `scripts/evaluate_project_intelligence.py` builds a throwaway
+project (real embeddings) with eight planted problems and two clean control
+reports, runs the agent in preview mode, matches findings to the planted
+records they cite, and deletes the project. Five runs: recall 100%, precision
+98% (`evaluation/project_intelligence_results.json`). The single-call
+version this replaced scored 75% recall.
+
+**Proactive delivery.** With `AGENT_AUTO_ANALYSIS_ENABLED` and
+`DOMAIN_EVENT_WORKER_ENABLED`, a filed site report reaches the agent through the
+outbox worker; measured end to end at 46 seconds from API call to notification.
+An event arriving during an agent's ten-minute cooldown is deferred to the end
+of the cooldown, not acknowledged unanalysed.
 
 ## Code Style and Comment Policy
 

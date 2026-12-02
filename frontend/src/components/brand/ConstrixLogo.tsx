@@ -78,7 +78,7 @@ type WordmarkProps = {
 };
 
 /**
- * The wordmark alone: "Struct" in ink, "IQ" in the accent.
+ * The wordmark alone: "Constr" in ink, "ix" in the accent.
  *
  * Set in the interface face rather than as outlines so it stays crisp at every
  * size and picks up the Arabic fallback stack automatically — the Latin
@@ -93,8 +93,8 @@ export const ConstrixWordmark = ({
     className={`font-semibold leading-none tracking-heading ${className}`}
     style={{ fontSize: size, fontFamily: "Inter, system-ui, sans-serif" }}
   >
-    <span className="text-brand-ink">Struct</span>
-    <span className="text-brand-accent">IQ</span>
+    <span className="text-brand-ink">Constr</span>
+    <span className="text-brand-accent">ix</span>
   </span>
 );
 
@@ -138,8 +138,8 @@ export const ConstrixLogo = ({
           className="font-semibold leading-none tracking-heading"
           style={{ fontSize: size * 0.66 }}
         >
-          <span className={word}>Struct</span>
-          <span className="text-brand-accent">IQ</span>
+          <span className={word}>Constr</span>
+          <span className="text-brand-accent">ix</span>
         </span>
         {variant === "full" && (
           <span

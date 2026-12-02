@@ -146,6 +146,7 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
     }
   }, [workspace.projectId, workspace.assignedProjects]);
 
+  const canSeeTeam = hasCapability("project.manage_members");
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -158,19 +159,23 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
       setRequests(requestResult.data); setVisits(visitResult.data); setActions(actionResult.data);
       if (projectId) {
         setActivity((await axios.get<Activity[]>(`/projects/${projectId}/activity`)).data);
-        api.projects.getMembers(projectId).then((data) => setMembers(data as unknown as Member[])).catch(() => setMembers([]));
+        // The complete team list is staffing data (`project.manage_members`);
+        // asking for it without that capability only produced a 403.
+        if (canSeeTeam) {
+          api.projects.getMembers(projectId).then((data) => setMembers(data as unknown as Member[])).catch(() => setMembers([]));
+        } else setMembers([]);
       } else { setActivity([]); setMembers([]); }
     } catch (error: any) {
       toast.error(errorText(error, t("errors.collaborationLoadFailed")));
     } finally { setLoading(false); }
-  }, [projectId]);
+  }, [projectId, canSeeTeam]);
   useEffect(() => { load(); }, [load]);
 
   const memberName = useCallback((id?: string) => {
     if (!id) return "Unassigned";
     const found = members.find((item) => (item.user?.id || item.userId) === id);
-    return found?.user?.fullName || found?.fullName || `${id.slice(0, 8)}…`;
-  }, [members]);
+    return found?.user?.fullName || found?.fullName || t("common.teamMember", { defaultValue: "Team member" });
+  }, [members, t]);
 
   /* The API accepts a participant only when the membership is active *and* the
      user account is active. Offering the rest produced a form that looked

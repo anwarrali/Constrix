@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Struct IQ mark, as the adaptive-icon foreground.
+  The Constrix mark, as the adaptive-icon foreground.
 
   Same geometry as the web logo (frontend/src/components/brand/ConstrixLogo.tsx)
   and the Flutter painter (lib/core/widgets/brand_mark.dart), transcribed from

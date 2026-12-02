@@ -1,7 +1,7 @@
 class AppConfig {
   const AppConfig({
     required this.apiBaseUrl,
-    this.appName = 'Struct IQ',
+    this.appName = 'Constrix',
     this.aiDiagnosticsEnabled = false,
   });
 

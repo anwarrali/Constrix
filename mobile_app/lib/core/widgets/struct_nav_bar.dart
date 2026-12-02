@@ -45,7 +45,7 @@ class NavCenterAction {
   final VoidCallback onPressed;
 }
 
-/// The Struct IQ bottom navigation.
+/// The Constrix bottom navigation.
 ///
 /// Deliberately not a Material [NavigationBar]. Three things the default
 /// cannot do that this product needs:
