@@ -1,8 +1,3 @@
-/// Who is signed in.
-///
-/// `orgRole` and `disciplines` are the configurable model the consulting
-/// office maintains. Nothing on this class decides authorization: what
-/// somebody may do is [Capabilities], resolved by the server.
 class User {
   const User({
     required this.id,
@@ -28,21 +23,15 @@ class User {
   final String? organization;
   final String? discipline;
 
-  /// The office's own role for this person, and its display name.
   final String? orgRoleId;
   final String? orgRoleName;
 
-  /// Every discipline they practise. Several is normal — an office may combine
-  /// Mechanical and Electrical — which the single `discipline` above could not
-  /// express.
   final List<String> disciplines;
 
-  /// Consulting-office staff, as opposed to somebody taking part from outside.
   final bool isInternal;
 
   bool get isActive => status == 'active';
 
-  /// What the office calls this person's role.
   String get roleLabel => orgRoleName ?? '';
 
   factory User.fromJson(Map<String, dynamic> json) {

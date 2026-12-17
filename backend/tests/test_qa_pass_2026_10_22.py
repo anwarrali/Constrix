@@ -1,9 +1,3 @@
-"""Regression tests for the browser QA findings of 2026-10-22.
-
-Each section names the symptom reported from the browser and the root cause
-found for it; the frontend half of each fix has its own tests.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -24,7 +18,6 @@ from tests.test_task_update_reliability import (  # noqa: F401 - pytest fixtures
 
 @pytest.fixture()
 def office_admin(db, site):
-    """The office administrator, in the site's office, on no project team."""
     from app.core.security import hash_password
     from app.services import rbac
 
@@ -47,15 +40,7 @@ def office_admin(db, site):
             [admin.id, site["civil"].id])).delete(synchronize_session=False)
         db.query(ProjectMember).filter(ProjectMember.user_id == admin.id).delete(synchronize_session=False)
         db.query(User).filter(User.id == admin.id).delete(synchronize_session=False)
-        # The office's copy of the Engineer template goes with the office in
-        # the site teardown (roles.organization_id cascades).
         db.commit()
-
-
-# --- H. An office edit of a shared role reached nobody ----------------------------
-# Editing the Engineer template copies it into the office; accounts kept
-# pointing at the template, so the copy's new `platform.create_project` had zero
-# holders and "Add Project" never appeared for any engineer.
 
 
 def _grant_to_engineers(client, db, admin, code):
@@ -88,7 +73,6 @@ def test_an_office_edit_of_a_shared_role_reaches_the_people_holding_it(client, d
 def test_the_role_list_counts_the_people_a_copy_governs(client, db, site, office_admin):
     admin, _ = office_admin
     copy = _grant_to_engineers(client, db, admin, "platform.create_project")
-    # civil and bim hold the Engineer template in this office.
     assert copy["memberCount"] >= 2
 
 
@@ -99,7 +83,6 @@ def test_an_engineer_without_the_grant_still_cannot_create_a_project(client, sit
 
 
 def test_another_offices_edit_does_not_reach_this_office(client, db, site, office_admin):
-    """The copy belongs to one office; somebody elsewhere keeps the template."""
     from app.services import rbac
     from app.services.authorization import effective_permissions
 
@@ -117,16 +100,9 @@ def test_another_offices_edit_does_not_reach_this_office(client, db, site, offic
     db.flush()
     try:
         assert "platform.create_project" not in effective_permissions(db, elsewhere)
-        # …while an engineer in the office that made the edit holds it.
         assert "platform.create_project" in effective_permissions(db, db.get(User, site["civil"].id))
     finally:
         db.rollback()
-
-
-# --- E. The team leaked through the project payload ------------------------------
-# `GET /projects/{id}/members` refused an engineer, but the list and detail
-# payloads carried every assignment, discipline and party anyway — and the
-# Projects page fell back to them after the refusal.
 
 
 def _project_from_list(client, user, project_id):
@@ -152,9 +128,6 @@ def test_whoever_staffs_the_project_still_gets_the_team(client, site):
     assert len(detail["members"]) >= 5
 
 
-# --- A/B. Which projects' work the caller can open ------------------------------
-
-
 def test_the_list_says_which_projects_work_can_be_opened(client, site, office_admin):
     admin, _ = office_admin
     project_id = site["project"].id
@@ -163,9 +136,6 @@ def test_the_list_says_which_projects_work_can_be_opened(client, site, office_ad
     assert _project_from_list(client, site["civil"], project_id)["canOpenWork"] is True
     detail = client.get(f"/api/v1/projects/{project_id}", headers=_auth(client, admin)).json()
     assert detail["canOpenWork"] is False
-
-
-# --- I. The development code echo cannot be turned on in production -------------
 
 
 @pytest.mark.parametrize("environment", ["production", "staging", "", "prod"])
@@ -181,9 +151,6 @@ def test_the_code_echo_is_allowed_in_a_declared_development_environment(environm
 
 
 def test_production_without_the_echo_is_unaffected(monkeypatch):
-    # A developer's backend/.env may enable development-only switches, which
-    # production rightly refuses; this test is about the echo. Both routes in:
-    # the file itself, and `app.db.database`'s `load_dotenv()` into os.environ.
     monkeypatch.delenv("STEP_UP_PERMISSION_EDIT_BYPASS", raising=False)
     settings = Settings(_env_file=None, DATABASE_URL="postgresql://x/y", OTP_DEV_ECHO_ENABLED=False,
                         ENVIRONMENT="production")

@@ -1,19 +1,3 @@
-"""The four AI-insight review actions, and the duplicate-card regression.
-
-The reported defect: one finding ("N electrical installation task(s) exist, but
-the IFC contains no electrical elements") behaved unlike the others. Resolving it
-left an identical card in the queue and put another copy in the resolved view, so
-it looked as though clicking Resolve created a new record.
-
-It did not. Both insight engines fingerprint a finding per IFC revision, so every
-uploaded revision re-detected the same condition and stored it again against the
-new revision id. The queue listed the rows from every revision at once — several
-cards with the same title, only one of which changed when it was reviewed.
-
-These tests pin the query scope, the four transitions, and the idempotence of a
-repeated Resolve.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -49,8 +33,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """A project with a superseded and a current IFC revision, each carrying the
-    same deterministic finding, exactly as an upload of a second revision leaves it."""
     suffix = uuid4().hex[:10]
 
     def user(name, role):
@@ -108,12 +90,6 @@ def world(db):
 
 
 def _purge(db, project_ids, user_ids):
-    """Remove what the fixture created.
-
-    Several of these endpoints commit (`add_project_member`, `update_project`),
-    so rolling the session back is not enough: without this the fixture would
-    leave its people and projects behind on every run.
-    """
     db.rollback()
     params = {"projects": list(project_ids), "users": list(user_ids)}
     for statement in (
@@ -137,23 +113,18 @@ def _purge(db, project_ids, user_ids):
 
 
 def _list(db, world, actor="manager", **kwargs):
-    # Called directly rather than through FastAPI, so the paging defaults (which
-    # are Query objects) have to be supplied explicitly.
     kwargs.setdefault("page", 1)
     kwargs.setdefault("page_size", 100)
     return list_insights(world["project"].id, db=db, current_user=world[actor], **kwargs)
 
 
-
 def test_review_queue_shows_only_the_current_revision(db, world):
-    """Two rows exist; the reviewer sees the one that is still actionable."""
     ids = {item.id for item in _list(db, world)}
     assert world["live"].id in ids
     assert world["stale"].id not in ids
 
 
 def test_resolving_the_visible_finding_empties_the_open_queue(db, world):
-    """The reported symptom: after Resolve an identical card was still listed."""
     review_insight(world["project"].id, world["live"].id, AIInsightReview(status="RESOLVED"),
                    db=db, current_user=world["manager"])
     assert not [item for item in _list(db, world, status="OPEN")]
@@ -162,7 +133,6 @@ def test_resolving_the_visible_finding_empties_the_open_queue(db, world):
 
 
 def test_superseded_findings_are_preserved_and_still_reachable(db, world):
-    """Scoping the queue hides the old row; it must not delete or alter it."""
     assert db.get(AIInsight, world["stale"].id).status == "OPEN"
     ids = {item.id for item in _list(db, world, include_superseded=True)}
     assert {world["stale"].id, world["live"].id} <= ids
@@ -173,7 +143,6 @@ def test_superseded_findings_are_preserved_and_still_reachable(db, world):
 def test_overview_counts_match_the_listed_queue(db, world):
     overview = intelligence_overview(world["project"].id, db=db, current_user=world["manager"])
     assert overview["openInsights"] == len(_list(db, world))
-
 
 
 def _review(db, world, status, note=None):
@@ -190,7 +159,7 @@ def test_acknowledge_keeps_the_insight_active_and_creates_no_issue(db, world):
 
 
 def test_dismiss_moves_the_insight_out_of_the_active_workflow(db, world):
-    item = _review(db, world, "DISMISSED")  # the UI's word for FALSE_POSITIVE
+    item = _review(db, world, "DISMISSED")
     assert item.status == "FALSE_POSITIVE"
     assert not [row for row in _list(db, world, status="OPEN")]
 

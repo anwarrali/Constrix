@@ -11,8 +11,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class VoiceAnalysis(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Durable AI-assisted field update; AI output is never executable by itself."""
-
     __tablename__ = "voice_analyses"
     __table_args__ = (
         UniqueConstraint("user_id", "idempotency_key", name="uq_voice_analysis_user_idempotency"),
@@ -91,9 +89,6 @@ class VoiceAnalysis(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     action_drafts: Mapped[list["VoiceActionDraft"]] = relationship(
         back_populates="voice_analysis",
         cascade="all, delete-orphan",
-        # Was `created_at`, which is identical for every draft of one
-        # analysis and therefore not an ordering at all. `sequence` is the
-        # model's own action order and is unique per analysis.
         order_by="VoiceActionDraft.sequence",
     )
     clarifications: Mapped[list["VoiceClarification"]] = relationship(

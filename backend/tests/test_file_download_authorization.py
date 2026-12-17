@@ -1,26 +1,3 @@
-"""Uploaded files must not be reachable without the authorization that reaches the row.
-
-Before this suite existed, four upload categories — documents, attachments,
-site-report photos and field evidence — were written into `UPLOAD_DIR` and
-served by an unauthenticated `StaticFiles` mount at `/uploads`. Every endpoint
-that returned one of them checked permissions properly and then published the
-public URL, so the effect of the check was to decide *who learned the address*,
-not who could fetch the bytes. `GET /documents/{id}/download` was the clearest
-case: it called `assert_document_readable` and returned `{"url": file_url}`.
-
-The properties pinned here are therefore about the bytes, not the metadata:
-
-  * a person entitled to read the row can stream the file;
-  * a person on another project cannot, by any route;
-  * an unauthenticated caller cannot;
-  * the public mount no longer serves any of the four categories, so knowing a
-    storage key is worth nothing.
-
-The last one is the regression test that matters. The first three could all pass
-while the hole stayed wide open, because they only exercise the endpoint that was
-already checking.
-"""
-
 from __future__ import annotations
 
 import datetime
@@ -92,13 +69,6 @@ def _store(key: str, payload: bytes) -> str:
 
 @pytest.fixture()
 def world(db):
-    """Two projects. An insider on the first; an outsider who owns the second.
-
-    The outsider is a full project manager *somewhere*, deliberately: a test
-    whose unauthorized caller has no permissions anywhere proves only that
-    authentication works. This one holds every permission the insider holds,
-    on a different project, so what stops them is project scope alone.
-    """
     suffix = uuid.uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -147,7 +117,6 @@ def world(db):
     db.add(task)
     db.flush()
 
-    # --- one row per category, each with real bytes in private storage ------
     document_key = _store(f"documents/{uuid.uuid4()}_spec.pdf", PDF_BYTES)
     document = Document(
         project_id=project.id, uploaded_by_id=insider.id, title=f"Guarded spec {suffix}",
@@ -203,14 +172,6 @@ def world(db):
     try:
         yield created
     finally:
-        # This suite shares the developer database with every other suite, so a
-        # fixture that leaks is not a tidiness problem — two project-visibility
-        # tests assert against a *paginated* project list, and enough stray
-        # projects push their fixtures off the first page. Their failure looked
-        # exactly like an authorization regression and was not one.
-        #
-        # Deleted child-first, in foreign-key order, and by id rather than by a
-        # name pattern so a partially-built fixture still cleans up after itself.
         for key in created["keys"]:
             private_storage.delete(key)
         db.rollback()
@@ -260,24 +221,16 @@ def _urls(world) -> dict[str, str]:
     }
 
 
-
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_a_person_on_the_project_receives_the_bytes(client, world, category):
-    """The point of securing a download is that the entitled caller still gets it."""
     response = client.get(_urls(world)[category], headers=_auth(client, world["insider"]))
     assert response.status_code == 200, f"{category}: {response.text}"
     assert response.content in (PDF_BYTES, JPEG_BYTES)
     assert "attachment;" in response.headers["content-disposition"]
 
 
-
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_a_person_on_another_project_is_refused(client, world, category):
-    """Project scope, not permission level, is what refuses them.
-
-    The outsider is a project manager with the full permission set — on their
-    own project. Holding `document.view` somewhere must not read a file here.
-    """
     response = client.get(_urls(world)[category], headers=_auth(client, world["outsider"]))
     assert response.status_code in (403, 404), (
         f"{category}: an unrelated project manager received {response.status_code}"
@@ -292,16 +245,8 @@ def test_an_unauthenticated_caller_is_refused(client, world, category):
     assert response.status_code in (401, 403), f"{category}: {response.status_code}"
 
 
-
 @pytest.mark.parametrize("category", ["document", "attachment", "site photo", "field evidence"])
 def test_the_public_mount_no_longer_serves_the_file(client, world, category):
-    """Knowing the storage key must be worth nothing.
-
-    This is the regression that the endpoint tests above cannot catch. The old
-    failure was not a missing check on the download route — that check was
-    there. It was that the bytes were *also* available at a second address that
-    had no check at all, and the route handed that address out.
-    """
     key = {
         "document": world["document"].storage_key,
         "attachment": world["task_attachment"].storage_key,
@@ -316,12 +261,6 @@ def test_the_public_mount_no_longer_serves_the_file(client, world, category):
 
 
 def test_the_download_response_never_carries_a_public_url(client, world):
-    """A list response must not publish a fetchable location either.
-
-    `AttachmentOut` used to expose `fileUrl` and `storageKey`, and `DocumentOut`
-    exposed `fileUrl`. Every list endpoint therefore handed out the bypass to
-    anybody authorized to see the metadata once.
-    """
     headers = _auth(client, world["insider"])
     documents = client.get(
         f"/api/v1/documents?project_id={world['project'].id}", headers=headers
@@ -342,11 +281,6 @@ def test_the_download_response_never_carries_a_public_url(client, world):
 
 
 def test_a_document_with_no_storage_key_is_refused_rather_than_served_publicly(client, world, db):
-    """An unmigrated row must fail closed.
-
-    The tempting fallback — "no storage key, so serve `file_url`" — would
-    reinstate the vulnerability for precisely the rows that predate the fix.
-    """
     document = db.get(Document, world["document"].id)
     document.storage_key = None
     document.file_url = "http://localhost:8000/uploads/documents/legacy.pdf"

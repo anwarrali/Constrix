@@ -1,11 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  The cold-start window on Android 11 and below. Android 12+ ignores this and
-  uses the splash-screen attributes in values-v31/styles.xml instead.
-
-  Brand ink with the mark centred, so the very first frame the user sees is
-  Constrix rather than a flash of white.
--->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background" />
 

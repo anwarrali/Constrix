@@ -1,24 +1,3 @@
-"""How IFC bytes leave the server, and how much work may run at once.
-
-Two properties that were correct only by accident before, and one that was not
-bounded at all.
-
-**The download must not depend on where the object lives.** `download_version`
-and `geometry_asset` used to hand `FileResponse` a path taken from
-`private_storage.local_path(...)` *inside* a `with` block. Starlette opens that
-path after the handler returns — after the block has exited — so the pattern
-works purely because the local backend's `local_path` yields the real file and
-cleans up nothing. The abstraction exists so an R2/S3 backend can materialise
-an object into a temporary file and remove it on exit, and against such a
-backend every download would have failed. `_EphemeralPathStorage` below is that
-backend, in miniature.
-
-**Processing must be bounded.** Each job spawns a child process holding a whole
-model; nothing limited how many could exist at once, so N simultaneous uploads
-meant N parsers. The pool now caps that, and the cap has to hold under a burst,
-survive a failing job, and not leak a slot.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -73,7 +52,6 @@ def client():
 
 @pytest.fixture()
 def world(db):
-    """One project, one manager, one processed revision with a real file."""
     suffix = uuid.uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -109,7 +87,6 @@ def world(db):
     db.add(group)
     db.flush()
 
-    # A name with a non-ASCII character, so the header has to carry both forms.
     storage_key = f"ifc/{uuid.uuid4()}_stream_{suffix}.ifc"
     with private_storage.writable_local_path(storage_key) as target:
         target.write_bytes(IFC_FIXTURE.read_bytes())
@@ -162,20 +139,7 @@ def ifc_url(project_id, suffix: str = "") -> str:
     return f"/api/v1/projects/{project_id}/ifc{suffix}"
 
 
-# --- a storage backend that behaves the way a remote one has to -------------
-
-
 class _EphemeralPathStorage:
-    """The local backend, but with a `local_path` that really is temporary.
-
-    This is what `private_storage`'s own docstring says a remote backend must
-    do: materialise the object into a temporary file and remove it when the
-    context closes. Reads through `open()` are unaffected. Any handler that
-    still routes a download through `local_path` breaks against this and works
-    against the local backend, which is precisely the failure mode that could
-    not be caught before.
-    """
-
     def __init__(self, inner, tmp_path: Path):
         self._inner = inner
         self._tmp = tmp_path
@@ -198,12 +162,9 @@ class _EphemeralPathStorage:
 
 @pytest.fixture()
 def ephemeral_storage(monkeypatch, tmp_path):
-    """Serve the IFC routes from a storage backend with a disappearing path."""
     wrapper = _EphemeralPathStorage(private_storage, tmp_path)
     monkeypatch.setattr(ifc_api, "private_storage", wrapper)
     return wrapper
-
-
 
 
 def test_the_original_ifc_comes_back_byte_for_byte(client, world):
@@ -219,25 +180,16 @@ def test_the_original_ifc_comes_back_byte_for_byte(client, world):
 def test_the_download_survives_a_backend_whose_local_path_disappears(
     client, world, ephemeral_storage
 ):
-    """The regression this change exists for.
-
-    Against the previous implementation the file is deleted before Starlette
-    streams it, so this is the test that separates "works on the developer's
-    filesystem" from "works on object storage".
-    """
     response = client.get(
         ifc_url(world["project"].id, f"/versions/{world['version'].id}/download"),
         headers=_auth(client, world["manager"]),
     )
     assert response.status_code == 200
     assert response.content == IFC_FIXTURE.read_bytes()
-    # Nothing was materialised through the temporary-path route at all.
     assert ephemeral_storage.materialised == []
 
 
 def test_the_removed_viewer_asset_is_no_longer_served(client, world):
-    # The stored mesh in this fixture stays on disk — removing the viewer
-    # deleted no data — but no route hands it out any more.
     response = client.get(
         ifc_url(world["project"].id, f"/versions/{world['version'].id}/geometry/asset"),
         headers=_auth(client, world["manager"]),
@@ -246,7 +198,6 @@ def test_the_removed_viewer_asset_is_no_longer_served(client, world):
 
 
 def test_the_response_names_the_file_in_both_header_forms(client, world):
-    # `original_filename` is Arabic, so a bare `filename=` cannot carry it.
     response = client.get(
         ifc_url(world["project"].id, f"/versions/{world['version'].id}/download"),
         headers=_auth(client, world["manager"]),
@@ -255,7 +206,7 @@ def test_the_response_names_the_file_in_both_header_forms(client, world):
     assert disposition.startswith("attachment;")
     assert "filename=" in disposition
     assert "filename*=utf-8''" in disposition
-    assert "%D9%85" in disposition  # the Arabic name, percent-encoded
+    assert "%D9%85" in disposition
 
 
 def test_an_ascii_name_is_not_given_a_redundant_second_form(client, db, world):
@@ -271,8 +222,6 @@ def test_an_ascii_name_is_not_given_a_redundant_second_form(client, db, world):
 
 
 def test_a_filename_cannot_break_out_of_the_header(client, db, world):
-    # A stored name is not sanitised on upload beyond stripping the directory,
-    # so the header builder is the thing that has to be safe.
     db.query(IFCModelVersion).filter(IFCModelVersion.id == world["version"].id).update(
         {"original_filename": 'evil";\r\nX-Injected: yes\r\n.ifc'}, synchronize_session=False
     )
@@ -329,7 +278,3 @@ def test_an_anonymous_caller_gets_no_bytes(client, world):
     )
     assert response.status_code == 401
     assert response.content != IFC_FIXTURE.read_bytes()
-
-
-# The processing limit (once an in-process pool) is the job queue's ceiling
-# now; its guarantees are pinned in tests/test_job_runner.py.

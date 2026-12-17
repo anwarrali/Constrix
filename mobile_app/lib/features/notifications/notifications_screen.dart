@@ -39,10 +39,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   void initState() {
     super.initState();
     Future.microtask(_load);
-    // A push arriving while this screen is open should update the list the
-    // user is looking at. Without this the notification banner appears and the
-    // list behind it stays stale until a manual pull-to-refresh — which reads
-    // as the app having missed the notification.
     _pushMessages = ref.read(pushControllerProvider).foregroundMessages
       ..addListener(_onForegroundPush);
   }
@@ -72,7 +68,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       final result = await ref
           .read(notificationRepositoryProvider)
           .list(
-            // People narrowed to their own work see the selected project's.
             projectId: narrowed ? project?.id : null,
             unread: _unreadOnly ? true : null,
           );
@@ -248,7 +243,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           );
         }
       } catch (_) {
-        // Detail remains accessible even if marking read fails temporarily.
       }
     }
     if (mounted) context.push('/notifications/${item.id}', extra: opened);
@@ -261,7 +255,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       await ref
           .read(notificationRepositoryProvider)
           .markAllRead(
-            // People narrowed to their own work see the selected project's.
             projectId: narrowed ? project?.id : null,
           );
       if (mounted) {
@@ -334,14 +327,8 @@ class _NotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, tone) = item.visual;
-    // The web list marks only IMPORTANT and CRITICAL with an accent edge and
-    // a badge; everything else stays quiet so the loud ones actually stand
-    // out. Mobile follows the same rule rather than colouring every row.
     final accentEdge = item.accent;
     return Material(
-      // Critical is the one priority that also tints its ground, so it
-      // survives a glance in bright sun. Everything else is distinguished
-      // only by read/unread, which is what keeps the loud ones legible.
       color: item.isCritical
           ? AppColors.stateOverdueWash
           : item.isRead
@@ -355,10 +342,6 @@ class _NotificationCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.panel),
-            // Uniform border only. A non-uniform `Border` combined with a
-            // `borderRadius` is invalid in Flutter and silently rendered the
-            // whole card blank — the priority accent is drawn as a strip
-            // inside instead (see `_PriorityEdge` below).
             border: Border.all(
               color: item.isCritical
                   ? AppColors.stateOverdue.withValues(alpha: .35)
@@ -370,17 +353,8 @@ class _NotificationCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // The priority edge: a directional strip that mirrors under RTL
-              // because it is the first child of a directional Row.
-              //
-              // Given an explicit height rather than `CrossAxisAlignment
-              // .stretch`: stretch needs a bounded cross-axis extent, which a
-              // Row inside a scrolling Column does not have, and asking for it
-              // took the entire list down.
               if (accentEdge != null) ...[
                 Container(
-                  // Critical gets a heavier rule than important: the ramp has
-                  // to be readable as a ramp, not just as "coloured".
                   width: item.isCritical ? 4 : 3,
                   height: 42,
                   decoration: BoxDecoration(
@@ -462,11 +436,6 @@ class _NotificationCard extends StatelessWidget {
   }
 }
 
-/// The notification's headline, translated when the server named it.
-///
-/// A notification that arrives with no `messageKey` at all still has the
-/// server's English title; only a completely titleless row falls back to a
-/// translated placeholder.
 String _titleOf(BuildContext context, NotificationItem item) {
   final title = context.l10n.notificationTitle(item);
   return title.isEmpty ? context.l10n.notificationFallbackTitle : title;

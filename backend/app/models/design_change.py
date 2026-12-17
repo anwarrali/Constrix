@@ -1,7 +1,3 @@
-"""
-Engineering coordination: a design change in one discipline triggers
-notifications/approval workflow across affected disciplines.
-"""
 import uuid
 
 from sqlalchemy import ForeignKey, Numeric, String, Text
@@ -35,7 +31,6 @@ class DesignChange(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source_discipline: Mapped[str] = mapped_column(String(50), nullable=False)
-    # disciplines impacted by this change, stored as a child table (many-to-many)
 
     proposed_by_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -66,8 +61,6 @@ class DesignChange(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class DesignChangeAffectedDiscipline(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Which disciplines are notified/affected by a given design change (M:N)."""
-
     __tablename__ = "design_change_affected_disciplines"
 
     design_change_id: Mapped[uuid.UUID] = mapped_column(

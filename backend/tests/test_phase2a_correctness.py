@@ -1,4 +1,3 @@
-"""Phase 2A regression cases: no provider credentials or production resources."""
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -44,9 +43,6 @@ def test_delay_fields_are_read_independently():
     assert any(f.code == "SITE_REPORTED_DELAYS" for f in findings)
 
 
-#: Not a plainly labelled fact, so the answer must come from the model and
-#: pass the validator. The concrete-grade question is answered by the
-#: deterministic excerpt shortcut instead and would never test validation.
 GENERAL = "What does the specification say?"
 
 

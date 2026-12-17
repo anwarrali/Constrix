@@ -1,9 +1,3 @@
-"""Enforce inclusive calendar-day task durations.
-
-Revision ID: o16d9b4fc8e31
-Revises: n15c8a3eb7d20
-"""
-
 from alembic import op
 
 

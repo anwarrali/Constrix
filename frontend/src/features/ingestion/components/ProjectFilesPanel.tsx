@@ -16,28 +16,6 @@ import {
   type IngestionUploadConstraints,
 } from "../../../types/ingestion";
 
-/**
- * The minimum UI that makes the ingestion foundation usable and testable.
- *
- * Deliberately **not** a Documents redesign. The Documents page keeps its own
- * list, its own types and its own upload, because a document there is a
- * library entry somebody titled and classified. This panel shows the *files*:
- * what arrived, what the pipeline made of it, and what to do when it could
- * not. That includes the members of a design package, which have no library
- * entry at all and are otherwise invisible.
- *
- * Two behaviours worth naming:
- *
- * **It polls only while something is moving** — a file still processing, or a
- * file with text whose indexing is under way or about to start. A list where
- * every file has settled stops refreshing, so an idle Files tab costs nothing.
- *
- * **Retry is offered only where it can help.** The server says whether a
- * failure is retryable; a scanned PDF and an unparsed DWG are finished, and
- * offering a button that cannot change the outcome is worse than offering none.
- */
-
-/** How often the list refreshes while any file is still being processed. */
 const POLL_INTERVAL_MS = 4000;
 
 const formatSize = (bytes: number): string => {
@@ -55,19 +33,10 @@ export const ProjectFilesPanel = ({ projectId }: ProjectFilesPanelProps) => {
   const { permissionsReady, hasCapability } = useRole();
   const canUpload = !permissionsReady || hasCapability("document.upload");
 
-  /**
-   * `null` means "not fetched yet", which is the loading state.
-   *
-   * A separate `isLoading` boolean would need a `setIsLoading(true)` in the
-   * effect below — a synchronous setState that cascades a render — and it
-   * would also have to be suppressed on every four-second poll, or a settled
-   * list would flicker. One nullable value says both things and needs neither.
-   */
   const [files, setFiles] = useState<IngestedFile[] | null>(null);
   const [constraints, setConstraints] =
     useState<IngestionUploadConstraints | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  /** When the list was last fetched; the clock the indexing grace window reads. */
   const [fetchedAt, setFetchedAt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -90,15 +59,10 @@ export const ProjectFilesPanel = ({ projectId }: ProjectFilesPanelProps) => {
         const limits = await api.ingestion.constraints(projectId);
         if (!cancelled) setConstraints(limits);
       } catch {
-        // Constraints are a convenience — they let the file picker filter and
-        // the size be checked before a long upload. The panel works without
-        // them, so a failure here is not worth a toast.
         if (!cancelled) setConstraints(null);
       }
     };
     void load();
-    // Guards against a project switch landing the previous project's limits on
-    // the new project's panel.
     return () => {
       cancelled = true;
     };
@@ -116,9 +80,6 @@ export const ProjectFilesPanel = ({ projectId }: ProjectFilesPanelProps) => {
 
   const handleUpload = async (file: File) => {
     if (constraints && file.size > constraints.maxFileBytes) {
-      // Checked here as well as on the server, which remains the authority:
-      // the point is not to trust the client, it is to avoid making somebody
-      // on a site connection upload 200 MB to be told no.
       toast.error(
         t("ingestion.tooLarge", { limit: constraints.maxFileMb }),
       );

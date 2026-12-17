@@ -1,24 +1,3 @@
-"""Unified retrieval across documents and ingested files.
-
-Retrieval is the part of RAG where an authorization mistake is silent. A
-document list that shows too much is noticed; an answer that quotes a file
-somebody was never meant to read arrives as a helpful paragraph with a page
-number on it. So the assertions here are mostly about what does **not** come
-back.
-
-The one invariant everything else rests on:
-
-    an empty readable-id set means *zero readable sources of that type*.
-    It never means "all".
-
-Every layer is tested for it separately — the store, the retrieval function,
-and the endpoint — because each is reachable on its own and a caller that
-skipped one would be relying on another to hold the line.
-
-No test here makes a network call: the embedding and answering clients are
-both injected stubs.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -55,11 +34,7 @@ from tests.embedding_stub import STUB_MODEL, StubEmbeddingClient, zero_vector
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-
-
 class _StubAnswerClient:
-    """Echoes a fixed answer, so citation construction is what is under test."""
-
     def __init__(self, text_out=None):
         self._text = text_out
         self.chat = self
@@ -77,8 +52,6 @@ def _embeddings() -> EmbeddingService:
     return EmbeddingService(client=StubEmbeddingClient(), model=STUB_MODEL)
 
 
-
-
 @pytest.fixture()
 def db():
     session = SessionLocal()
@@ -90,23 +63,12 @@ def db():
     try:
         yield session
     finally:
-        # Rollback *is* the teardown. Nothing below commits, so an interrupted
-        # run strands nothing — which matters here more than usual: these
-        # fixtures create users whose configurable role is deliberately
-        # narrower than their legacy enum role, and a stranded one of those
-        # trips the RBAC equivalence gate in a completely unrelated suite.
         session.rollback()
         session.close()
 
 
 @pytest.fixture()
 def world(db, monkeypatch):
-    """Two projects, each holding one indexed document and one indexed file.
-
-    Plus the three people whose access differs: the office manager on project
-    A, the manager of project B, and a contractor's representative who is on
-    project A for an outside party.
-    """
     suffix = uuid4().hex[:10]
     monkeypatch.setattr(settings, "RAG_ENABLED", True)
     rbac.seed_disciplines(db)
@@ -200,8 +162,6 @@ def _file(db, project, owner, filename) -> IngestedFile:
     return row
 
 
-
-
 def store_chunks(db, source: ChunkSource, project_id, texts) -> int:
     service = _embeddings()
     embedded = service.embed(texts)
@@ -219,7 +179,6 @@ def store_chunks(db, source: ChunkSource, project_id, texts) -> int:
 
 
 def index_everything(db, world):
-    """Distinct text per source, so a leak names itself in the assertion."""
     store_chunks(db, ChunkSource.from_document(world["doc_a"].id),
                  world["project_a"].id, ["Retention in document A is five per cent."])
     store_chunks(db, ChunkSource.from_ingested_file(world["file_a"].id),
@@ -245,8 +204,6 @@ def search(db, world, *, project=None, documents=(), files=(), query="retention"
 def contents(results) -> set[str]:
     return {r.content for r in results}
 
-
-# --- The store: both sources, one ranked list -------------------------------
 
 def test_both_sources_appear_in_one_result_list(db, world):
     index_everything(db, world)
@@ -280,10 +237,7 @@ def test_files_only_when_the_document_set_is_empty(db, world):
     assert contents(results) == {"Retention in file A is six per cent."}
 
 
-# --- Attack 2 & 3 & 9: an empty set is zero, never "all" --------------------
-
 def test_an_empty_document_set_returns_no_documents(db, world):
-    """Attack 2. The most important invariant in this module."""
     index_everything(db, world)
     results = search(db, world, documents=[], files=[world["file_a"].id])
     assert all(r.document_id is None for r in results)
@@ -291,7 +245,6 @@ def test_an_empty_document_set_returns_no_documents(db, world):
 
 
 def test_an_empty_file_set_returns_no_files(db, world):
-    """Attack 3."""
     index_everything(db, world)
     results = search(db, world, documents=[world["doc_a"].id], files=[])
     assert all(r.ingested_file_id is None for r in results)
@@ -299,17 +252,12 @@ def test_an_empty_file_set_returns_no_files(db, world):
 
 
 def test_both_sets_empty_retrieves_nothing_at_all(db, world):
-    """Not "the whole project" — the case a wrong implementation gets wrong."""
     index_everything(db, world)
     assert search(db, world, documents=[], files=[]) == []
 
 
 def test_both_sets_empty_does_not_even_reach_the_database(db, world, monkeypatch):
-    """The early return is the guarantee, not the SQL that would follow it."""
     index_everything(db, world)
-    # Resolved before the patch: reading an expired ORM attribute would issue a
-    # refresh query and trip the guard for a reason that has nothing to do with
-    # the search.
     project_id = world["project_a"].id
     query_vector = _embeddings().embed_one("retention")
 
@@ -323,8 +271,6 @@ def test_both_sets_empty_does_not_even_reach_the_database(db, world, monkeypatch
             readable_ingested_file_ids=[], query_embedding=query_vector, k=5,
         ) == []
     finally:
-        # Undone here, not at teardown: `world` requested `monkeypatch` too, so
-        # its finaliser — which purges via `db.execute` — runs first.
         monkeypatch.undo()
 
 
@@ -334,11 +280,7 @@ def test_a_zero_k_retrieves_nothing(db, world):
                   files=[world["file_a"].id], k=0) == []
 
 
-# --- Attack 1 & 4: project isolation ----------------------------------------
-
 def test_knowing_another_projects_file_uuid_retrieves_nothing(db, world):
-    """Attack 1. The id is valid, the query matches perfectly, the caller has
-    access to project A — and the chunk belongs to project B."""
     index_everything(db, world)
     leaked = search(db, world, project=world["project_a"],
                     documents=[], files=[world["file_b"].id])
@@ -353,7 +295,6 @@ def test_knowing_another_projects_document_uuid_retrieves_nothing(db, world):
 
 
 def test_project_b_ids_under_project_a_return_nothing_of_either_type(db, world):
-    """Attack 4, both source types at once."""
     index_everything(db, world)
     leaked = search(db, world, project=world["project_a"],
                     documents=[world["doc_b"].id], files=[world["file_b"].id])
@@ -361,7 +302,6 @@ def test_project_b_ids_under_project_a_return_nothing_of_either_type(db, world):
 
 
 def test_a_mixed_id_list_yields_only_the_in_project_half(db, world):
-    """The project filter is applied to every arm, not just the first."""
     index_everything(db, world)
     results = search(
         db, world, project=world["project_a"],
@@ -379,8 +319,6 @@ def test_nonexistent_ids_retrieve_nothing_rather_than_everything(db, world):
     assert search(db, world, documents=[uuid4()], files=[uuid4()]) == []
 
 
-# --- Attack 5: only one source type authorized ------------------------------
-
 def test_when_only_documents_are_authorized_only_documents_appear(db, world):
     index_everything(db, world)
     results = search(db, world, documents=[world["doc_a"].id], files=[])
@@ -392,8 +330,6 @@ def test_when_only_files_are_authorized_only_files_appear(db, world):
     results = search(db, world, documents=[], files=[world["file_a"].id])
     assert results and all(r.source.kind == "INGESTED_FILE" for r in results)
 
-
-# --- Retrieval: titles and provenance ---------------------------------------
 
 def test_a_file_result_is_titled_by_its_original_filename(db, world):
     index_everything(db, world)
@@ -419,7 +355,6 @@ def test_a_document_result_keeps_its_title(db, world):
 
 
 def test_a_title_is_never_a_storage_key(db, world):
-    """The one thing a filename must not leak into."""
     index_everything(db, world)
     results = retrieve(
         db, project_id=world["project_a"].id, readable_document_ids=[],
@@ -442,7 +377,6 @@ def test_retrieval_with_both_empty_sets_returns_nothing(db, world):
 
 
 def test_retrieval_requires_the_file_set_to_be_passed_explicitly(db, world):
-    """No default that could silently mean "documents only" — or "all"."""
     with pytest.raises(TypeError):
         retrieve(
             db, project_id=world["project_a"].id,
@@ -456,7 +390,6 @@ def test_the_store_requires_both_sets_to_be_passed_explicitly(db, world):
             db, project_id=world["project_a"].id,
             readable_document_ids=[], query_embedding=zero_vector(), k=5,
         )
-
 
 
 def _answer(db, world, *, documents=(), files=()):
@@ -509,7 +442,6 @@ def test_a_citation_can_never_name_nothing_or_both():
 
 
 def test_the_wire_citation_keeps_the_document_field_populated(db, world):
-    """Backwards compatibility, at the schema boundary a client actually reads."""
     index_everything(db, world)
     answer = _answer(db, world, documents=[world["doc_a"].id])
     citation = answer.citations[0]
@@ -521,13 +453,11 @@ def test_the_wire_citation_keeps_the_document_field_populated(db, world):
     assert payload["documentId"] == world["doc_a"].id
     assert payload["ingestedFileId"] is None
     assert payload["sourceType"] == "DOCUMENT"
-    # `sheet` / `cellRange` were added for spreadsheet citations; additive only.
     assert set(payload) == {
         "sourceType", "documentId", "ingestedFileId", "title", "page", "snippet",
         "sheet", "cellRange",
     }
     assert payload["sheet"] is None and payload["cellRange"] is None
-
 
 
 def test_office_staff_read_every_file_on_their_project(db, world):
@@ -548,9 +478,6 @@ def test_a_manager_of_another_project_reads_no_files_here(db, world):
 
 
 def test_an_external_participant_reads_only_their_own_uploads(db, world):
-    """The derivation of `party_document_scope`: there is no share table for
-    ingested files, so the shared set is empty and the rule reduces to own
-    uploads. Deny-by-default, not an oversight."""
     assert readable_ingested_file_ids(
         db, world["contractor"], world["project_a"].id
     ) == []
@@ -563,7 +490,6 @@ def test_an_external_participant_reads_only_their_own_uploads(db, world):
 
 
 def test_losing_document_view_removes_every_readable_file(db, world, monkeypatch):
-    """Project access alone is not enough. The file library's own code governs."""
     import app.services.document_access as access
 
     monkeypatch.setattr(
@@ -583,8 +509,6 @@ def test_asserting_readability_refuses_an_unshared_file(db, world):
     with pytest.raises(HTTPException) as refusal:
         assert_ingested_file_readable(db, world["stranger"], world["file_a"])
     assert refusal.value.status_code == 404
-
-
 
 
 def _query(db, world, user, project=None, document_id=None):
@@ -618,7 +542,6 @@ def test_the_query_endpoint_answers_from_both_sources(db, world, stubbed_service
 
 
 def test_an_external_participant_gets_no_file_citations(db, world, stubbed_services):
-    """The party rule reaching all the way through to an answer."""
     index_everything(db, world)
     response = _query(db, world, world["contractor"])
     assert all(c.source_type != "INGESTED_FILE" for c in response.citations)
@@ -632,7 +555,6 @@ def test_a_caller_without_project_access_is_refused(db, world, stubbed_services)
 
 
 def test_naming_a_document_excludes_every_file(db, world, stubbed_services):
-    """An explicit instruction to look in one place must not widen."""
     index_everything(db, world)
     response = _query(db, world, world["manager_a"], document_id=world["doc_a"].id)
     assert response.citations
@@ -641,7 +563,6 @@ def test_naming_a_document_excludes_every_file(db, world, stubbed_services):
 
 
 def test_an_unindexed_file_is_not_retrieved(db, world, stubbed_services):
-    """READY is the gate. A half-written index must stay unreachable."""
     index_everything(db, world)
     db.execute(
         text("UPDATE ingested_files SET index_status = 'FAILED' WHERE id = :id"),
@@ -666,8 +587,6 @@ def test_the_endpoint_returns_nothing_when_neither_source_is_readable(
 def test_the_response_shape_is_unchanged_for_a_document_only_project(
     db, world, stubbed_services
 ):
-    """Legacy compatibility at the wire level: a project with no indexed files
-    produces exactly the citations it always did."""
     index_everything(db, world)
     db.execute(
         text("UPDATE ingested_files SET index_status = 'NOT_INDEXED' WHERE id = :id"),
@@ -680,7 +599,6 @@ def test_the_response_shape_is_unchanged_for_a_document_only_project(
         assert citation.source_type == "DOCUMENT"
         assert citation.document_id is not None
         assert citation.ingested_file_id is None
-
 
 
 def test_chunks_of_both_kinds_coexist_and_keep_their_project(db, world):

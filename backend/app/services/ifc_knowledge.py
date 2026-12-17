@@ -1,20 +1,3 @@
-"""Answering questions about the model from what the IFC pipeline extracted.
-
-Phase 2 produced the facts — elements with measured extents, spatial structure,
-and coordination findings carrying geometric evidence — but nothing could reach
-them from a question. "What conflicts with beam B1?" had no path: the vector
-store holds document text, and IFC content was never indexed into it.
-
-Indexing IFC into a vector store would have been the wrong fix. Element names
-and GlobalIds are identifiers, not prose, and similarity search over them
-retrieves near-spellings rather than facts. These are database lookups, and
-they return exact answers with the evidence attached.
-
-Nothing here widens authorization. The caller has already been through
-`ifc_policy.can_ifc(..., "VIEW")`; this module only ever reads within the one
-project it is given.
-"""
-
 from __future__ import annotations
 
 import re
@@ -28,12 +11,6 @@ from app.models.ifc import IFCCoordinationFinding, IFCElement, IFCModelVersion
 
 @dataclass(frozen=True)
 class KnowledgeFact:
-    """One retrieved fact, with the record it came from.
-
-    `source_reference` is what a citation is built from, so an answer can
-    always be traced to a row a person can open.
-    """
-
     statement: str
     source_type: str
     source_id: str
@@ -43,10 +20,7 @@ class KnowledgeFact:
 @dataclass(frozen=True)
 class IFCKnowledgeResult:
     facts: list[KnowledgeFact]
-    #: What the subject of the question was resolved to, when one was named.
     resolved_subject: str | None = None
-    #: Why nothing came back, when nothing did. Never left implicit: "no
-    #: conflicts" and "no model to look in" are different answers.
     unavailable_reason: str | None = None
 
     @property
@@ -54,15 +28,12 @@ class IFCKnowledgeResult:
         return bool(self.facts)
 
 
-#: Words that are asking about interference rather than about an element.
 CONFLICT_TERMS = (
     "clash", "clashes", "conflict", "conflicts", "interference", "intersect",
     "intersects", "passes through", "runs through",
     "تعارض", "تصادم", "تداخل", "يمر خلال",
 )
 
-#: Noise words stripped before looking for an element name or tag. Without this
-#: "what conflicts with beam B1" searches for the whole sentence.
 STOPWORDS = {
     "what", "which", "who", "does", "do", "is", "are", "the", "a", "an", "with",
     "conflicts", "conflict", "clash", "clashes", "interference", "intersects",
@@ -73,11 +44,6 @@ STOPWORDS = {
 
 
 def _active_version(db: Session, project_id) -> IFCModelVersion | None:
-    """The revision a question is about: the active one, else the newest ready.
-
-    A project can hold many revisions, and answering from a superseded one
-    would be worse than not answering.
-    """
     ready = ["READY", "READY_WITH_WARNINGS"]
     query = db.query(IFCModelVersion).filter(
         IFCModelVersion.project_id == project_id,
@@ -95,8 +61,6 @@ def _subject_terms(question: str) -> list[str]:
         word for word in re.findall(r"[\w\-]+", question, flags=re.UNICODE)
         if word.casefold() not in STOPWORDS and len(word) > 1
     ]
-    # Longest first: "B1" and "Beam" both appear, but the identifier is the
-    # one that will actually distinguish an element.
     return sorted(words, key=len, reverse=True)[:5]
 
 
@@ -131,7 +95,6 @@ def _describe(element: IFCElement) -> str:
 
 
 def answer_ifc_question(db: Session, *, project_id, question: str) -> IFCKnowledgeResult:
-    """Retrieve model facts for a question, or say why there are none."""
     version = _active_version(db, project_id)
     if not version:
         return IFCKnowledgeResult(
@@ -143,11 +106,6 @@ def answer_ifc_question(db: Session, *, project_id, question: str) -> IFCKnowled
     asks_about_conflict = any(term in question.casefold() for term in CONFLICT_TERMS)
 
     if asks_about_conflict:
-        # Whether a subject was *named* matters as much as whether one was
-        # found. "Are there any clashes?" names nothing and wants them all;
-        # "what conflicts with ZZZ999?" names something, and if that something
-        # does not exist the honest answer says so. Returning every finding in
-        # the project would be answering a question nobody asked.
         return _conflicts(db, version, elements, named_subject=bool(terms))
     if elements:
         return IFCKnowledgeResult(
@@ -180,7 +138,6 @@ def answer_ifc_question(db: Session, *, project_id, question: str) -> IFCKnowled
 
 
 def _conflicts(db: Session, version, elements, *, named_subject: bool) -> IFCKnowledgeResult:
-    """Coordination findings, optionally narrowed to a named element."""
     if named_subject and not elements:
         return IFCKnowledgeResult(
             facts=[],
@@ -220,9 +177,6 @@ def _conflicts(db: Session, version, elements, *, named_subject: bool) -> IFCKno
         evidence = finding.geometry_evidence_json if isinstance(finding.geometry_evidence_json, dict) else {}
         location = f" on {finding.storey}" if finding.storey else ""
         facts.append(KnowledgeFact(
-            # The wording repeats the finding's own hedge on purpose. A fact
-            # retrieved out of its card must carry the same caveat the card
-            # carries, or the caveat is lost exactly where it matters.
             statement=(
                 f"{finding.title}{location}. Severity {finding.severity}, "
                 f"confidence {finding.confidence:.2f}. "

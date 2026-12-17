@@ -1,9 +1,3 @@
-"""durable AI voice analyses and confirmation provenance
-
-Revision ID: x25a8e3c0b24
-Revises: w24f7d2b9a13
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

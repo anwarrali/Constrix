@@ -90,15 +90,11 @@ export const ProjectsPage = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const canCreate = hasCapability("platform.create_project");
-  /** Project setup: owner, manager, dates, budget. */
   const canEditSetup = hasCapability("project.edit");
   const canStaff = hasCapability("project.manage_members");
   const seesPortfolio = hasCapability("platform.view_all_projects");
   const choosesPrincipals = canCreate || canEditSetup;
 
-  /* Candidates come from the server, by the same rule it applies when the
-     project is saved — never from a role name the interface would have to
-     guess at. */
   const [owners, setOwners] = useState<UserProfile[]>([]);
   const [projectManagers, setProjectManagers] = useState<UserProfile[]>([]);
 
@@ -178,10 +174,6 @@ export const ProjectsPage = () => {
       const members = await projectsService.getMembers(project.id);
       setSelectedMembers(members);
     } catch (err: any) {
-      // Never fall back to another copy of the team: a refusal here is the
-      // server saying this person may not see it. Showing the list embedded in
-      // the project anyway is how a "not authorized" toast appeared beside
-      // the full team (QA 2026-10-22).
       toast.error(errorMessage(err, t("projectsPage.loadMembersFailed")));
       setSelectedMembers([]);
       setIsMembersOpen(false);
@@ -290,7 +282,6 @@ export const ProjectsPage = () => {
       header: "",
       render: (project) => (
         <div className="flex justify-end gap-2">
-          {/* The team list is `project.manage_members`, as on the server. */}
           {canStaff && <Button variant="outline" size="sm" onClick={() => openMembers(project)}>
             {t("projectsPage.view_members")}
           </Button>}
@@ -305,7 +296,6 @@ export const ProjectsPage = () => {
               {t("projectsPage.edit")}
             </Button>
           )}
-          {/* Per project, from the server: `project.delete` may be granted for one project only. */}
           {project.canDelete && (
             <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleting(project)}>
               {t("projectsPage.delete.action")}
@@ -335,8 +325,6 @@ export const ProjectsPage = () => {
       />
 
       <div className="space-y-0">
-        {/* Filters sit on a toolbar ruled onto the register below, not in a
-            second card around it. */}
         <div className="toolbar grid border-b-0 md:grid-cols-[1fr_220px] [&_.form-group]:mb-0">
           <Input
             aria-label={t("projectsPage.search_projects")}

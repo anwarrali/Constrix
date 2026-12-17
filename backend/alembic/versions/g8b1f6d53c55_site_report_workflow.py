@@ -1,8 +1,3 @@
-"""complete site report workflow
-
-Revision ID: g8b1f6d53c55
-Revises: f7a0e5c42b44
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

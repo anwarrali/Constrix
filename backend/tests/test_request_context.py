@@ -1,5 +1,3 @@
-"""Every response carries a support ID; an unexpected failure exposes nothing else."""
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -43,5 +41,4 @@ def test_an_unexpected_failure_answers_with_the_support_id_and_no_internals(capl
     support_id = response.headers["X-Request-ID"]
     assert body["supportId"] == support_id
     assert "postgresql" not in response.text and "RuntimeError" not in response.text
-    # …while the log line it points to has what an engineer needs.
     assert any(support_id in record.getMessage() and "/boom" in record.getMessage() for record in caplog.records)

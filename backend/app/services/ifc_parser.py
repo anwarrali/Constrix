@@ -1,4 +1,3 @@
-"""Deterministic IFC extraction. Model strings are untrusted data and are never executable."""
 from __future__ import annotations
 
 import hashlib
@@ -31,37 +30,16 @@ FURNITURE_EQUIPMENT = {"IfcFurniture", "IfcFurnishingElement", "IfcSystemFurnitu
 
 
 class IFCParseError(ValueError):
-    """A processing failure with a stable code (`str(exc)`).
-
-    `user_message` replaces the code's generic description when the failure has
-    specifics worth telling the person (sizes, limits). `detail` is technical
-    context for the server log only and is never sent to the browser.
-    """
-
     def __init__(self, code: str, *, user_message: str | None = None, detail: str | None = None):
         super().__init__(code)
         self.user_message = user_message
         self.detail = detail
 
 
-#: Entities whose attribute list does not match their declared schema, found
-#: during the current parse. The parser runs in its own single-threaded worker
-#: process (see `ifc_processing_service.parse_with_timeout`), so a module-level
-#: collector is not shared between parses.
 _MALFORMED: dict[str, set[int]] = {}
 
 
 def _attr(entity: Any, name: str, default: Any = None) -> Any:
-    """Read one IFC attribute, tolerating an entity that is malformed.
-
-    ifcopenshell raises `RuntimeError` — not `AttributeError` — when an entity
-    was written with fewer arguments than its schema defines ("Index 10 is out
-    of range for variant of size 9"). Exporters that write IFC2X3-shaped doors
-    and windows into a file declared IFC4 produce exactly that, and a plain
-    `getattr(..., None)` lets it abort the whole extraction over one optional
-    field. The attribute is treated as absent and the entity is recorded so the
-    import can say, specifically, what it could not read.
-    """
     try:
         return getattr(entity, name, default)
     except RuntimeError:
@@ -476,14 +454,6 @@ class IFCParser:
         _MALFORMED.clear()
         schema = _clean(_attr(model, "schema", None), 40) or "UNKNOWN"
         model_units = _model_units(model)
-        # The limit applies to the products extraction stores and analyses,
-        # not to every STEP record. Geometry primitives (points, faces, loops)
-        # are most of a model's entities and are never iterated here: a real
-        # 112 MB architectural model held 2.16 million STEP entities but only
-        # 2,263 products, and was rejected by a cap on the former although it
-        # extracts in about 20 seconds. Memory, which does grow with the whole
-        # file, is bounded before the file is opened (see
-        # `ifc_processing_service.check_processing_memory`).
         if len(model.by_type("IfcProduct")) > settings.IFC_MAX_ENTITY_COUNT:
             raise IFCParseError("IFC_ENTITY_LIMIT_EXCEEDED")
         nodes: list[ParsedSpatialNode] = []
@@ -516,9 +486,6 @@ class IFCParser:
                               "measurements": {"area": measurement(area, model_units.get("AREAUNIT"), "IFC_QUANTITY", "IfcElementQuantity"),
                                                "volume": measurement(volume, model_units.get("VOLUMEUNIT"), "IFC_QUANTITY", "IfcElementQuantity")}},
                 ))
-        # IFC2x3 does not define IfcSpatialElement (it uses
-        # IfcSpatialStructureElement), so filter by concrete spatial classes
-        # instead of asking an older schema about a newer abstract type.
         products = [
             item for item in model.by_type("IfcProduct")
             if item.is_a() not in SPATIAL_TYPES and item.is_a() != "IfcAnnotation"

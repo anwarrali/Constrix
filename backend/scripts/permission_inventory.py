@@ -1,28 +1,3 @@
-"""Generate the permission coverage report from the code itself.
-
-    python scripts/permission_inventory.py [--json out.json] [--markdown out.md]
-
-Run from `backend/` with the repository root as the parent directory. Nothing
-here is hand-maintained: every row comes from `app.core.permission_catalogue`,
-`app.core.role_templates` and a literal search of the sources for the code.
-
-What a row's classification means:
-
-* **enforced+tested** — referenced by backend runtime code (an enforcement
-  point), by the web client, and by at least one backend test.
-* **backend-only** — enforced and tested on the server, no web-client
-  reference. Fine for codes the web client never needs to ask about
-  (mobile-only, AI tool layer, background work).
-* **untested** — enforced, but no test mentions the code.
-* **ui-only** — the web client reads it, no backend code does: the screen
-  promises something the server does not check. A defect.
-* **unused** — registered and nobody reads it. A defect, or a code to retire.
-
-A literal search can miss a code assembled at runtime; anything classified
-`ui-only` or `unused` is investigated by hand before it is called a defect —
-see docs/PERMISSION_COVERAGE.md.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -38,7 +13,6 @@ sys.path.insert(0, str(BACKEND))
 from app.core.permission_catalogue import CATALOGUE  # noqa: E402
 from app.core.role_templates import LEGACY_CONSULTANT_TEMPLATE, TEMPLATES  # noqa: E402
 
-#: Files that *declare* codes rather than check them.
 DECLARING = {
     "app/core/permission_catalogue.py",
     "app/core/role_templates.py",
@@ -79,20 +53,11 @@ PREFIX = re.compile(r"""^(\w+)\s*=\s*APIRouter\(.*?prefix\s*=\s*["']([^"']*)""")
 
 
 def _operations(code: str, files: dict[str, str]) -> list[str]:
-    """Where the check runs: `METHOD /path (function)` in a router, else `module.function`.
-
-    Each literal hit is attributed to the top-level function containing it;
-    for a router function, every route decorator on it is listed with the
-    router's prefix. A hit in a helper is attributed to the helper — the
-    callers of that helper are not chased, so read those rows as "checked in
-    this helper", not as "every endpoint using it".
-    """
     needle = re.compile(r"""["'`]""" + re.escape(code) + r"""["'`]""")
     found: set[str] = set()
     for name, text in files.items():
         lines = text.splitlines()
         prefixes = {m.group(1): m.group(2) for m in map(PREFIX.match, lines) if m}
-        # constants such as `VIEW = "site_report.view"` make the constant the needle too
         consts = [m.group(1) for m in re.finditer(
             r"""^([A-Z_]+)\s*=\s*["']""" + re.escape(code) + r"""["']""", text, re.M)]
         pattern = needle if not consts else re.compile(
@@ -123,7 +88,6 @@ def _operations(code: str, files: dict[str, str]) -> list[str]:
 
 
 def _ifc_verb_operations(code: str, files: dict[str, str]) -> list[str]:
-    """IFC endpoints name a verb (`can_ifc(..., "COMPARE")`); `ifc_policy` maps it to the code."""
     from app.services.ifc_policy import IFC_VERB_PERMISSION
 
     verbs = [verb for verb, mapped in IFC_VERB_PERMISSION.items() if mapped == code]
@@ -172,8 +136,6 @@ def build() -> list[dict]:
             "office_only": item.office_only,
             "never_external": item.never_external,
             "default_roles": sorted(t.code for t in templates if item.code in t.permissions()),
-            # Every catalogue code can be granted or denied per person; the
-            # never-external wall and the admin lock bound what an override does.
             "user_override": (
                 "grant/deny"
                 + ("; deny refused on the office administrator" if item.admin_locked else "")

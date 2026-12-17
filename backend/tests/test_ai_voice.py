@@ -243,17 +243,6 @@ class StructuredConstructionAnalysisTests(TestCase):
 
 
 class VoiceCapabilityPermissionTests(TestCase):
-    """Voice no longer decides authorization; it names the permission.
-
-    These used to assert what four coarse role names could do. That question
-    has no answer any more — roles are configurable, so whether somebody may
-    update progress depends on their role's permissions and the project they
-    are on, which `is_available` resolves against the real authorization
-    service. What is worth pinning here is the wiring: every capability maps to
-    a real catalogue permission, and the mapping is the one the equivalent
-    screen uses.
-    """
-
     def test_every_capability_names_a_real_permission(self):
         from app.core.permission_catalogue import BY_CODE
         from app.services.voice_capabilities import CAPABILITIES
@@ -275,9 +264,6 @@ class VoiceCapabilityPermissionTests(TestCase):
         )
 
     def test_field_evidence_is_governed_by_the_field_evidence_permission(self):
-        # Was reserved for the Worker role. It is now the permission a Site
-        # Engineer holds, which is the whole of the worker-removal change as it
-        # reaches Voice.
         self.assertEqual(
             permission_for_action(SuggestedActionType.CREATE_FIELD_SUBMISSION),
             "field_evidence.submit",
@@ -331,12 +317,6 @@ class VoiceSiteReportDraftTests(TestCase):
         self.assertEqual(update.call_args.kwargs["progress_percentage"], 65)
 
     def test_execution_is_refused_without_the_governing_permission(self):
-        """Was "a worker cannot apply official progress".
-
-        The rule that test protected is intact and now stated in the terms that
-        survive the redesign: whoever is speaking, execution goes ahead only if
-        they hold the permission the capability names, on that project.
-        """
         user = SimpleNamespace(
             id=uuid4(), status=UserStatus.ACTIVE,
             full_name="Speaker", org_role_id=None, is_internal=True,
@@ -422,11 +402,6 @@ class VoiceSiteReportDraftTests(TestCase):
             )
 
     def test_an_external_participant_speaks_only_about_their_own_task(self):
-        """Was the worker case; the narrowing survives as an external one.
-
-        Somebody from a contractor may dictate about work they hold and not
-        about the rest of the project.
-        """
         outsider = SimpleNamespace(
             id=uuid4(), status=UserStatus.ACTIVE,
             org_role_id=None, is_internal=False,

@@ -1,9 +1,3 @@
-"""Transactional domain-event envelope and durable handler deliveries.
-
-Revision ID: f2b4d6e8a901
-Revises: i6f3a9c4d170
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -39,10 +33,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_domain_events_causation_id", "domain_events", ["causation_id"])
 
-    # The previous application had no durable worker. A historical PENDING row
-    # may carry a pre-contract payload and must not be replayed as though it had
-    # been emitted under schema version 1. Preserve it for audit explicitly;
-    # only events committed after this migration enter the new queue.
     op.execute(sa.text(
         "UPDATE domain_events "
         "SET status = 'LEGACY_SKIPPED', processed_at = COALESCE(processed_at, now()), "

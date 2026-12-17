@@ -1,8 +1,3 @@
-"""Project-scoped Consultant Engineer review workspace.
-
-The task endpoints own state transitions.  This router provides read models for
-the supervision dashboard and review workspace without duplicating task state.
-"""
 from __future__ import annotations
 
 import json
@@ -34,7 +29,6 @@ HISTORY_REVIEW_STATUSES = {"approved", "rejected"}
 
 
 def _membership_or_403(db: Session, user: User, project_id: uuid.UUID) -> tuple[Project, ProjectMember]:
-    # The review queue belongs to whoever reviews work on this project.
     if not has_permission(db, user, "task.review", project_id):
         raise HTTPException(status_code=403, detail="You are not a reviewer on this project")
     project = db.get(Project, project_id)
@@ -346,9 +340,6 @@ def review_detail(
         "submissionEvidence": _evidence(review),
         "currentTaskEvidence": [
             {
-                # Hand-built rather than serialized through `AttachmentOut`,
-                # which is why withdrawing `fileUrl` from that schema did not
-                # reach here. Same rule, stated again: a route, never a location.
                 "id": str(item.id), "filename": item.original_filename,
                 "downloadUrl": item.download_url,
                 "mimeType": item.mime_type, "fileSizeBytes": item.file_size_bytes,

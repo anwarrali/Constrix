@@ -1,10 +1,3 @@
-"""Sharing project entities as messages — "Forward" / "Ask for Opinion".
-
-The central guarantee under test is that sharing is *communication*: it
-creates a Message and nothing else, so the shared entity's ownership,
-assignee, status and verification state are all unchanged afterwards.
-"""
-
 from datetime import date
 from uuid import uuid4
 
@@ -63,13 +56,6 @@ def world(db):
     people = {
         "manager": user("SharePm", "project_manager"),
         "owner": user("ShareOwner", "client_representative"),
-        # Office staff, not contractor-side. What this suite is about is
-        # *sharing an item as a message* between two engineers on a project;
-        # the `main_contractor` affiliation these carried made them external
-        # participants under the redesign, so deny-by-default document scope
-        # correctly refused the share and the test failed for a reason that had
-        # nothing to do with sharing. `contractor_rep` keeps the affiliation
-        # deliberately — it is the one that exists to be an outside party.
         "engineer_a": user("ShareEngineerA", "engineer"),
         "engineer_b": user("ShareEngineerB", "engineer"),
         "contractor_rep": user("ShareContractorRep", "contractor_representative"),
@@ -86,8 +72,6 @@ def world(db):
     db.flush()
     for person in (people["manager"], people["engineer_a"], people["engineer_b"]):
         db.add(ProjectMember(project_id=project.id, user_id=person.id, is_active=True))
-    # On the project for an outside firm. Deny-by-default means they read
-    # no documents on it until something is shared with their party.
     contractor_party = ProjectParty(
         project_id=project.id, kind="MAIN_CONTRACTOR",
         display_name=f"Sharing Contractor {suffix}", is_primary=True,
@@ -175,8 +159,6 @@ def _share(db, actor, entity_type, entity_id, recipient, note=None):
     )
 
 
-# --- Issue: the required integration -----------------------------------------
-
 def test_sharing_an_issue_delivers_its_context_to_the_recipient(db, world):
     result = _share(db, world["engineer_a"], "ISSUE", world["issue"].id, world["engineer_b"],
                     note="Can you review this and give me your opinion?")
@@ -190,7 +172,7 @@ def test_sharing_an_issue_delivers_its_context_to_the_recipient(db, world):
     assert world["issue"].title in content
     assert world["project"].name in content
     assert "Open" in content and "High" in content
-    assert world["engineer_a"].full_name in content       # original owner
+    assert world["engineer_a"].full_name in content
     assert "Can you review this and give me your opinion?" in content
 
 
@@ -214,8 +196,6 @@ def test_sharing_is_recorded_in_the_audit_log(db, world):
     assert audit is not None and audit.action == "entity_shared"
 
 
-# --- Ownership / state must never change (the critical guarantee) ------------
-
 def test_sharing_an_issue_does_not_transfer_ownership_or_change_status(db, world):
     issue = world["issue"]
     _share(db, world["engineer_a"], "ISSUE", issue.id, world["engineer_b"],
@@ -225,15 +205,11 @@ def test_sharing_an_issue_does_not_transfer_ownership_or_change_status(db, world
     assert issue.raised_by_id == world["engineer_a"].id
     assert issue.assigned_to_id is None
     assert issue.status == IssueStatus.OPEN
-    # and no duplicate issue was created as a side effect of sharing
     assert db.query(Issue).filter(Issue.project_id == world["project"].id).count() == 1
 
 
 def test_sharing_a_task_does_not_change_the_assignee(db, world):
     task = world["task"]
-    # Shared to the task's own assignee, who can access it under the existing
-    # task rules — see `test_a_task_cannot_be_shared_to_an_unassigned_engineer`
-    # for why an arbitrary engineer is not a valid recipient here.
     _share(db, world["manager"], "TASK", task.id, world["engineer_a"],
            note="Opinion please")
     db.commit()
@@ -243,14 +219,6 @@ def test_sharing_a_task_does_not_change_the_assignee(db, world):
 
 
 def test_a_task_cannot_be_shared_to_an_unassigned_engineer(db, world):
-    """Documents the boundary this feature deliberately does not cross.
-
-    `can_access_context` restricts a main-contractor Engineer to the tasks
-    assigned to them. Sharing therefore cannot be used to show an unassigned
-    Engineer a task they could not open themselves — consulting them requires
-    widening that existing rule, which is out of scope here rather than
-    something sharing may quietly override.
-    """
     with pytest.raises(HTTPException) as error:
         _share(db, world["manager"], "TASK", world["task"].id, world["engineer_b"])
     assert error.value.status_code == 403
@@ -288,10 +256,7 @@ def test_sharing_a_document_does_not_modify_it(db, world):
     assert document.uploaded_by_id == world["manager"].id
 
 
-
 @pytest.mark.parametrize("entity_key,entity_type,expected,recipient_key", [
-    # The Task row goes to its own assignee: an unassigned Engineer legitimately
-    # cannot access it (see test_a_task_cannot_be_shared_to_an_unassigned_engineer).
     ("task", "TASK", "Shared Task", "engineer_a"),
     ("report", "SITE_REPORT", "Shared Site Report", "engineer_b"),
     ("change", "DESIGN_CHANGE", "Shared Design Change", "engineer_b"),
@@ -308,8 +273,6 @@ def test_each_supported_entity_produces_a_context_summary(
     assert message["shared_entity_type"] == entity_type
     assert message["shared_entity_id"] == world[entity_key].id
 
-
-# --- Permissions and project isolation ---------------------------------------
 
 def test_cannot_share_to_a_user_outside_the_project(db, world):
     with pytest.raises(HTTPException) as error:
@@ -330,13 +293,6 @@ def test_cannot_use_sharing_to_leak_into_an_unrelated_project(db, world):
 
 
 def test_a_user_without_access_to_the_entity_cannot_share_it(db, world):
-    """Sharing must not become a second, softer read path.
-
-    Was written with a Worker, whom the entity rules excluded. The person who
-    now stands for "on the project but not entitled to this" is a contractor's
-    representative, and the property is the same: you cannot pass on what you
-    were not given.
-    """
     with pytest.raises(HTTPException) as error:
         _share(db, world["contractor_rep"], "DOCUMENT", world["document"].id,
                world["manager"])
@@ -344,11 +300,6 @@ def test_a_user_without_access_to_the_entity_cannot_share_it(db, world):
 
 
 def test_a_recipient_who_cannot_access_the_entity_is_rejected(db, world):
-    """Sharing to somebody must not hand them what they may not open.
-
-    An external participant reads a document only once it has been shared with
-    their party. Forwarding one to them personally must not route around that.
-    """
     with pytest.raises(HTTPException) as error:
         _share(db, world["manager"], "DOCUMENT", world["document"].id,
                world["contractor_rep"])
@@ -381,8 +332,6 @@ def test_sharing_requires_at_least_one_recipient(world):
         ShareEntityCreate(entity_type="ISSUE", entity_id=world["issue"].id, recipient_ids=[])
 
 
-# --- Consultation: the recipient can reply without taking anything over ------
-
 def test_the_recipient_can_reply_in_the_shared_thread(db, world):
     from app.api.messages import send_conversation_message
     from app.schemas.message import MessageSend
@@ -396,8 +345,6 @@ def test_the_recipient_can_reply_in_the_shared_thread(db, world):
     )
     db.commit()
     assert reply.sender_id == world["engineer_b"].id
-    # Replying is ordinary messaging — it carries no entity share of its own
-    # and, crucially, still changes nothing about the issue.
     assert reply.shared_entity_type is None
     db.refresh(world["issue"])
     assert world["issue"].raised_by_id == world["engineer_a"].id

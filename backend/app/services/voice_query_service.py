@@ -1,28 +1,3 @@
-"""Answering an engineer's question from the project record.
-
-The division of labour here is the whole point of the module. The language
-model decides *what was asked* — a topic and, when relevant, which task the
-speaker meant. This module decides *what is true*, by reading the same
-authorization-scoped rows the rest of the application reads. The model never
-narrates a task's status, because a fluent sentence about a percentage that
-does not exist is worse than no answer at all.
-
-Two consequences follow, and both are deliberate:
-
-  * **No second provider call.** A question is answered from `authorized_voice_tasks`
-    and the task graph already loaded for context, so the read path costs a few
-    database queries rather than another round trip to OpenAI. Asking "شو ضايل
-    علينا؟" should feel like reading a screen, not like waiting for an AI.
-
-  * **No mutation, ever.** Nothing in this module writes. That is what makes it
-    safe to skip the confirmation step: there is nothing to confirm, because a
-    question cannot change project data. The confirmation model is untouched
-    for everything that can.
-
-Answers are produced in both Arabic and English and the caller picks; task
-names, codes and identifiers are never translated.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -43,34 +18,19 @@ from app.services.voice_task_matcher import (
     match_task,
 )
 
-#: A question about one task cannot be answered until we know which task. Below
-#: this the matcher's best guess is not trustworthy enough to answer *as fact*,
-#: so the caller offers candidates instead. Higher than the action-path
-#: threshold on purpose: a wrong answer is quieter than a wrong mutation and
-#: therefore likelier to be believed.
 ANSWER_RESOLVE_CONFIDENCE = 0.55
 
-#: Long lists stop being answers and start being screens to read.
 MAX_LISTED_TASKS = 6
 
 
 @dataclass(frozen=True)
 class VoiceAnswer:
-    """A spoken-question answer, in both languages plus the data behind it."""
-
     topic: str
     text_en: str
     text_ar: str
-    #: Structured facts the UI may render instead of, or beside, the sentence.
     data: dict = field(default_factory=dict)
-    #: Set when the topic needed a task and more than one plausibly matched.
     candidates: list[TaskMatch] = field(default_factory=list)
-    #: The sentence actually said to the engineer, phrased for *their* question
-    #: and in the language they spoke. Empty until the caller composes it, at
-    #: which point `as_dict` prefers it over the topic template. The templates
-    #: stay as the fallback: they are always correct and never fail.
     spoken_text: str = ""
-    #: "ar" or "en" — the language the engineer used, not the UI's locale.
     language: str = ""
 
     @property
@@ -88,8 +48,6 @@ class VoiceAnswer:
             "topic": self.topic,
             "textEn": self.text_en,
             "textAr": self.text_ar,
-            # One field the client can render without knowing anything about
-            # how it was produced, already in the right language.
             "text": self.spoken_text or self.text_for(language),
             "language": language,
             "data": self.data,
@@ -97,8 +55,6 @@ class VoiceAnswer:
         }
 
 
-#: Task status → (English, Arabic). Kept beside the answers rather than in the
-#: enum because these are conversational words, not the UI's status chips.
 _STATUS_WORDS: dict[str, tuple[str, str]] = {
     "BACKLOG": ("in the backlog", "في قائمة الانتظار"),
     "TODO": ("not started yet", "لم تبدأ بعد"),
@@ -112,9 +68,6 @@ _STATUS_WORDS: dict[str, tuple[str, str]] = {
 
 
 def _status_words(task: Task) -> tuple[str, str]:
-    # `TaskStatus` values are lowercase ("done", "in_progress"); the keys above
-    # are the enum *names*. Folding here keeps the table readable and stops a
-    # silent fallback to "recorded" for every status.
     return _STATUS_WORDS.get(_status_name(task), ("recorded", "مسجلة"))
 
 
@@ -135,9 +88,6 @@ def _join(labels: list[str], *, arabic: bool) -> str:
     return separator.join(labels)
 
 
-#: Reasoning topics: several facts read together and explained, with a
-#: recommendation where the data supports one. Project-scoped, so they never
-#: ask which task is meant.
 REASONING_TOPICS = {
     VoiceQueryTopic.WHY_BLOCKED,
     VoiceQueryTopic.WHY_DELAYED,
@@ -145,7 +95,6 @@ REASONING_TOPICS = {
     VoiceQueryTopic.RECOMMENDED_NEXT_STEP,
 }
 
-#: Topics that are about the project as a whole and must never ask "which task?".
 PROJECT_LEVEL_TOPICS = {
     VoiceQueryTopic.NEXT_TASK,
     VoiceQueryTopic.REMAINING_TASKS,
@@ -158,16 +107,11 @@ PROJECT_LEVEL_TOPICS = {
     VoiceQueryTopic.REPORT_READINESS,
 }
 
-#: Site reports are read from the site-report record itself, never from the
-#: task graph. Kept in their own set rather than folded into the project-level
-#: ones because they need a different query, a different authorization scope,
-#: and an answer that says which document it came from.
 SITE_REPORT_TOPICS = {
     VoiceQueryTopic.LATEST_SITE_REPORT,
     VoiceQueryTopic.SITE_REPORTS,
 }
 
-#: Topics that genuinely need one task before they mean anything.
 TASK_LEVEL_TOPICS = {
     VoiceQueryTopic.TASK_STATUS,
     VoiceQueryTopic.TASK_PROGRESS,
@@ -178,24 +122,11 @@ TASK_LEVEL_TOPICS = {
 }
 
 
-#: A fact pack is read aloud, not scrolled. Past this many tasks the list stops
-#: informing the answer and starts costing latency and tokens.
 MAX_FACT_TASKS = 30
 MAX_FACT_ISSUES = 8
 
 
 def project_snapshot(db: Session, *, project_id, tasks: list[Task]) -> dict:
-    """Everything true about this project that a spoken question might need.
-
-    This is what makes one retrieval able to serve many different questions.
-    The topic decides which *shape* of answer the templates produce; the
-    snapshot lets the phrasing model answer what was actually asked — "كم مهمة
-    خلصت؟" and "شو المهام اللي لسه ضايلة؟" and "شو وضع المشروع؟" are three
-    different answers over one read of the same rows.
-
-    Deliberately facts only: counts, names, statuses, dates. No opinion, no
-    ranking, nothing derived that the caller could not check against a screen.
-    """
     project = db.get(Project, project_id)
     today = datetime.now(timezone.utc).date()
     done = [task for task in tasks if task.status == TaskStatus.DONE]
@@ -264,16 +195,6 @@ def answer_query(
     tasks: list[Task],
     spoken: str | None = None,
 ) -> VoiceAnswer | None:
-    """Answer one question, or return None when this module cannot.
-
-    `tasks` is the caller's already-authorized list. This function never widens
-    it, so a question can only ever be answered about work the speaker may
-    already see.
-
-    Returning `None` is a real outcome, not a failure: it means the pipeline
-    should fall back to asking a short clarifying question rather than
-    inventing either an answer or an action.
-    """
     topic = query.topic
     if topic == VoiceQueryTopic.UNKNOWN:
         return None
@@ -291,10 +212,6 @@ def answer_query(
 
     if topic in TASK_LEVEL_TOPICS:
         reference = query.task_reference or spoken
-        # "مين مسؤول عن المهمة السادسة؟" names a task by its position, which no
-        # amount of word matching can see: the sixth task's words are "Order
-        # electrical materials". The action path has resolved positions since
-        # v2.3; a question deserves the same answer to the same phrase.
         positioned = match_by_position(reference, tasks) or match_by_position(
             spoken, tasks
         )
@@ -302,8 +219,6 @@ def answer_query(
             return _answer_task_question(db, task=positioned, topic=topic, tasks=tasks)
         outcome = match_task(reference, tasks, limit=MAX_CANDIDATES)
         if not outcome.is_resolved or outcome.confidence < ANSWER_RESOLVE_CONFIDENCE:
-            # Only now is "which task do you mean?" the right response — the
-            # question is genuinely about one task and more than one fits.
             return VoiceAnswer(
                 topic=topic.value,
                 text_en="",
@@ -320,9 +235,6 @@ def answer_query(
     return None
 
 
-
-#: Review state → (English, Arabic). The stored values are the strings the
-#: site-report API writes; anything else is shown as filed rather than guessed.
 _REVIEW_WORDS: dict[str, tuple[str, str]] = {
     "draft": ("still a draft", "لسه مسودة"),
     "submitted": ("submitted", "مرفوع"),
@@ -332,13 +244,6 @@ _REVIEW_WORDS: dict[str, tuple[str, str]] = {
 
 
 def _report_body(report) -> str:
-    """The report's own words, in the order the form asks for them.
-
-    A site report is several free-text fields and any of them may be the only
-    one filled in. Reading them in form order and taking the first that has
-    content is what makes "شو كان آخر تقرير؟" answerable for a report whose
-    author wrote everything under *work completed* and left the summary empty.
-    """
     for value in (
         report.summary_text,
         report.work_completed,
@@ -352,7 +257,6 @@ def _report_body(report) -> str:
 
 
 def _report_facts(db: Session, report) -> dict:
-    """One site report, reduced to what an answer may state."""
     author = db.get(User, report.submitted_by_id) if report.submitted_by_id else None
     status = str(report.review_status or "").lower()
     return {
@@ -376,28 +280,12 @@ def _report_facts(db: Session, report) -> dict:
 def _answer_site_report_question(
     db: Session, *, user: User, project_id, topic: VoiceQueryTopic
 ) -> VoiceAnswer | None:
-    """Answer from the filed site reports, and say that is where it came from.
-
-    This is the whole point of the topic existing. "اعطيني آخر تقرير موقع" used
-    to land on PROJECT_PROGRESS or REPORT_READINESS — the only nearby topics —
-    and came back as a project summary or as a readiness count. Both were
-    truthful and neither was the document that was asked for, and an assistant
-    that answers a different question confidently is worse than one that says
-    it has nothing.
-
-    So the reply always names the record: its date, who filed it, and its
-    review state. A project summary never carries those, which is what makes
-    the two answers impossible to confuse.
-    """
     from app.services.voice_analysis_authorization import authorized_site_reports
     from app.services.voice_dates import describe_date
 
     limit = 1 if topic == VoiceQueryTopic.LATEST_SITE_REPORT else MAX_LISTED_TASKS
     reports = authorized_site_reports(db, user, project_id, limit=limit)
     if not reports:
-        # Said as "there is no site report", never as "I could not find that
-        # information": an empty record is a fact about the project, and the
-        # engineer should not be left wondering whether the assistant looked.
         return VoiceAnswer(
             topic=topic.value,
             text_en="There are no site reports filed on this project yet.",
@@ -469,7 +357,6 @@ def _answer_site_report_question(
     )
 
 
-
 def _answer_task_question(
     db: Session, *, task: Task, topic: VoiceQueryTopic, tasks: list[Task]
 ) -> VoiceAnswer:
@@ -534,7 +421,6 @@ def _answer_task_question(
             data=data,
         )
 
-    # TASK_BLOCKERS and TASK_NEXT_STEP both reason over the dependency graph.
     incomplete = _incomplete_dependencies(task, tasks)
     data["blockers"] = [
         {"taskId": str(item.id), "taskCode": item.task_code, "name": item.name}
@@ -570,7 +456,6 @@ def _answer_task_question(
             data=data,
         )
 
-    # TASK_NEXT_STEP — what the workflow expects after this task.
     successors = [
         other
         for other in tasks
@@ -604,7 +489,6 @@ def _answer_task_question(
 
 
 def _incomplete_dependencies(task: Task, tasks: list[Task]) -> list[Task]:
-    """Predecessors that are not Done, restricted to tasks the user can see."""
     visible = {item.id: item for item in tasks}
     blockers: list[Task] = []
     for edge in task.dependencies:
@@ -612,7 +496,6 @@ def _incomplete_dependencies(task: Task, tasks: list[Task]) -> list[Task]:
         if predecessor is not None and predecessor.status != TaskStatus.DONE:
             blockers.append(predecessor)
     return blockers
-
 
 
 def _answer_project_question(
@@ -691,8 +574,6 @@ def _answer_project_question(
         return listed(blocked, "tasks blocked", "مهام متوقفة")
 
     if topic == VoiceQueryTopic.NEXT_TASK:
-        # "Next" means the first task nothing is holding up — dependency order,
-        # not merely the next row.
         ready = [
             task for task in tasks
             if task.status in {TaskStatus.TODO, TaskStatus.BACKLOG}
@@ -744,8 +625,6 @@ def _answer_project_question(
         )
 
     if topic == VoiceQueryTopic.OPEN_ISSUES:
-        # Both terminal states count as closed; only RESOLVED was excluded at
-        # first, which would have reported long-closed issues as open.
         issues = db.query(Issue).filter(
             Issue.project_id == project_id,
             Issue.status.notin_([IssueStatus.RESOLVED, IssueStatus.CLOSED]),
@@ -773,8 +652,6 @@ def _answer_project_question(
             data=data,
         )
 
-    # REPORT_READINESS — the same threshold the report-readiness endpoint uses,
-    # read here rather than duplicated so both surfaces agree.
     from app.models.voice_action import VoiceExecutionLog
     from app.models.voice_analysis import VoiceAnalysis
 
@@ -805,9 +682,7 @@ def _answer_project_question(
     )
 
 
-
 def _overdue(tasks: list[Task]) -> list[Task]:
-    """Open work whose planned end date has passed."""
     today = datetime.now(timezone.utc).date()
     return [
         task for task in tasks
@@ -820,17 +695,6 @@ def _overdue(tasks: list[Task]) -> list[Task]:
 def _answer_reasoning(
     db: Session, *, project_id, topic: VoiceQueryTopic, tasks: list[Task]
 ) -> VoiceAnswer:
-    """Explain, rather than report.
-
-    Everything here reads the same authorized rows a status answer reads; the
-    difference is that it combines them. "ليش ما بنقدر نبدأ؟" is answered by the
-    dependency graph plus the open issues plus the schedule, not by any single
-    column, and an answer quoting only one of them would be true and useless.
-
-    Recommendations are offered only where the data supports one, and they name
-    the specific thing to clear. An assistant that ends every answer with
-    generic advice teaches people to stop reading the advice.
-    """
     open_tasks = [
         task for task in tasks
         if task.status not in {TaskStatus.DONE, TaskStatus.CANCELLED}
@@ -910,9 +774,6 @@ def _answer_reasoning(
             data=data,
         )
 
-    # PRIORITY_FOCUS and RECOMMENDED_NEXT_STEP: what to do next, and why that.
-    # Ordered by what actually costs the project most: work already late, then
-    # work holding other work up, then work simply ready to begin.
     if late:
         target = late[0]
         return VoiceAnswer(

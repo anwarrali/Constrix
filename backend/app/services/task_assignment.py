@@ -1,17 +1,3 @@
-"""Who may be given a task on a project, and who may review work on it.
-
-One rule each, used by every path that assigns — the tasks API, project
-setup, the voice assistant and the pickers that feed them — so that a
-candidate offered anywhere is never one an endpoint then refuses.
-
-It used to be a set of retired enum values — Engineer, Consultant, and the
-project's own Project Manager — checked against both the membership's
-`role_on_project` and the account's `users.role`. Neither column could say
-anything about a role an office had created. The rule now asks what the
-assignment actually requires: somebody on this project who may record
-progress on work, which is `task.update_progress`.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -31,7 +17,6 @@ NOT_A_REVIEWER = "Every reviewer must be an active office member of this project
 def assignee_refusal(
     db: Session, project_id: uuid.UUID, membership: ProjectMember | None, user: User | None
 ) -> str | None:
-    """Why this person cannot hold a task here, or None if they can."""
     if (
         membership is None
         or not membership.is_active
@@ -47,11 +32,6 @@ def assignee_refusal(
 def reviewer_refusal(
     db: Session, project_id: uuid.UUID, membership: ProjectMember | None, user: User | None
 ) -> str | None:
-    """Why this person cannot be named a reviewer here, or None if they can.
-
-    Office staff only — naming a reviewer is naming who carries the office's
-    review authority on this project — and they must hold `task.review` on it.
-    """
     if (
         membership is None
         or not membership.is_active

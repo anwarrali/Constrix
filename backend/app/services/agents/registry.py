@@ -1,18 +1,3 @@
-"""The agents. Fixed set, declared here and nowhere else.
-
-Five deterministic rule agents, plus the optional LLM-backed Project
-Intelligence Agent (`AI_REASONING_AGENT_ENABLED`).
-
-Each row states the whole of what an agent may do: the tools it holds, the
-permission its caller needs, the engine name its findings carry, and the domain
-events that should eventually wake it. Nothing is discovered at runtime.
-
-The tool grants are deliberately narrow. An agent is given what its
-responsibility needs and nothing more, so a prompt injection or a coding
-mistake in one analyzer cannot reach data that agent was never meant to see —
-the Schedule Risk Agent holds no document tools at all.
-"""
-
 from __future__ import annotations
 
 from app.core.config import settings
@@ -113,7 +98,6 @@ PROJECT_INTELLIGENCE_AGENT = AgentSpec(
     analyzer=intelligence.project_intelligence_agent,
 )
 
-#: The deterministic agents. Always on.
 RULE_AGENTS: tuple[AgentSpec, ...] = (
     SITE_REPORT_AGENT,
     DOCUMENT_CONSISTENCY_AGENT,
@@ -122,8 +106,6 @@ RULE_AGENTS: tuple[AgentSpec, ...] = (
     SCHEDULE_RISK_AGENT,
 )
 
-#: The agents that run. The reasoning agent sends project data to the model
-#: provider, so it joins only when an operator turns it on.
 AGENTS: tuple[AgentSpec, ...] = RULE_AGENTS + (
     (PROJECT_INTELLIGENCE_AGENT,) if settings.AI_REASONING_AGENT_ENABLED else ()
 )

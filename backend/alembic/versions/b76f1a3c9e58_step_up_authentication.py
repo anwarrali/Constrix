@@ -1,8 +1,3 @@
-"""step-up authentication: OTP challenges, step-up grants, rate limit counters
-
-Revision ID: b76f1a3c9e58
-Revises: a65e9c8d4b27
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -33,7 +28,6 @@ def upgrade() -> None:
         sa.Column("user_id", postgresql.UUID(as_uuid=True),
                   sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("purpose", sa.String(60), nullable=False),
-        # HMAC-SHA256 digest of the code under the server secret — never the code.
         sa.Column("code_hash", sa.String(128), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),

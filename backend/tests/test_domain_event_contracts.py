@@ -1,5 +1,3 @@
-"""Versioned event-envelope and payload allow-list contracts."""
-
 from __future__ import annotations
 
 import json

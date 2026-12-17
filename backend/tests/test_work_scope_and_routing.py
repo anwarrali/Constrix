@@ -1,22 +1,3 @@
-"""The three concepts the retired affiliation helpers encoded, and their tests.
-
-Stage 1 of the redesign replaced `is_main_contractor_engineer` and
-`is_consultant_engineer` — 78 call sites across 19 files — with three ideas in
-`app.services.work_scope`: what work you can see, which disciplines narrow your
-view, and what responsibility you carry on a project. Stage 6 used the third to
-route agent findings.
-
-The tests here pin the properties that replaced the role names, and in
-particular the two that are *stronger* than what they replaced:
-
-  * an external participant holds none of the office's own authority, enforced
-    in the resolution rather than by a guard each endpoint had to remember;
-  * task visibility is a union — assigned work *and* reviewed work — where the
-    retired code branched and gave you one or the other.
-
-Everything runs in a transaction against the real database and is rolled back.
-"""
-
 from __future__ import annotations
 
 from datetime import date
@@ -61,7 +42,6 @@ def db():
 
 @pytest.fixture()
 def office(db):
-    """An office project with staff of several disciplines and a contractor."""
     suffix = uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -157,7 +137,6 @@ def office(db):
     civil_task.assignees.append(doer)
     db.flush()
 
-    # The reviewer is the named mechanical reviewer on this project.
     db.add(ProjectConsultantReviewer(
         project_id=project.id, user_id=reviewer.id, discipline="mechanical",
     ))
@@ -173,7 +152,6 @@ def office(db):
     }
 
 
-
 OFFICE_AUTHORITY = (
     "task.review", "design_change.approve", "cost_validation.review",
     "field_evidence.verify", "site_report.verify", "issue.resolve",
@@ -182,28 +160,12 @@ OFFICE_AUTHORITY = (
 
 
 def test_an_external_participant_holds_none_of_the_office_authority(db, office):
-    """The rule the retired `is_consultant_engineer` guards were protecting.
-
-    A contractor's engineer used to *hold* `design_change.approve` — the
-    catalogue gave it to every Engineer — and was stopped only by a guard
-    repeated at each endpoint. Any endpoint that forgot the guard was a hole.
-    Now they do not hold it at all.
-    """
     granted = effective_permissions(db, office["contractor_person"], office["project"].id)
     for code in OFFICE_AUTHORITY:
         assert code not in granted, code
 
 
 def test_an_override_cannot_give_an_external_participant_certification(db, office):
-    """The wall: approving work is the office putting its name to it.
-
-    `issue.resolve` used to be asserted here alongside these two, on the
-    reasoning that everything `office_only` was equally unreachable. It is not
-    on the wall any more — closing an issue is office *work*, and an office that
-    wants its main contractor to close issues on their own scope is describing
-    a real arrangement rather than a mistake. What must never move is
-    certification, which is what this asserts.
-    """
     person = office["contractor_person"]
     for code in ("design_change.approve", "task.review"):
         db.add(UserPermissionOverride(
@@ -216,13 +178,6 @@ def test_an_override_cannot_give_an_external_participant_certification(db, offic
 
 
 def test_office_work_reaches_an_external_participant_only_by_decision(db, office):
-    """The default and the delegation, asserted together.
-
-    Nothing on the delegable list arrives through a role — that is what stops a
-    re-permissioned template quietly handing a contractor the office's work.
-    An explicit, project-scoped grant does reach them, because refusing it
-    would be the platform overruling the office about its own project.
-    """
     person = office["contractor_person"]
     project_id = office["project"].id
 
@@ -238,12 +193,10 @@ def test_office_work_reaches_an_external_participant_only_by_decision(db, office
     assert has_permission(db, person, "issue.resolve", project_id), (
         "a deliberate grant takes effect"
     )
-    # And it carries nothing else with it.
     assert not has_permission(db, person, "task.review", project_id)
 
 
 def test_office_staff_keep_that_authority(db, office):
-    """The ceiling narrows outsiders and nobody else."""
     granted = effective_permissions(db, office["manager"], office["project"].id)
     assert "task.review" in granted
     assert "issue.resolve" in granted
@@ -251,11 +204,6 @@ def test_office_staff_keep_that_authority(db, office):
 
 
 def test_an_external_office_role_makes_the_account_external(db, office):
-    """Externality is the role's, and with it goes the office's authority.
-
-    A contractor's engineer must never approve the office's design changes —
-    what the retired affiliation guards existed to prevent.
-    """
     contractor = with_office_role(db, User(
         full_name="Contractor", email=f"contractor-{office['suffix']}@test.local",
         hashed_password="x", status=UserStatus.ACTIVE,
@@ -267,7 +215,6 @@ def test_an_external_office_role_makes_the_account_external(db, office):
 
 
 def test_an_internal_office_role_is_not_external(db, office):
-    """And the office's own people are not swept up with them."""
     person = with_office_role(db, User(
         full_name="Staff", email=f"staff-{office['suffix']}@test.local",
         hashed_password="x", status=UserStatus.ACTIVE,
@@ -277,14 +224,7 @@ def test_an_internal_office_role_is_not_external(db, office):
     assert rbac.is_external_participant(db, person, None) is False
 
 
-# Task scope: a union, not a branch
-
 def test_somebody_who_both_holds_and_reviews_work_sees_both(db, office):
-    """The case the retired either/or branching could not express.
-
-    A reviewer given a task of their own used to see the review queue *or*
-    their assignments depending on which affiliation branch they fell into.
-    """
     reviewer = office["reviewer"]
     office["civil_task"].assignees.append(reviewer)
     db.flush()
@@ -327,7 +267,6 @@ def test_an_external_participant_is_narrowed_to_their_own_work(db, office):
     assert visible == []
 
 
-
 def test_a_reviewer_is_narrowed_to_the_disciplines_they_cover(db, office):
     codes = work_scope.scoped_discipline_codes(
         db, office["reviewer"], office["project"].id
@@ -342,7 +281,6 @@ def test_office_staff_with_the_permission_are_not_narrowed(db, office):
 
 
 def test_covering_two_disciplines_widens_the_scope(db, office):
-    """The structure `EngineerProfile.discipline` could not express."""
     reviewer = office["reviewer"]
     rbac.set_user_disciplines(
         db, user=reviewer,
@@ -350,7 +288,6 @@ def test_covering_two_disciplines_widens_the_scope(db, office):
                         office["disciplines"]["electrical"].id],
         primary_id=office["disciplines"]["mechanical"].id,
     )
-    # Clear the project-level assignment so the profile-wide one answers.
     for row in db.query(ProjectMemberDiscipline).filter(
         ProjectMemberDiscipline.project_member_id.in_(
             db.query(ProjectMember.id).filter(
@@ -366,11 +303,9 @@ def test_covering_two_disciplines_widens_the_scope(db, office):
 
 
 def test_somebody_with_no_discipline_recorded_is_not_narrowed(db, office):
-    """Hiding the whole project from staff the office assigned is the worse failure."""
     assert work_scope.scoped_discipline_codes(
         db, office["doer"], office["project"].id
     ) is None
-
 
 
 def test_a_project_can_have_several_site_engineers_of_different_disciplines(db, office):
@@ -384,7 +319,6 @@ def test_a_project_can_have_several_site_engineers_of_different_disciplines(db, 
 
 
 def test_site_engineer_is_a_project_responsibility_not_a_role(db, office):
-    """The same role, one carrying site responsibility and one not."""
     assert work_scope.is_site_engineer(db, office["site_civil"], office["project"].id)
     assert not work_scope.is_site_engineer(db, office["doer"], office["project"].id)
 
@@ -404,7 +338,6 @@ def test_a_report_with_no_task_takes_the_reporter_s_single_discipline(db, office
 
 
 def test_a_report_from_somebody_covering_several_disciplines_is_left_open(db, office):
-    """Guessing which visit it was would be worse than saying nothing."""
     rbac.set_user_disciplines(
         db, user=office["site_civil"],
         discipline_ids=[office["disciplines"]["civil"].id,
@@ -421,7 +354,6 @@ def test_a_report_from_somebody_covering_several_disciplines_is_left_open(db, of
 
 
 def test_reports_from_several_site_engineers_are_distinguishable(db, office):
-    """The point of the column: one project, one day, three visits."""
     reports = []
     for person, task in (
         (office["site_civil"], office["civil_task"]),
@@ -443,12 +375,8 @@ def test_reports_from_several_site_engineers_are_distinguishable(db, office):
     assert reports[0].discipline_id != reports[1].discipline_id
 
 
-
 class _Insight:
-    """The two fields routing reads. A real AIInsight has many more."""
-
     def __init__(self, affected, project_id):
-        # Routing metadata with an explicit project and no restricted source.
         self.id = uuid4()
         self.project_id = project_id
         self.affected_json = affected
@@ -473,7 +401,6 @@ def test_a_finding_reaches_the_people_whose_discipline_it_is_about(db, office):
 
 
 def test_an_ifc_tagged_finding_is_matched_through_the_discipline_mapping(db, office):
-    """`PLUMBING` is not an office discipline; `mechanical` covers it."""
     from app.services.agents import finding_routing
 
     recipients = finding_routing.resolve(
@@ -497,7 +424,6 @@ def test_a_finding_about_no_particular_discipline_reaches_site_and_project(db, o
 
 
 def test_an_external_participant_is_never_told_about_a_finding(db, office):
-    """Agent findings are the office's own review material."""
     from app.services.agents import finding_routing
 
     for affected in ({}, {"disciplines": ["civil"]}, {"disciplines": ["PLUMBING"]}):
@@ -509,7 +435,6 @@ def test_an_external_participant_is_never_told_about_a_finding(db, office):
 
 
 def test_routing_never_reaches_somebody_who_could_not_open_the_finding(db, office):
-    """Eligibility first: a notification you would be refused is noise."""
     from app.services.agents import finding_routing
 
     for user_id in finding_routing.resolve(
@@ -521,7 +446,6 @@ def test_routing_never_reaches_somebody_who_could_not_open_the_finding(db, offic
 
 
 def test_the_accountable_principal_is_included_even_when_nobody_matches(db, office):
-    """An unrouted finding is worse than an imprecise one."""
     from app.services.agents import finding_routing
 
     recipients = finding_routing.resolve(

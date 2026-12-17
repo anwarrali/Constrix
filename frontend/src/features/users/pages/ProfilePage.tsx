@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useVocabulary } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
 import toast from "react-hot-toast";
@@ -28,10 +29,9 @@ const SPECIALIZATION_OPTIONS = [
 ];
 
 export const ProfilePage = () => {
-  // Sensitive operations may answer with a step-up challenge; `run` shows the
-  // shared verification dialog and replays the call once it is satisfied.
   const { run, dialog } = useStepUp();
   const { t } = useTranslation();
+  const vocabulary = useVocabulary();
   const { refreshUser, logout } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,7 +51,6 @@ export const ProfilePage = () => {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // A specialization belongs to office staff, and to anybody who already has one recorded.
   const canEditSpecialization = Boolean(profile?.engineerProfile) || profile?.isInternal !== false;
 
   const loadProfile = async () => {
@@ -80,12 +79,12 @@ export const ProfilePage = () => {
   const accountStatus = useMemo(() => {
     if (!profile) return [];
     return [
-      { label: "Status", value: profile.status || "unknown" },
-      { label: "Email Verified", value: profile.isEmailVerified ? "Yes" : "No" },
-      { label: "Invitation", value: profile.invitationAccepted ? "Accepted" : "Pending" },
-      { label: "Joined", value: profile.createdAt ? formatDate(profile.createdAt) : "-" },
+      { label: t("profile.status"), value: vocabulary.userStatus(profile.status || "unknown") },
+      { label: t("profile.emailVerified"), value: profile.isEmailVerified ? t("common.yes") : t("common.no") },
+      { label: t("profile.invitation"), value: profile.invitationAccepted ? t("profile.accepted") : t("userStatus.pending") },
+      { label: t("profile.joined"), value: profile.createdAt ? formatDate(profile.createdAt) : "-" },
     ];
-  }, [profile]);
+  }, [profile, t, vocabulary]);
 
   const handleSaveProfile = async () => {
     if (!fullName.trim() || !email.trim()) {
@@ -225,7 +224,7 @@ export const ProfilePage = () => {
               </div>
               <label className="btn-outline btn-sm mt-5 cursor-pointer">
                 <Camera size={14} />
-                {isUploadingAvatar ? "Uploading..." : "Change Photo"}
+                {isUploadingAvatar ? t("profile.uploading") : t("profile.changePhoto")}
                 <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" disabled={isUploadingAvatar} />
               </label>
             </div>
@@ -263,7 +262,7 @@ export const ProfilePage = () => {
                     label={t("profilePage.specialization")}
                     value={specialization}
                     onChange={(e) => setSpecialization(e.target.value as EngineerDiscipline)}
-                    options={SPECIALIZATION_OPTIONS}
+                    options={SPECIALIZATION_OPTIONS.map((option) => ({ ...option, label: vocabulary.discipline(option.value) }))}
                   />
                   <Input label={t("profilePage.license_number")} value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
                   <Input
@@ -338,12 +337,6 @@ export const ProfilePage = () => {
             </form>
           </Card>
 
-          {/* The way into MCP client tokens. A link rather than the management
-              UI inlined here: this page is about the account, and a credential
-              list with its own create dialog and revoke confirmation is a
-              screen, not a section. Shown to everybody — the page itself
-              explains when the surface is switched off, which is better than
-              this card guessing at a server setting it cannot see. */}
           <Card>
             <Link
               to={ROUTES.MCP_CLIENTS}

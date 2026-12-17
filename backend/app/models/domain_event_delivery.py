@@ -1,5 +1,3 @@
-"""Durable, versioned delivery receipts for committed domain events."""
-
 from __future__ import annotations
 
 import uuid
@@ -14,13 +12,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class DomainEventDelivery(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """One at-least-once attempt stream for one versioned event handler.
-
-    The unique key is the durable idempotency boundary. A handler upgrade uses
-    a new version intentionally; two workers racing to materialize the same
-    event cannot create two receipts for the same handler version.
-    """
-
     __tablename__ = "domain_event_deliveries"
     __table_args__ = (
         UniqueConstraint(
@@ -63,8 +54,6 @@ class DomainEventDelivery(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Integer, nullable=False, default=0, server_default="0"
     )
     last_error_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    # Redacted operator detail only. Event payloads and exception messages are
-    # deliberately never copied here.
     last_error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1,20 +1,3 @@
-"""Re-embedding, project re-index, and recovering runs that died.
-
-The three things this covers are the ones that only matter once a corpus has
-existed for a while:
-
-* **staleness is derived**, so changing the embedding model is detectable
-  without anybody having remembered to set a flag;
-* **a run is idempotent and partial-safe** — re-indexing twice produces the
-  same chunks, and source 73 failing does not lose sources 1–72;
-* **a stranded `INDEXING` row is recoverable**, which before this was only
-  possible if somebody noticed and passed `force=true`.
-
-Flush-only fixtures: the `db` fixture's rollback is the whole teardown, so an
-interrupted run strands nothing. That matters more than usual here — these
-tests deliberately create rows in odd states.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -64,13 +47,6 @@ def db():
 
 @pytest.fixture(autouse=True)
 def no_background_pool(monkeypatch):
-    """Nothing in this module wants real background execution.
-
-    `recover_stale_jobs` re-queues a recovered run on the job queue. Stubbing
-    `enqueue` keeps the assertions about *what would be queued*, which is the
-    part worth testing here; that a worker then runs it is the job runner's own
-    contract, covered in test_job_runner.py.
-    """
     submitted: list[tuple] = []
     monkeypatch.setattr(
         maintenance, "enqueue",
@@ -81,11 +57,8 @@ def no_background_pool(monkeypatch):
 
 @pytest.fixture()
 def world(db, monkeypatch):
-    """Two projects, so every isolation assertion has somewhere to leak to."""
     suffix = uuid4().hex[:10]
     monkeypatch.setattr(settings, "RAG_ENABLED", True)
-    # The stub writes chunks under this name; making it the configured model
-    # is what makes "already current" the default state.
     monkeypatch.setattr(settings, "OPENAI_EMBEDDING_MODEL", STUB_MODEL)
 
     manager = with_office_role(db, User(full_name="MaintPm", email=f"maintpm-{suffix}@example.com",
@@ -111,15 +84,6 @@ def world(db, monkeypatch):
     try:
         yield {"a": project_a, "b": project_b, "manager": manager, "stranger": stranger}
     finally:
-        # Most tests here only flush, and the `db` fixture's rollback is their
-        # whole teardown. A handful must **commit**, because
-        # `run_project_reindex` opens its own session and can only see
-        # committed rows — and a commit takes this whole world with it.
-        #
-        # So the purge runs unconditionally rather than only for those tests:
-        # it deletes nothing when nothing was committed, and it is the
-        # difference between a suite that cleans up after itself and one that
-        # slowly fills a shared development database.
         _purge(db, [project_a.id, project_b.id], [manager.id, stranger.id])
 
 
@@ -144,8 +108,6 @@ def _purge(db, project_ids, user_ids):
         except SQLAlchemyError:
             db.rollback()
     db.commit()
-
-
 
 
 def make_document(db, project, owner, *, status=ingestion.STATUS_READY, title="Contract"):
@@ -176,7 +138,6 @@ def make_file(db, project, owner, *, status=ingestion.STATUS_READY, name="spec.p
 
 
 def give_chunks(db, source, project, *, model=None, dim=None, count=2):
-    """Chunks written directly, so a test can choose the model they claim."""
     is_document = isinstance(source, Document)
     for index in range(count):
         db.add(DocumentChunk(
@@ -196,7 +157,6 @@ def chunks_for(db, source):
     return db.query(DocumentChunk).filter(column == source.id).all()
 
 
-
 def test_a_source_on_the_current_model_is_not_stale(db, world):
     document = make_document(db, world["a"], world["manager"])
     give_chunks(db, document, world["a"])
@@ -210,22 +170,18 @@ def test_a_source_embedded_by_another_model_is_stale(db, world):
 
 
 def test_a_source_embedded_at_another_width_is_stale(db, world):
-    """Catches a switch to a model the `vector(N)` column could not even store."""
     document = make_document(db, world["a"], world["manager"])
     give_chunks(db, document, world["a"], dim=3072)
     assert maintenance.source_needs_reembedding(db, document) is True
 
 
 def test_an_unindexed_source_is_not_stale(db, world):
-    """Unindexed and stale are different problems with different remedies."""
     document = make_document(db, world["a"], world["manager"],
                              status=ingestion.STATUS_NOT_INDEXED)
     assert maintenance.source_needs_reembedding(db, document) is False
 
 
 def test_staleness_follows_configuration_rather_than_a_stored_flag(db, world, monkeypatch):
-    """The whole point of deriving it: changing the setting changes the answer
-    with no migration and nothing to remember to update."""
     document = make_document(db, world["a"], world["manager"])
     give_chunks(db, document, world["a"])
     assert maintenance.source_needs_reembedding(db, document) is False
@@ -268,7 +224,6 @@ def test_the_summary_never_counts_another_projects_chunks(db, world):
     assert summary["staleChunks"] == 0
 
 
-
 def test_the_stale_scope_selects_only_outdated_sources(db, world):
     current = make_document(db, world["a"], world["manager"], title="Current")
     stale = make_document(db, world["a"], world["manager"], title="Stale")
@@ -303,8 +258,6 @@ def test_the_all_scope_selects_both_source_types(db, world):
 
 
 def test_an_unindexed_source_is_never_selected(db, world):
-    """Re-indexing means indexing again. Indexing something for the first time
-    here would spend embedding credits on every file that ever landed."""
     make_document(db, world["a"], world["manager"],
                   status=ingestion.STATUS_NOT_INDEXED)
     for scope in maintenance.SCOPES:
@@ -312,7 +265,6 @@ def test_an_unindexed_source_is_never_selected(db, world):
 
 
 def test_selection_never_crosses_a_project_boundary(db, world):
-    """The data boundary, which survives somebody calling the service directly."""
     mine = make_document(db, world["a"], world["manager"])
     theirs = make_document(db, world["b"], world["stranger"])
     give_chunks(db, mine, world["a"], model="old")
@@ -330,7 +282,6 @@ def test_an_unknown_scope_is_refused(db, world):
         maintenance.eligible_sources(db, world["a"].id, scope="EVERYTHING")
 
 
-
 def test_requesting_a_reindex_records_what_it_will_do(db, world):
     stale = make_document(db, world["a"], world["manager"])
     give_chunks(db, stale, world["a"], model="old")
@@ -346,7 +297,6 @@ def test_requesting_a_reindex_records_what_it_will_do(db, world):
 
 
 def test_a_second_run_for_the_same_project_is_refused(db, world):
-    """The partial unique index, not a check-then-insert race."""
     maintenance.request_project_reindex(
         db, project_id=world["a"].id, requested_by_id=world["manager"].id)
     db.flush()
@@ -357,7 +307,6 @@ def test_a_second_run_for_the_same_project_is_refused(db, world):
 
 
 def test_the_database_itself_refuses_two_active_runs(db, world):
-    """The guarantee is the index. The service's refusal is a nicer message."""
     for _ in range(2):
         db.add(RagIndexJob(project_id=world["a"].id,
                            requested_by_id=world["manager"].id,
@@ -400,8 +349,6 @@ def test_too_many_sources_is_refused_before_anything_starts(db, world, monkeypat
         RagIndexJob.project_id == world["a"].id).count() == 0
 
 
-# --- Stale recovery ---------------------------------------------------------
-
 def _age(db, source, minutes):
     model = Document if isinstance(source, Document) else IngestedFile
     db.execute(
@@ -414,15 +361,11 @@ def _age(db, source, minutes):
 
 
 def test_a_fresh_indexing_run_is_left_alone(db, world, monkeypatch):
-    """The single most important property: the reaper must not seize a live run."""
     monkeypatch.setattr(settings, "RAG_INDEX_STALE_MINUTES", 30)
     document = make_document(db, world["a"], world["manager"])
     _age(db, document, minutes=2)
 
     maintenance.recover_stale_jobs(db)
-    # Asserted on this row, not on the sweep's global count: the sweep is a
-    # system-wide operation by design, so a count is about whatever else the
-    # database happens to hold.
     db.refresh(document)
     assert document.index_status == ingestion.STATUS_INDEXING
     assert document.index_error is None
@@ -451,8 +394,6 @@ def test_a_stranded_ingested_file_is_recovered_too(db, world, monkeypatch):
 
 
 def test_a_row_claimed_before_the_timestamp_existed_is_treated_as_stale(db, world):
-    """Rows stuck in INDEXING from before `index_started_at` was added have a
-    NULL start. They have been stuck at least as long as the migration is old."""
     document = make_document(db, world["a"], world["manager"])
     db.execute(text("UPDATE documents SET index_status='INDEXING', "
                     "index_started_at=NULL WHERE id=:id"), {"id": document.id})
@@ -464,8 +405,6 @@ def test_a_row_claimed_before_the_timestamp_existed_is_treated_as_stale(db, worl
 
 
 def test_recovery_never_deletes_the_previous_runs_chunks(db, world, monkeypatch):
-    """A run may have died *after* writing every chunk. Deleting would turn a
-    recoverable interruption into data loss."""
     monkeypatch.setattr(settings, "RAG_INDEX_STALE_MINUTES", 30)
     document = make_document(db, world["a"], world["manager"])
     give_chunks(db, document, world["a"], count=3)
@@ -490,15 +429,12 @@ def test_recovery_leaves_settled_rows_untouched(db, world, monkeypatch):
 
 
 def test_a_recovered_row_can_be_indexed_again(db, world, monkeypatch):
-    """Recovery is only useful if it actually unblocks the row: before this,
-    an INDEXING row refused every later attempt as "already being indexed"."""
     monkeypatch.setattr(settings, "RAG_INDEX_STALE_MINUTES", 30)
     document = make_document(db, world["a"], world["manager"])
     _age(db, document, minutes=90)
     maintenance.recover_stale_jobs(db)
     db.refresh(document)
 
-    # The claim now succeeds where it would previously have raised.
     target = ingestion._Target.for_document(document)
     ingestion._claim(db, target, force=False)
     db.refresh(document)
@@ -524,7 +460,6 @@ def test_a_stranded_project_job_is_requeued_and_resubmitted(
 
 
 def test_a_job_that_keeps_dying_is_given_up_on(db, world, monkeypatch):
-    """Bounded, so a deterministically failing run is not retried forever."""
     monkeypatch.setattr(settings, "RAG_INDEX_STALE_MINUTES", 30)
     monkeypatch.setattr(settings, "RAG_REINDEX_MAX_ATTEMPTS", 3)
 
@@ -552,18 +487,14 @@ def test_a_fresh_project_job_is_left_alone(db, world, monkeypatch):
 
 
 def test_the_recovery_report_counts_what_it_touched(db, world, monkeypatch):
-    """The report drives a log line, so it has to be honest about the count."""
     monkeypatch.setattr(settings, "RAG_INDEX_STALE_MINUTES", 30)
     before = maintenance.recover_stale_jobs(db).total
 
     document = make_document(db, world["a"], world["manager"])
     _age(db, document, minutes=90)
     after = maintenance.recover_stale_jobs(db)
-    # Exactly one more than a sweep over the same database a moment earlier,
-    # which is the only count that is stable regardless of what else exists.
     assert after.total == before + 1
     assert any(str(document.id) in detail for detail in after.details)
-
 
 
 def _request(db, world, user, project=None, scope=None):
@@ -576,7 +507,6 @@ def _request(db, world, user, project=None, scope=None):
 
 @pytest.fixture()
 def no_pool(monkeypatch):
-    """The endpoint must enqueue, not execute. Captures what it submitted."""
     submitted = []
     monkeypatch.setattr(maintenance, "submit_project_reindex",
                         lambda db, job: submitted.append(job.id))
@@ -591,7 +521,6 @@ def test_the_endpoint_enqueues_and_returns_without_embedding_anything(db, world,
     assert payload.status == STATUS_QUEUED
     assert payload.total_sources == 1
     assert payload.job_id is not None
-    # The heavy work went to the pool, not to this request.
     assert no_pool == [payload.job_id]
 
 
@@ -601,13 +530,12 @@ def test_the_endpoint_reports_the_corpus_state_without_starting_anything(db, wor
 
     payload = rag_api.project_reindex_status(
         project_id=world["a"].id, db=db, current_user=world["manager"])
-    assert payload.status is None  # never re-indexed
+    assert payload.status is None
     assert payload.embedding_summary["staleChunks"] == 4
     assert payload.embedding_summary["needsReembedding"] is True
 
 
 def test_a_stranger_cannot_reindex_another_project(db, world, no_pool):
-    """Project isolation at the API boundary."""
     with pytest.raises(HTTPException) as refusal:
         _request(db, world, world["stranger"], project=world["a"])
     assert refusal.value.status_code == 403
@@ -622,7 +550,6 @@ def test_a_stranger_cannot_read_another_projects_reindex_status(db, world):
 
 
 def test_losing_the_upload_permission_blocks_a_reindex(db, world, no_pool, monkeypatch):
-    """`document.view` is not enough: a run spends embedding credits."""
     import app.services.authorization as authorization
 
     monkeypatch.setattr(
@@ -680,7 +607,6 @@ def test_an_explicit_scope_is_honoured(db, world, no_pool):
     assert failed.id
 
 
-
 def test_a_run_over_a_project_with_nothing_stale_completes_immediately(db, world):
     document = make_document(db, world["a"], world["manager"])
     give_chunks(db, document, world["a"])
@@ -698,7 +624,6 @@ def test_a_run_over_a_project_with_nothing_stale_completes_immediately(db, world
 
 
 def test_a_run_that_is_no_longer_queued_does_not_start(db, world):
-    """Re-submitting a job is not an error; running it twice would be."""
     job = RagIndexJob(project_id=world["a"].id, requested_by_id=world["manager"].id,
                       status=STATUS_RUNNING)
     db.add(job)
@@ -729,7 +654,6 @@ def test_a_run_past_the_attempt_limit_gives_up(db, world, monkeypatch):
     assert settled.failure_code == maintenance.ERROR_ATTEMPT_LIMIT
 
 
-
 def test_a_source_that_vanished_is_skipped_not_failed(db, world):
     outcome = maintenance.reindex_source(
         db, maintenance._Source(kind="DOCUMENT", id=uuid4()))
@@ -738,7 +662,6 @@ def test_a_source_that_vanished_is_skipped_not_failed(db, world):
 
 
 def test_a_file_with_no_text_is_skipped_not_failed(db, world):
-    """`NotIndexable` is a permanent property, not a retryable failure."""
     file = make_file(db, world["a"], world["manager"], name="plan.dwg")
     file.file_category = "DRAWING"
     file.metadata_json = {"extraction": "NONE", "details": {}}
@@ -750,7 +673,6 @@ def test_a_file_with_no_text_is_skipped_not_failed(db, world):
 
 
 def test_a_source_already_being_indexed_is_stepped_around(db, world):
-    """A bulk run must not seize a live single-source run."""
     document = make_document(db, world["a"], world["manager"])
     _age(db, document, minutes=1)
     db.commit()
@@ -762,23 +684,18 @@ def test_a_source_already_being_indexed_is_stepped_around(db, world):
 
 
 def test_a_failing_source_is_reported_and_leaves_the_session_usable(db, world):
-    """The property partial progress depends on: source 73 failing must not
-    take the session — and therefore sources 74 onward — with it."""
     document = make_document(db, world["a"], world["manager"])
     db.commit()
 
     outcome = maintenance.reindex_source(
         db, maintenance._Source(kind="DOCUMENT", id=document.id))
     assert outcome.status == "FAILED"
-    # The session still works, which is what lets the run continue.
     assert db.execute(text("SELECT 1")).scalar() == 1
     db.refresh(document)
     assert document.index_status == ingestion.STATUS_FAILED
 
 
-
 def test_the_run_is_queued_on_the_shared_job_queue(no_background_pool):
-    """Not a new executor. `IFC_MAX_CONCURRENT_PROCESSING` stays one ceiling."""
     from types import SimpleNamespace
 
     job = SimpleNamespace(id=uuid4(), project_id=uuid4())
@@ -787,7 +704,6 @@ def test_the_run_is_queued_on_the_shared_job_queue(no_background_pool):
 
 
 def test_the_reaper_tick_uses_its_own_advisory_lock():
-    """A slow reminder sweep on one worker must not stop the reaper on another."""
     from app.services import scheduler
 
     assert scheduler.RAG_REAPER_LOCK_KEY != scheduler.REMINDER_LOCK_KEY

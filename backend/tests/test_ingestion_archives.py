@@ -1,12 +1,3 @@
-"""Archive defences. Every test here is an attack that must not work.
-
-A design package is the most hostile input the platform accepts, and these are
-the four ways in: escaping the package, exhausting memory by expansion,
-exhausting it by entry count, and recursing forever. Each has its own ceiling
-in `services/ingestion/archives.py` because a single combined limit is defeated
-by whichever dimension it does not measure.
-"""
-
 from __future__ import annotations
 
 import io
@@ -34,12 +25,6 @@ def build(entries, *, compression=zipfile.ZIP_DEFLATED) -> io.BytesIO:
 
 
 def build_raw(names_and_payloads) -> io.BytesIO:
-    """Write entries whose names bypass ZipFile's own normalisation.
-
-    `writestr` sanitises some names, which would make a traversal test pass for
-    the wrong reason. Setting `ZipInfo.filename` directly writes the hostile
-    name into the central directory exactly as an attacker's tool would.
-    """
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, payload in names_and_payloads:
@@ -53,7 +38,6 @@ def build_raw(names_and_payloads) -> io.BytesIO:
 def inspect(buffer):
     with zipfile.ZipFile(buffer) as archive:
         return archives.inspect(archive)
-
 
 
 @pytest.mark.parametrize(
@@ -74,20 +58,12 @@ def test_an_entry_that_points_outside_the_package_condemns_the_archive(name):
 
 
 def test_a_null_byte_in_an_entry_name_is_refused():
-    """Checked directly, because `zipfile` truncates such a name on read.
-
-    CPython's reader stops at the null and hands back `plan`, so this attack
-    cannot be staged through `zipfile` at all. The check stays regardless — a
-    defence must not depend on which reader happens to sit in front of it — and
-    is exercised where it actually lives.
-    """
     with pytest.raises(IngestionRejected) as refusal:
         archives.safe_entry_name("plan\x00.pdf")
     assert refusal.value.code == ARCHIVE_UNSAFE_ENTRY
 
 
 def test_a_symlink_entry_is_refused():
-    """A link's "content" is a path to follow — a traversal by another route."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         info = zipfile.ZipInfo("link.pdf")
@@ -100,8 +76,6 @@ def test_a_symlink_entry_is_refused():
 
 
 def test_a_leading_current_directory_prefix_is_trimmed_without_eating_a_dotfile():
-    """`lstrip("./")` would rename `.DS_Store` to `DS_Store` and defeat the
-    check that skips it. Only the `./` prefix is removed."""
     assert archives.safe_entry_name("./ARCH/plan.pdf") == "ARCH/plan.pdf"
     assert archives.safe_entry_name(".DS_Store") == ".DS_Store"
 
@@ -112,7 +86,6 @@ def test_a_nested_directory_name_survives_as_a_label():
     entry = inspection.entries[0]
     assert entry.filename == "plan-01.pdf"
     assert entry.directory == "ARCH/GF"
-
 
 
 def test_a_zip_bomb_is_refused_on_its_compression_ratio(monkeypatch):
@@ -146,18 +119,12 @@ def test_too_many_entries_is_refused_before_any_are_read(monkeypatch):
 
 
 def test_reading_an_entry_is_bounded_independently_of_its_declared_size():
-    """The header is attacker-controlled too, so the read has its own ceiling.
-
-    Stored rather than deflated so the ratio guard does not refuse the archive
-    first; this test is about the *read* limit, not the inspection limits.
-    """
     buffer = build([("data.txt", b"y" * 4096)], compression=zipfile.ZIP_STORED)
     with zipfile.ZipFile(buffer) as archive:
         entry = archives.inspect(archive).entries[0]
         with pytest.raises(IngestionRejected) as refusal:
             archives.read_entry(archive, entry, limit=100)
     assert refusal.value.code == ARCHIVE_EXPANSION_LIMIT
-
 
 
 def test_a_real_package_is_read_and_its_noise_is_skipped_not_refused():
@@ -188,6 +155,5 @@ def test_a_damaged_archive_reports_one_clear_failure():
 
 
 def test_an_uncompressed_entry_is_not_treated_as_a_bomb():
-    """Ratio is 1.0 for stored entries; the absolute ceilings still apply."""
     inspection = inspect(build([("plan.pdf", PDF)], compression=zipfile.ZIP_STORED))
     assert inspection.entries[0].compression_ratio == 1.0

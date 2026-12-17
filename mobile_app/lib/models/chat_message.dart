@@ -1,11 +1,5 @@
 import 'user.dart';
 
-/// The original message a forward ultimately traces back to.
-///
-/// The backend resolves this to the *root* of the chain, not the immediate
-/// parent, so a message forwarded several times still shows who actually
-/// wrote it. Mobile therefore displays it as given rather than walking the
-/// chain itself.
 class ForwardOrigin {
   const ForwardOrigin({
     required this.messageId,
@@ -43,14 +37,10 @@ class ChatMessage {
   final User sender;
   final DateTime createdAt;
 
-  /// Set when this message was created by forwarding another one.
   final String? forwardedFromMessageId;
 
-  /// The true original, resolved server-side.
   final ForwardOrigin? forwardOrigin;
 
-  /// Set when this message was created by sharing a project entity —
-  /// ISSUE | TASK | SITE_REPORT | DESIGN_CHANGE | DOCUMENT.
   final String? sharedEntityType;
   final String? sharedEntityId;
 

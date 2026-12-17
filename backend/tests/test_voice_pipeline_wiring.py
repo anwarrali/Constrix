@@ -1,12 +1,3 @@
-"""The seams between the matcher, the draft pipeline, and the rest of the app.
-
-The matcher's own behaviour is covered in `test_voice_task_matching.py`. What
-is tested here is that its results actually reach the engineer, and that a
-confirmed voice update reaches the screens that were already open — the two
-places where a correct component still produces a broken feature if it is
-wired up wrongly.
-"""
-
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from unittest import TestCase
@@ -35,7 +26,6 @@ def task(code, name, *, discipline=None, status="todo", progress=0.0):
 
 
 def crowded_project(count=40):
-    """A project big enough that an unranked picker would be unusable."""
     disciplines = ["electrical", "civil", "mechanical", "plumbing"]
     return [
         task(
@@ -86,9 +76,6 @@ class ClarificationShortlistTests(TestCase):
         self.assertGreater(len(tasks), MAX_CANDIDATES)
 
     def test_the_shortlist_holds_what_was_actually_said(self):
-        # Which of the two first-floor electrical tasks leads is a genuine
-        # coin-flip — that is exactly why this produces a question. What must
-        # not happen is the forty unrelated packages crowding them out.
         tasks = crowded_project()
         subject = command(action_drafts=[draft()])
 
@@ -99,9 +86,6 @@ class ClarificationShortlistTests(TestCase):
         self.assertIn("EL-102", labels)
 
     def test_a_precomputed_ranking_is_used_verbatim(self):
-        # The drafting pass matched against this action's own reference; the
-        # clarification must not silently re-match against the whole utterance
-        # and offer something else.
         tasks = crowded_project()
         ranked = match_task("plastering", tasks).candidates
         subject = command(action_drafts=[draft(client_action_id="a7")])
@@ -177,8 +161,6 @@ class SpokenReferenceTests(TestCase):
 
 
 class ProgressRealtimeTests(TestCase):
-    """A confirmed voice update must reach open boards without a reload."""
-
     def _run_update(self):
         from app.services import task_progress_service
 
@@ -224,8 +206,6 @@ class ProgressRealtimeTests(TestCase):
         kwargs = publish.call_args.kwargs
         self.assertEqual(kwargs["project_id"], task_row.project_id)
         self.assertEqual(kwargs["entity_type"], "TASK")
-        # An event is a hint. Progress, status, and notes belong to the
-        # refetch, which re-applies the caller's own authorization.
         self.assertFalse({"progress", "status", "note"} & set(kwargs))
 
 

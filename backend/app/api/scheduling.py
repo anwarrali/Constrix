@@ -23,13 +23,6 @@ from app.services import rbac
 router = APIRouter(tags=["scheduling"])
 
 
-# `schedule.view` (ADMIN, PM, CONSULTANT, OWNER) already excludes Engineers and
-# Workers from the portfolio schedule view by default — Engineers see their own
-# assigned tasks through task.view instead. This used to be a hardcoded
-# Engineer-only block plus a bare membership check, which let a Worker member
-# reach the full Gantt/critical-path/delay views even though the intended
-# default never included that role. `require` closes that gap and makes the
-# boundary configurable without changing who is allowed today.
 @router.get("/{project_id}/gantt", response_model=GanttDataResponse)
 def get_gantt_data(
     project_id: uuid.UUID,
@@ -46,7 +39,6 @@ def get_gantt_data(
 
     dep_map = {t_id: [] for t_id in task_ids}
     for dep in dependencies:
-        # For gantt-task-react, 'dependencies' means what this task depends ON
         dep_map[dep.task_id].append(str(dep.depends_on_task_id))
 
     try:
@@ -67,8 +59,6 @@ def get_gantt_data(
             "progress": float(t.progress_percentage),
             "dependencies": dep_map.get(t.id, []),
             "type": "milestone" if t.is_milestone else "task",
-            # Never trust a stale/manual flag for the Schedule view.  The Gantt
-            # is coloured from the current dependency network on every read.
             "is_critical": t.id in critical_ids,
             "status": t.status.name
             ,"priority": t.priority.value
@@ -116,7 +106,6 @@ def calculate_critical_path(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Any:
-    """Calculate a dependency-driven CPM path and persist its task highlights."""
     require(db, current_user, "schedule.view", project_id)
     tasks = db.execute(select(Task).where(Task.project_id == project_id)).scalars().all()
     if not tasks:
@@ -193,17 +182,11 @@ def shift_task_schedule(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Any:
-    """
-    Shifts a task by X days, and cascades the delay to all downstream dependent tasks.
-    """
     root_task = db.get(Task, payload.task_id)
     if not root_task or root_task.project_id != project_id:
         raise HTTPException(status_code=404, detail="Task not found")
     project = db.get(Project, project_id)
     require(db, current_user, "schedule.edit", project_id)
-    # `require` above demanded `schedule.edit` on this project, which carries
-    # project access with it. The refusal this replaces confined one legacy job
-    # title to its own projects and left every configurable role unconfined.
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
@@ -242,7 +225,6 @@ def shift_task_schedule(
         db.add(log)
         shifted_count += 1
 
-        # Find tasks that depend on this task (downstream)
         dependents = db.execute(
             select(TaskDependency).where(TaskDependency.depends_on_task_id == current.id)
         ).scalars().all()

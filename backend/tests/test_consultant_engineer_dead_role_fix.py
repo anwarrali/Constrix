@@ -1,44 +1,3 @@
-"""Regression coverage for a class of bug found while browser/API-testing the
-Consultant role: `User.role` can never literally equal `"legacy_consultant"`.
-
-`UserCreateByAdmin` (app.schemas.user) explicitly converts any request for the
-legacy CONSULTANT role into `role=ENGINEER, engineer_affiliation=
-"external_consultant"` before it is ever persisted ("Accept the legacy
-Consultant form value, but persist the unified Engineer role"). Confirmed live
-against the real API: posting `{"role": "consultant", ...}` to `/users` comes
-back with `"role": "engineer", "engineerAffiliation": "external_consultant"`.
-
-Several endpoints had not been updated to match that unification and still
-compared `current_user.role == "legacy_consultant"` / `!= "legacy_consultant"`
-directly — a comparison that can never be true for any account that can
-actually be created, so the check always failed shut:
-
-  * `design_change.approve` defaulted to `{CONSULTANT}` alone in the
-    catalogue, with no `admin_locked` bypass, so `require()` rejected
-    everyone, including Administrator.
-  * `approve_design_change` / `reject_design_change` (app.api.design_changes)
-    additionally hardcoded `current_user.role == / != "legacy_consultant"` as
-    their actual gate.
-  * `review_cost_validation` (app.api.cost_validations) hardcoded the same
-    always-false comparison.
-  * `list_design_changes` / `get_design_change_by_id` used the same dead
-    comparison to auto-scope a Consultant Engineer's discipline, so it simply
-    never applied.
-
-Net effect before the fix: nobody, ever, through any real account, could
-approve or reject a design change, or certify a cost-validation payment claim
-— and a Consultant Engineer's discipline scoping on the design-change list/
-detail endpoints silently never took effect. `is_consultant_engineer` (role
-ENGINEER + affiliation "external_consultant" + active) is the correct check,
-matching the pattern already used correctly elsewhere (e.g.
-app.services.consultant_approval_service, app.api.photo_archive).
-
-A sibling, unrelated bug found in the same pass: `app.api.cost_validations`
-was a complete, tested-shape module that was never `include_router`'d in
-`app.api.__init__` at all, so every route in it 404'd for every role
-regardless of permissions — `test_the_router_is_actually_mounted` pins that.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -103,12 +62,7 @@ def world(db):
     people = {
         "manager": user("DeadRolePm", "project_manager"),
         "owner": user("DeadRoleOwner", "client_representative"),
-        # The real shape of "Consultant" today: ENGINEER + external_consultant.
         "consultant": user("DeadRoleConsultant", "senior_engineer"),
-        # A Main Contractor Engineer must not gain approval rights just
-        # because the catalogue default widened from {CONSULTANT} to
-        # {ENGINEER} — the endpoint-level `is_consultant_engineer` gate is
-        # what has to keep this excluded.
         "contractor_engineer": user("DeadRoleContractor", "contractor_representative"),
     }
     db.flush()
@@ -149,7 +103,6 @@ def _reset_change(db, change):
     db.flush()
 
 
-
 def test_the_cost_validations_router_is_actually_mounted():
     from app.main import app
 
@@ -159,8 +112,6 @@ def test_the_cost_validations_router_is_actually_mounted():
         "every route in it 404'd regardless of role"
     )
 
-
-# --- design_change.approve / reject -------------------------------------------
 
 def test_a_consultant_engineer_can_approve_a_matching_discipline_change(db, world):
     result = approve_design_change(world["change"].id, db=db, current_user=world["consultant"])
@@ -186,8 +137,6 @@ def test_a_main_contractor_engineer_cannot_reject(db, world):
 
 
 def test_a_consultant_engineer_outside_their_discipline_is_still_blocked(db, world):
-    """The catalogue-level widening to ENGINEER must not swallow the existing
-    per-discipline restriction."""
     world["change"].source_discipline = "electrical"
     db.flush()
     with pytest.raises(HTTPException) as error:
@@ -196,9 +145,6 @@ def test_a_consultant_engineer_outside_their_discipline_is_still_blocked(db, wor
 
 
 def test_consultant_discipline_scoping_on_the_design_change_list_and_detail_endpoints(db, world):
-    """`list_design_changes` / `get_design_change_by_id` silently never
-    auto-scoped a Consultant Engineer to their own discipline before this fix
-    (the same dead `role == "legacy_consultant"` comparison)."""
     result = get_design_change_by_id(world["change"].id, db=db, current_user=world["consultant"])
     assert result.id == world["change"].id
 
@@ -207,7 +153,6 @@ def test_consultant_discipline_scoping_on_the_design_change_list_and_detail_endp
     with pytest.raises(HTTPException) as error:
         get_design_change_by_id(world["change"].id, db=db, current_user=world["consultant"])
     assert error.value.status_code == 403
-
 
 
 def test_a_consultant_engineer_can_certify_a_payment_claim(db, world):

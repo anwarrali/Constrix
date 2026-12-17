@@ -51,7 +51,7 @@ class _IfcModelsScreenState extends ConsumerState<IfcModelsScreen> {
                 context.l10n.ifcModelsTitle,
               ),
               message: context.l10n.describeError(snapshot.error),
-              onAction: () => setState(() => _future = _load(project.id)),
+              onAction: () => setState(() { _future = _load(project.id); }),
             );
           }
           final groups = snapshot.data ?? const [];
@@ -63,7 +63,7 @@ class _IfcModelsScreenState extends ConsumerState<IfcModelsScreen> {
             );
           }
           return RefreshIndicator(
-            onRefresh: () async { setState(() => _future = _load(project.id)); await _future; },
+            onRefresh: () async { setState(() { _future = _load(project.id); }); await _future; },
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -90,8 +90,6 @@ class _IfcModelsScreenState extends ConsumerState<IfcModelsScreen> {
                               context.formatInt(version.number),
                               version.title,
                             )),
-                            // The IFC schema name (e.g. IFC4) is a format
-                            // identifier and stays as the file declares it.
                             subtitle: Text(
                               '${context.l10n.statusLabel(version.status)} · '
                               '${context.l10n.ifcElementCount(version.entityCount)}'

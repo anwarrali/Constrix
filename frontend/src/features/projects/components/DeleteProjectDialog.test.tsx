@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Deleting a project (2026-10-23): the server had `DELETE /projects/{id}` behind
- * `project.delete` and no screen called it. The dialog shows what goes with the
- * project, enables only once the name is typed, sends nothing on cancel, and
- * reports success only after the server agreed.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

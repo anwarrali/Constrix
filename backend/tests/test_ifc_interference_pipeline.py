@@ -1,22 +1,3 @@
-"""Upload to finding, on a real IFC with real solids.
-
-`tests/fixtures/interference_ifc4.ifc` is an IFC4 model whose four elements
-carry genuine extruded solids, placed so the answer is arithmetic a reader can
-check without running anything:
-
-    beam        x[-0.15, 0.15]  y[-2.0, 2.0]  z[3.0, 3.4]   IfcBeam
-    duct        x[-2.0, 2.0]    y[-0.25, .25] z[3.1, 3.6]   IfcDuctSegment
-    clear_duct  same, but z[6.0, 6.5]                       IfcDuctSegment
-    tray        x[-2.0, 2.0]    y[-0.15, .15] z[3.4, 3.9]   IfcCableCarrierSegment
-
-The duct crosses the beam, overlapping by 0.3 m on its shallowest axis. The
-clear duct is three metres above it. The tray rests exactly on the beam's top
-face, so it touches without overlapping — the case a naive test would report
-and a coordinator would reject.
-
-Exactly one finding is correct.
-"""
-
 from pathlib import Path
 from uuid import uuid4
 
@@ -57,14 +38,11 @@ def db():
 
 @pytest.fixture()
 def processed(db, tmp_path, monkeypatch):
-    """The fixture uploaded and taken all the way through processing."""
     suffix = uuid4().hex[:10]
     root = tmp_path / "private"
     (root / "ifc").mkdir(parents=True)
     storage_key = f"ifc/{suffix}.ifc"
     (root / storage_key).write_bytes(FIXTURE.read_bytes())
-    # The parser and the tessellator both run in spawned processes that
-    # re-read this from the environment; see test_ifc_secondary_product_failure.
     monkeypatch.setenv("PRIVATE_UPLOAD_DIR", str(root))
     monkeypatch.setattr(settings, "PRIVATE_UPLOAD_DIR", str(root))
     monkeypatch.setattr(settings, "IFC_GEOMETRY_ENABLED", True)
@@ -187,7 +165,6 @@ def test_the_finding_records_where_to_go_and_look(db, processed):
 
 
 def test_the_evidence_can_be_recomputed_from_what_was_stored(db, processed):
-    """Traceability in the strict sense: the claim is checkable from the record."""
     finding = _interferences(db, processed["version"])[0]
     evidence = finding.geometry_evidence_json
     left = evidence["structural"]["boundingBox"]
@@ -195,8 +172,6 @@ def test_the_evidence_can_be_recomputed_from_what_was_stored(db, processed):
     overlap = [min(left["max"][axis], right["max"][axis]) - max(left["min"][axis], right["min"][axis])
                for axis in range(3)]
     assert min(overlap) == pytest.approx(evidence["penetrationMetres"])
-    # And the stored boxes are the elements' own stored boxes, not a copy that
-    # could have drifted.
     assert db.get(IFCElement, finding.element_a_id).bounding_box_json["min"] == pytest.approx(left["min"])
 
 
@@ -209,7 +184,6 @@ def test_the_summary_reports_what_was_analysed(db, processed):
     assert report["skippedReason"] is None
 
 
-
 def test_re_running_does_not_duplicate_findings(db, processed):
     service.run_interference_analysis(db, processed["version"].id)
     service.run_interference_analysis(db, processed["version"].id)
@@ -217,7 +191,6 @@ def test_re_running_does_not_duplicate_findings(db, processed):
 
 
 def test_a_pair_marked_false_positive_stays_dismissed_on_re_analysis(db, processed):
-    """The correction path. An engineer who has ruled on a pair is not re-asked."""
     finding = _interferences(db, processed["version"])[0]
     finding.status = "FALSE_POSITIVE"
     finding.false_positive = True
@@ -234,7 +207,6 @@ def test_a_pair_marked_false_positive_stays_dismissed_on_re_analysis(db, process
 
 
 def test_metadata_quality_findings_are_untouched_by_interference_analysis(db, processed):
-    """The two rule families share a table and must not delete each other."""
     others = db.query(IFCCoordinationFinding).filter(
         IFCCoordinationFinding.version_id == processed["version"].id,
         IFCCoordinationFinding.finding_type != INTERFERENCE,
@@ -248,7 +220,6 @@ def test_metadata_quality_findings_are_untouched_by_interference_analysis(db, pr
 
 
 def test_metadata_quality_findings_keep_full_confidence(db, processed):
-    """A missing material is missing. Only inferred findings are uncertain."""
     quality = db.query(IFCCoordinationFinding).filter(
         IFCCoordinationFinding.version_id == processed["version"].id,
         IFCCoordinationFinding.finding_type == "MISSING_MATERIAL",
@@ -257,16 +228,7 @@ def test_metadata_quality_findings_keep_full_confidence(db, processed):
     assert quality.confidence == pytest.approx(1.0)
 
 
-
 def _listed(db, processed):
-    """The reviewer's findings, unwrapped from the page around them.
-
-    `list_findings` is paged now, and its `page`/`page_size` defaults are
-    `Query(...)` markers that only the request pipeline resolves — so calling
-    the handler directly means passing them. One large page keeps these
-    assertions about grouping, ordering and evidence; paging has its own tests
-    in `test_ifc_findings_pagination.py`.
-    """
     return list_findings(
         processed["project"].id, page=1, page_size=200,
         db=db, current_user=processed["manager"],
@@ -285,19 +247,16 @@ def test_the_worst_finding_is_listed_first(db, processed):
     listed = _listed(db, processed)
     assert listed[0]["findingType"] == INTERFERENCE
     assert listed[0]["severity"] == "HIGH"
-    # Severity is stored as text; ordering it in SQL would have put MEDIUM first.
     order = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
     positions = [order.index(item["severity"]) for item in listed]
     assert positions == sorted(positions)
 
 
 def test_each_interference_pair_stays_separately_reviewable(db, processed):
-    """Merging pairs would leave a reviewer unable to dismiss just one."""
     version = processed["version"]
     elements = db.query(IFCElement).filter(IFCElement.version_id == version.id).all()
     beam = next(item for item in elements if item.entity_type == "IfcBeam")
     tray = next(item for item in elements if item.entity_type == "IfcCableCarrierSegment")
-    # A second, independent pair on the same revision.
     db.add(IFCCoordinationFinding(
         project_id=version.project_id, version_id=version.id,
         element_a_id=beam.id, element_b_id=tray.id, finding_type=INTERFERENCE,
@@ -312,7 +271,6 @@ def test_each_interference_pair_stays_separately_reviewable(db, processed):
 
 
 def test_metadata_quality_findings_are_still_aggregated_per_rule(db, processed):
-    """The existing shape for the existing rules, unchanged."""
     quality = [item for item in _listed(db, processed) if item["findingType"] == "MISSING_MATERIAL"]
     assert len(quality) == 1
     assert quality[0]["affectedElementCount"] == 4
@@ -320,7 +278,4 @@ def test_metadata_quality_findings_are_still_aggregated_per_rule(db, processed):
 
 
 def test_no_viewer_mesh_is_stored_now_that_the_3d_viewer_is_gone(processed):
-    # Tessellation still runs — the bounds above and the interference below
-    # depend on it — but its mesh had one reader, the removed website viewer,
-    # so it is no longer written to storage.
     assert processed["version"].geometry_storage_key is None

@@ -10,18 +10,6 @@ interface ClarificationAnswerProps {
   disabled?: boolean;
 }
 
-/**
- * Answers one question the assistant asked about an action — by the kind of
- * answer it expects, not by assuming every question is "which task?".
- *
- * The panel used to recognise only `TASK_SELECTION`. A text question such as
- * "How was it solved?" (an issue's required resolution note) got no input at
- * all, while the card still offered "Choose another task" — so a standalone
- * issue could not be resolved from the website and the screen read as if the
- * issue needed a task. Task selection keeps its dedicated picker in the panel;
- * this covers every other answer type: options to pick from (an issue, a
- * status), or free text and numbers.
- */
 export const ClarificationAnswer = ({ clarification, onAnswer, disabled }: ClarificationAnswerProps) => {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState("");
@@ -70,7 +58,6 @@ export const ClarificationAnswer = ({ clarification, onAnswer, disabled }: Clari
             onChange={(event) => setText(event.target.value)}
             aria-label={question}
             disabled={disabled || busy}
-            // The engineer answers in whichever language they think in.
             dir="auto"
           />
           <Button type="submit" size="sm" disabled={disabled || !text.trim()} isLoading={busy}>

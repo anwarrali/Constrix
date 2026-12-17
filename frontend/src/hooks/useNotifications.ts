@@ -24,9 +24,6 @@ export const useNotifications = () => {
           const projectId = notification.projectId;
           const effectiveType = entityType || (notification.taskId ? "TASK" : undefined);
           const effectiveId = entityId || notification.taskId;
-          // Project-scoped notifications must always resolve inside the project
-          // workspace; only a notification with no project at all may fall back
-          // to a server-provided action URL.
           const link = projectId
             ? effectiveType
               ? projectEntityPath(projectId, effectiveType, effectiveId || "", hasCapability)
@@ -49,7 +46,6 @@ export const useNotifications = () => {
       const { count } = await api.notifications.getUnreadCount();
       setUnreadCount(count);
     } catch (error) {
-      // ignore
     }
   }, [setUnreadCount]);
 
@@ -59,7 +55,6 @@ export const useNotifications = () => {
         await api.notifications.markRead(id);
         markReadInStore(id);
       } catch (error) {
-        // ignore
       }
     },
     [markReadInStore],
@@ -70,7 +65,6 @@ export const useNotifications = () => {
       await api.notifications.markAllRead(projectId);
       markAllReadInStore();
     } catch (error) {
-      // ignore
     }
   }, [markAllReadInStore]);
 

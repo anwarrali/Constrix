@@ -1,8 +1,3 @@
-"""persist revoked tokens
-
-Revision ID: k12f5d0b97a99
-Revises: j11e4c9a86f88
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

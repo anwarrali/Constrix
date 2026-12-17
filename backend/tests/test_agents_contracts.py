@@ -1,10 +1,3 @@
-"""The agent layer's structural promises, checked without a database.
-
-These hold for every agent, including any added later — which is the point.
-A test naming only today's five would pass forever while a sixth quietly broke
-the rule it was meant to protect.
-"""
-
 import pytest
 
 from app.core.permission_catalogue import BY_CODE
@@ -22,7 +15,6 @@ EXPECTED = {
 
 
 def test_exactly_the_five_specified_agents_exist():
-    # Five rule agents always; the LLM agent only when an operator enables it.
     from app.core.config import settings
     from app.services.agents.registry import RULE_AGENTS
     assert {agent.name for agent in RULE_AGENTS} == EXPECTED
@@ -40,10 +32,8 @@ def test_every_agent_is_describable(agent):
 
 
 def test_each_agent_has_a_distinct_source_engine():
-    """So a stored finding says which agent produced it."""
     engines = [agent.source_engine for agent in AGENTS]
     assert len(set(engines)) == len(engines)
-
 
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
@@ -54,7 +44,6 @@ def test_every_granted_tool_exists(agent):
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
 def test_no_agent_is_granted_a_write_tool(agent):
-    """Agents analyse. Proposing a change is a person's move, not an agent's."""
     for tool in agent.allowed_tools:
         assert TOOLS[tool].kind is ToolKind.READ, (
             f"{agent.name} holds {tool!r}, which is a {TOOLS[tool].kind.value} tool"
@@ -68,12 +57,10 @@ def test_every_agent_names_a_real_permission(agent):
 
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
 def test_tool_grants_are_narrow(agent):
-    """No agent holds every tool; a grant is a decision, not a default."""
     assert set(agent.allowed_tools) < set(TOOLS)
 
 
 def test_the_schedule_agent_cannot_reach_documents():
-    """The containment that a prompt cannot talk its way around."""
     granted = set(BY_NAME["schedule_risk_agent"].allowed_tools)
     assert not granted & {"search_documents", "get_document", "query_project_knowledge"}
 
@@ -83,10 +70,8 @@ def test_the_document_agent_cannot_reach_the_model():
     assert not granted & {"analyze_ifc", "query_ifc"}
 
 
-
 @pytest.mark.parametrize("agent", AGENTS, ids=lambda agent: agent.name)
 def test_subscribed_events_are_ones_the_platform_actually_emits(agent):
-    """A subscription to an event that never fires would be dead wiring."""
     for event in agent.subscribes_to:
         assert event in IMPORTANT_EVENTS, f"{agent.name} subscribes to unknown event {event!r}"
 
@@ -95,8 +80,6 @@ def test_every_agent_declares_at_least_one_trigger():
     for agent in AGENTS:
         assert agent.subscribes_to, f"{agent.name} could never be woken by an event"
 
-
-# --- Findings: the claim discipline -----------------------------------------
 
 def _finding(**overrides):
     payload = dict(
@@ -121,7 +104,6 @@ def test_an_inference_can_never_be_as_confident_as_a_fact():
 
 
 def test_a_claim_without_evidence_is_refused():
-    """The rule that stops an agent asserting what it cannot show."""
     with pytest.raises(ValueError, match="needs evidence"):
         _finding(evidence=[])
 

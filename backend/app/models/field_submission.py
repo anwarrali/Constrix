@@ -11,20 +11,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class FieldSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """A package of evidence recorded from site: photos, notes, voice.
-
-    Built when workers were platform users, so the author used to be called the
-    worker. Workers are no longer accounts; the record is not a worker feature
-    and never was — it is the platform's structured field-evidence primitive,
-    and a Site Engineer produces exactly this. The author column is therefore
-    `submitted_by_id`, and who may fill it is decided by the
-    `field_evidence.submit` permission rather than by anybody's role name.
-
-    Historical rows are untouched by that change: the column was renamed, not
-    replaced, so evidence filed by a since-deactivated worker account stays
-    attributable to them.
-    """
-
     __tablename__ = "field_submissions"
     __table_args__ = (
         Index(
@@ -41,9 +27,6 @@ class FieldSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     task_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    #: RESTRICT, deliberately: a person who filed evidence cannot be deleted
-    #: out from under it. Removing worker accounts therefore deactivates them
-    #: rather than deleting them — see `app.db.rbac_backfill`.
     submitted_by_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
@@ -75,8 +58,6 @@ class FieldSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class FieldSubmissionPhoto(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Field-specific metadata linked to the canonical Attachment file record."""
-
     __tablename__ = "field_submission_photos"
     __table_args__ = (
         UniqueConstraint("attachment_id", name="uq_field_submission_photo_attachment"),
@@ -109,8 +90,6 @@ class FieldSubmissionPhoto(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class PhotoCategory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Global defaults or a project-owned category without duplicating system rows."""
-
     __tablename__ = "photo_categories"
     __table_args__ = (
         Index(
@@ -147,8 +126,6 @@ class PhotoCategory(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class PhotoCategoryAssignment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Category provenance. AI fields remain dormant until a later intelligence feature."""
-
     __tablename__ = "photo_category_assignments"
     __table_args__ = (
         UniqueConstraint(

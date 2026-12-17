@@ -31,8 +31,6 @@ export const IssuesPage = () => {
   const workspace = useProjectWorkspace();
   const { hasCapability } = useRole();
   const canResolve = hasCapability("issue.resolve");
-  // The form posts to an endpoint guarded by issue.create; a person without it
-  // (a client, by default) would only ever see it refused.
   const canRaise = hasCapability("issue.create");
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedIssueId = searchParams.get("issueId");
@@ -72,8 +70,6 @@ export const IssuesPage = () => {
     }
   }, [activeProjectId, filterProject, filterStatus, filterDiscipline, dateFrom, dateTo, onlyAttachments]);
 
-  // Issues are project-wide: one person raising or resolving one must show up
-  // on everyone's list without a reload.
   useRealtimeRefresh(["ISSUE_CREATED", "ISSUE_UPDATED"], fetchIssues, {
     projectId: activeProjectId || undefined,
   });
@@ -140,8 +136,6 @@ export const IssuesPage = () => {
 
       <Card className="grid gap-3 p-4 md:grid-cols-6">
         {activeProjectId ? <div className="flex items-center text-sm font-medium">{workspace.project?.name || t("project.selectedProject")}</div> : <Select value={filterProject} onChange={e=>setFilterProject(e.target.value)} options={[{value:"",label:t("project.allProjects")},...projects.map(project=>({value:project.id,label:project.name}))]}/>}
-        {/* The option values are the API's own status and category vocabulary, so
-            the labels come from the shared catalogue rather than a text tweak. */}
         <Select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} options={[{value:"",label:t("issue.allStatuses")},...['open','in_progress','resolved','closed'].map(value=>({value,label:vocabulary.issueStatus(value)}))]}/>
         <Select value={filterDiscipline} onChange={e=>setFilterDiscipline(e.target.value)} options={[{value:"",label:t("issue.allCategories")},...['technical','material','design','coordination','quality','schedule','equipment','site_condition','other'].map(value=>({value,label:vocabulary.issueCategory(value)}))]}/>
         <Input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/>

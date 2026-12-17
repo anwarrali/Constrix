@@ -78,7 +78,6 @@ class StrictVoiceSchemaTests(TestCase):
 
 class VoiceRulesEngineTests(TestCase):
     def _actor(self, label: str):
-        """`label` names the speaker; the permission check is patched per case."""
         return SimpleNamespace(
             id=uuid4(),
             full_name=label,
@@ -107,8 +106,6 @@ class VoiceRulesEngineTests(TestCase):
             "app.services.voice_rules_engine.user_has_project_access",
             return_value=True,
         ), patch(
-            # The permission catalogue reads the database; these cases are
-            # about the engine's own gates and run on a Mock session.
             "app.services.voice_rules_engine.is_available",
             return_value=False,
         ):
@@ -131,8 +128,6 @@ class VoiceRulesEngineTests(TestCase):
             "app.services.voice_rules_engine.user_has_project_access",
             return_value=True,
         ), patch(
-            # The permission catalogue reads the database; these cases are
-            # about the engine's own gates and run on a Mock session.
             "app.services.voice_rules_engine.is_available",
             return_value=True,
         ):
@@ -155,8 +150,6 @@ class VoiceRulesEngineTests(TestCase):
             "app.services.voice_rules_engine.user_has_project_access",
             return_value=True,
         ), patch(
-            # The permission catalogue reads the database; these cases are
-            # about the engine's own gates and run on a Mock session.
             "app.services.voice_rules_engine.is_available",
             return_value=True,
         ):
@@ -167,12 +160,6 @@ class VoiceRulesEngineTests(TestCase):
         self.assertEqual(raised.exception.status_code, 409)
 
     def test_voice_grants_no_mutation_permission_of_its_own(self):
-        """Speaking is not a way around the permission the screen needs.
-
-        Was written for the Owner role, whose successor is the client
-        representative; the property is about Voice, not about who the
-        speaker is, so the refusal is driven by the permission answer.
-        """
         actor = self._actor("client_representative")
         command = self._command(actor)
         draft = SimpleNamespace(
@@ -185,8 +172,6 @@ class VoiceRulesEngineTests(TestCase):
             "app.services.voice_rules_engine.user_has_project_access",
             return_value=True,
         ), patch(
-            # The permission catalogue reads the database; these cases are
-            # about the engine's own gates and run on a Mock session.
             "app.services.voice_rules_engine.is_available",
             return_value=False,
         ):

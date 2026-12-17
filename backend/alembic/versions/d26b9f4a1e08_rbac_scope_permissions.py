@@ -1,23 +1,3 @@
-"""Rename the discipline-scope permission and seed the new work-scope codes
-
-`document.view_all` was introduced by the RBAC expand step to name one rule:
-"your view of this project is not narrowed to your own disciplines". It turned
-out to govern site reports and issues as well as documents, so the code is
-renamed to `project.view_all_disciplines` — the same rule, honestly named.
-
-Permission codes are stored as strings in `role_permissions` and the two
-override tables, so the rename has to reach the rows as well as the catalogue.
-Nothing is added or removed here: a role that held the old code holds the new
-one, and no role's effective permissions change.
-
-`task.view_all` and `cost_validation.review` are new codes whose defaults
-reproduce checks the endpoints were making from role names. Existing roles are
-given them where the catalogue default says they should have them, so switching
-the endpoints over changes nobody's access.
-
-Revision ID: d26b9f4a1e08
-Revises: c15a8d2e7f10
-"""
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -30,9 +10,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 RENAMES = (("document.view_all", "project.view_all_disciplines"),)
 
-#: New code -> the role template codes that should hold it, matching the
-#: catalogue defaults. Seeded per role rather than per user, because a role is
-#: where a permission lives now.
 NEW_CODES = {
     "task.view_all": (
         "org_admin", "office_director", "technical_director", "project_manager",

@@ -38,9 +38,6 @@ logger = logging.getLogger(__name__)
 
 
 class VoiceRulesEngine:
-    """Deterministic authorization and workflow boundary for AI proposals."""
-
-
     def validate(
         self,
         db: Session,
@@ -56,10 +53,6 @@ class VoiceRulesEngine:
         if not user_has_project_access(db, actor, command.project_id):
             raise HTTPException(status_code=403, detail="Project access is no longer available")
         action_type = SuggestedActionType(draft.action_type)
-        # The registry is the one list of who may do what — see
-        # `app.services.voice_capabilities`. It used to be repeated here as
-        # three sets, which is how a new capability could reach execution
-        # without anybody deciding which roles it belonged to.
         capability = capability_for(action_type)
         if capability is None:
             raise HTTPException(
@@ -69,11 +62,6 @@ class VoiceRulesEngine:
         if not is_available(
             db, user=actor, project_id=command.project_id, capability=capability
         ):
-            # The reason is named rather than generic, because this string is
-            # what support reads in the execution log when somebody asks why a
-            # spoken instruction did nothing. `requires_project_management` is
-            # the one refusal a person is likely to find surprising — they hold
-            # the permission, just not on this job.
             raise HTTPException(
                 status_code=403,
                 detail=(
@@ -83,10 +71,6 @@ class VoiceRulesEngine:
                 ),
             )
         if draft.missing_fields:
-            # Named rather than generic. "لسه في معلومة ناقصة" is true of every
-            # incomplete draft and useful for none of them; the outstanding
-            # field already has a question written in the engineer's language,
-            # and the refusal says exactly that.
             raise missing_field_failure(list(draft.missing_fields))
         minimum_photos = max(
             (
@@ -121,10 +105,6 @@ class VoiceRulesEngine:
             if draft.user_edited_payload is not None
             else draft.extracted_payload
         )
-        # The allowlist and the AI prompt are generated from one table —
-        # see `app.ai.action_payload_contract`. They used to be maintained
-        # separately, which is how the model came to emit fields this engine
-        # had never been told to expect.
         unknown_keys = set(payload) - allowed_fields(action_type)
         if unknown_keys:
             raise HTTPException(
@@ -163,15 +143,6 @@ class VoiceRulesEngine:
 
     @staticmethod
     def _validated_assignees(db: Session, command: VoiceAnalysis, payload: dict) -> None:
-        """Refuse an assignment the tasks API is going to refuse anyway.
-
-        The check itself is not new — `app.api.tasks` has always enforced it,
-        and still does. What is new is *where the engineer hears about it*: the
-        same rule applied here turns a 400 whose sentence the client could not
-        show into a reason in their own language, naming the person and saying
-        who may hold work. Nothing is widened; a name that passes here is
-        validated again by the endpoint that performs the change.
-        """
         from app.services.voice_entity_resolution import assignable_people
 
         proposed = [str(value) for value in payload.get("assigneeIds") or []]
@@ -202,8 +173,6 @@ class VoiceRulesEngine:
     ) -> Task | None:
         capability = capability_for(draft.action_type)
         if capability is not None and capability.needs_issue:
-            # Issue capabilities target an issue, and `app.api.issues.update_issue`
-            # validates it — including who is allowed to change what on it.
             if not draft.target_entity_id:
                 raise HTTPException(status_code=422, detail="A target issue is required")
             return None
@@ -245,8 +214,6 @@ class VoiceRulesEngine:
             raise HTTPException(status_code=409, detail="Confirm this voice command before execution")
         transition(command, VoiceAnalysisStatus.EXECUTING)
         db.commit()
-        # Every sentence this run produces is in the language the command was
-        # spoken in, which the interpretation step recorded.
         language = str(
             (command.provider_metadata or {}).get("replyLanguage") or "en"
         )
@@ -260,12 +227,6 @@ class VoiceRulesEngine:
             (item for item in command.action_drafts if item.selected_for_execution),
             key=lambda item: priority.get(item.action_type, 50),
         )
-        # Records on which an earlier step of this command was refused. The
-        # steps are ordered (start, then progress, then submit) precisely
-        # because later ones depend on earlier ones, so a refused step must stop
-        # the rest for that record. Seen live: the manager's "start TSK-001,
-        # 30%" had START_TASK refused and UPDATE_TASK_PROGRESS then committed,
-        # leaving a task at 30% its engineer had never started.
         failed_targets: set = set()
         for index, draft in enumerate(selected):
             if draft.execution_status == "EXECUTED":
@@ -311,18 +272,12 @@ class VoiceRulesEngine:
                     )
                 draft.execution_status = "EXECUTED"
                 draft.execution_error = None
-                # Only ever said once the operation returned: the assistant
-                # reports what the backend confirmed, never what it proposed.
                 result = result.model_copy(update={
                     "user_message": success_message(draft.action_type, language),
                 })
                 serialized = result.model_dump(mode="json", by_alias=True)
                 results.append(serialized)
                 after = self._task_state(db, draft.target_entity_id)
-                # A command may intentionally contain ordered actions for the
-                # same task (for example 100% then submit for review). Carry
-                # forward only this command's just-committed state; unrelated
-                # concurrent changes still fail the snapshot check.
                 if after and draft.target_entity_id:
                     for pending in selected[index + 1:]:
                         if pending.target_entity_id == draft.target_entity_id:
@@ -348,10 +303,6 @@ class VoiceRulesEngine:
                 draft = db.get(VoiceActionDraft, draft.id)
                 draft.execution_status = "FAILED"
                 draft.execution_error = str(exc.detail)
-                # The raised sentence is developer English written for logs.
-                # Classifying it here is what turns "At least one authorized
-                # recipient is required" into "لمين بدك أبعت الرسالة؟" instead
-                # of the client's one generic "something went wrong".
                 failure = classify(exc)
                 logger.info(
                     "voice action %s rejected: %s (%s)",

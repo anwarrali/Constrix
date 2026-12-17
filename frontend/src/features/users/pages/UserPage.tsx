@@ -1,5 +1,7 @@
+import i18next from "i18next";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useVocabulary } from "../../../utils/vocabulary";
 import { errorMessage } from "../../../utils/errorMessage";
 import { Button } from "../../../components/ui/Button";
 import { Card } from "../../../components/ui/Card";
@@ -19,10 +21,6 @@ import organizationService, {
 } from "../../admin/services/organization.service";
 import { useStepUp } from "../../../hooks/useStepUp";
 
-/* The filters read the office's own vocabulary, fetched once. A hardcoded list
-   of six roles and four specializations was the last place this screen
-   asserted what a consulting office is allowed to contain. */
-
 const normalizeUsers = (response: unknown): UserProfile[] => {
   if (Array.isArray(response)) return response as UserProfile[];
   const data = response as { data?: UserProfile[]; items?: UserProfile[] };
@@ -30,10 +28,9 @@ const normalizeUsers = (response: unknown): UserProfile[] => {
 };
 
 export const UsersPage = () => {
-  // Sensitive operations may answer with a step-up challenge; `run` shows the
-  // shared verification dialog and replays the call once it is satisfied.
   const { run, dialog } = useStepUp();
   const { t } = useTranslation();
+  const vocabulary = useVocabulary();
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -69,14 +66,12 @@ export const UsersPage = () => {
         setRoles(roleRows.filter((role) => role.isActive));
         setDisciplines(disciplineRows.filter((item) => item.isActive));
       })
-      .catch(() => { /* Filters degrade to "all"; the list itself still loads. */ });
+      .catch(() => {});
   }, []);
 
   const filteredUsers = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return users.filter((user) => {
-      /* Both filters read the configured model, with the retired fields as a
-         fallback for an account the backfill has not reached. */
       const disciplineCodes = (user.disciplines || []).map((item) => item.code);
       const specialization = user.engineerProfile?.discipline || user.specialization || "";
       const matchesSearch = !q || [user.fullName, user.email, user.phoneNumber, user.organization]
@@ -112,10 +107,10 @@ export const UsersPage = () => {
   };
 
   const handleResetPassword = async (user: UserProfile) => {
-    if (!window.confirm(`Reset the password for ${user.fullName}? Their current password will stop working immediately.`)) return;
+    if (!window.confirm(i18next.t("users.confirmReset", { name: user.fullName }))) return;
     try {
       const response = await run(() => usersService.resetPassword(user.id));
-      toast.success(`Temporary password for ${user.fullName}: ${response.temporaryPassword}`, { duration: 20000 });
+      toast.success(i18next.t("users.temporaryPassword", { name: user.fullName, password: response.temporaryPassword }), { duration: 20000 });
       fetchUsers();
     } catch (err: any) {
       toast.error(errorMessage(err, "Failed to reset password."));
@@ -123,7 +118,7 @@ export const UsersPage = () => {
   };
 
   const handleDelete = async (user: UserProfile) => {
-    if (!window.confirm(`Permanently delete ${user.fullName}? This cannot be undone.`)) return;
+    if (!window.confirm(i18next.t("users.confirmDelete", { name: user.fullName }))) return;
     try {
       await usersService.delete(user.id);
       toast.success("User permanently deleted.");
@@ -135,8 +130,6 @@ export const UsersPage = () => {
 
   const handleSubmit = async (data: UserFormData) => {
     const status = data.status as UserStatus;
-    /* The office role and the disciplines are the whole payload: the role
-       decides every permission and whether the person is office staff. */
     const common = {
       fullName: data.fullName || "",
       email: data.email || "",
@@ -174,7 +167,7 @@ export const UsersPage = () => {
             setIsFormOpen(true);
           }}
         >
-          + Add User
+          {t("users.addUser")}
         </Button>
       </div>
 
@@ -188,7 +181,7 @@ export const UsersPage = () => {
           <Select
             options={[
               { value: "", label: t("userPage.all_roles") },
-              ...roles.map((role) => ({ value: role.id, label: role.nameEn })),
+              ...roles.map((role) => ({ value: role.id, label: vocabulary.name(role) })),
             ]}
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
@@ -196,18 +189,15 @@ export const UsersPage = () => {
           <Select
             options={[
               { value: "", label: t("userPage.all_disciplines") },
-              ...disciplines.map((item) => ({ value: item.code, label: item.nameEn })),
+              ...disciplines.map((item) => ({ value: item.code, label: vocabulary.name(item) })),
             ]}
             value={specializationFilter}
             onChange={(e) => setSpecializationFilter(e.target.value)}
           />
           <Select
             options={[
-              { value: "", label: "All Statuses" },
-              { value: "active", label: "Active" },
-              { value: "pending", label: "Pending" },
-              { value: "inactive", label: "Inactive" },
-              { value: "suspended", label: "Suspended" },
+              { value: "", label: t("users.allStatuses") },
+              ...["active", "pending", "inactive", "suspended"].map((value) => ({ value, label: vocabulary.userStatus(value) })),
             ]}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}

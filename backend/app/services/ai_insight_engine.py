@@ -1,8 +1,3 @@
-"""Deterministic IFC ↔ project execution intelligence.
-
-No LLM is required for detection. Every insight is persisted with structured
-evidence, confidence, a deterministic fingerprint, and a human review state.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -38,7 +33,6 @@ def calculate_alignment(
     task_count: int, issue_count: int, linked_task_count: int,
     linked_issue_count: int, verified_evidence_count: int, linked_evidence_count: int,
 ) -> dict:
-    """Calculate the documented transparent score from structured counts."""
     modeled = {key: count for key, count in discipline_elements.items() if key in MODELED_DISCIPLINES and count > 0}
     covered_elements = sum(count for discipline, count in modeled.items() if task_disciplines.get(discipline, 0) > 0)
     task_scope = covered_elements / max(sum(modeled.values()), 1)
@@ -203,9 +197,6 @@ def run_project_intelligence(db: Session, project_id, version_id=None) -> dict:
                    evidence={"modeledCount":len(items),"taskLinkedCount":len(items)-len(uncovered),"uncoveredCount":len(uncovered)},
                    affected={"categories":[category],"elements":[str(item.id) for item in uncovered[:500]]},context={"category":category})
 
-    # Existing task → model mapping suggestions require a discipline match and
-    # at least one concrete model term. They remain reviewable suggestions and
-    # never create links automatically.
     generic_tokens={"install","installation","inspect","inspection","work","works","level","floor","building","complete","construction","task"}
     def tokens(value):
         normalized="".join(char.lower() if char.isalnum() else " " for char in str(value or ""))

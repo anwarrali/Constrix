@@ -10,16 +10,11 @@ class ProjectMemberOut(CamelModel):
     id: UUID
     project_id: UUID
     user_id: UUID
-    #: The configurable role this person holds on this project. May differ from
-    #: their office role — a Senior Engineer can be the Project Manager here.
     project_role_id: Optional[UUID] = None
     project_role_name: Optional[str] = None
-    #: The external party they take part for. NULL means office staff, and that
-    #: single field is the internal/external boundary.
     party_id: Optional[UUID] = None
     party_name: Optional[str] = None
     is_external: bool = False
-    #: Every discipline they cover on this project, not just one.
     discipline_codes: list[str] = Field(default_factory=list)
     is_active: bool
     assignment_title: Optional[str] = None
@@ -66,15 +61,10 @@ class ProjectCreate(CamelModel):
 
 class ProjectMemberAssignExisting(CamelModel):
     user_id: UUID
-    #: The configurable role to give them on this project. Omitted means their
-    #: office role alone decides what they may do here.
     project_role_id: Optional[UUID] = None
-    #: The external party they represent. Omitted for office staff.
     party_id: Optional[UUID] = None
     assignment_title: Optional[str] = None
     project_discipline: Optional[EngineerDiscipline] = None
-    #: Disciplines they cover on this project. Replaces the single
-    #: `project_discipline`, which could not express somebody covering two.
     discipline_ids: list[UUID] = Field(default_factory=list, max_length=30)
     project_notes: Optional[str] = Field(default=None, max_length=1000)
     is_site_engineer: bool = False
@@ -161,18 +151,9 @@ class ProjectOut(ProjectBase):
     owner_id: Optional[UUID] = None
     project_manager_id: Optional[UUID] = None
     consultant_approval_mode: ConsultantApprovalMode
-    #: The full team, for whoever staffs the project (`project.manage_members`)
-    #: — the same rule as `GET /projects/{id}/members`. Empty for everyone else.
     members: List[ProjectMemberOut] = []
     open_issue_count: int = 0
-    #: Whether the caller can open this project's work (tasks, documents,
-    #: models…) rather than only its record. False for the office
-    #: administrator on a project they are not on (QA-06B); the interface uses
-    #: it to open such a project on its Team page and to decide which
-    #: portfolio pages have anything to show.
     can_open_work: bool = True
-    #: Whether the caller holds `project.delete` on this project — per
-    #: project, so a grant for one project shows the action there only.
     can_delete: bool = False
     created_at: datetime
     updated_at: datetime

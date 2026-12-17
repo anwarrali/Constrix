@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from "react";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -28,11 +30,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             className={`input ${rightElement ? "pe-11" : ""} ${error ? "border-destructive" : ""} ${className}`}
             {...props}
           />
-          {/* The trailing control sits on the logical end edge, so it follows
-              the reading direction in Arabic. */}
           {rightElement && <div className="absolute inset-y-0 end-0 flex items-center pe-3">{rightElement}</div>}
         </div>
-        {error && <p id={messageId} className="form-error">{error}</p>}
+        {error && <p id={messageId} className="form-error">{localizeServerText(error, i18next.language)}</p>}
         {helperText && !error && (
           <p id={messageId} className="mt-1 text-xs text-muted-foreground">{helperText}</p>
         )}

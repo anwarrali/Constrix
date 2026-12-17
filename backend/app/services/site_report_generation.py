@@ -1,10 +1,3 @@
-"""Safe mapping between saved voice updates and the existing SiteReport model.
-
-No model call happens here. Voice extraction already produced a validated
-ConstructionVoiceResult; this module only maps that closed schema into a
-versioned report template and records where each value came from.
-"""
-
 from __future__ import annotations
 
 from copy import deepcopy
@@ -40,13 +33,6 @@ def active_template(
     company_id: UUID | None,
     project_id: UUID | None = None,
 ) -> tuple[SiteReportTemplate | None, dict[str, Any]]:
-    """Resolve the immutable report schema for either project ownership model.
-
-    Company templates stay company-scoped database rows. Independent projects
-    first resolve an administrator-managed project template and otherwise use
-    the built-in Constrix snapshot. No synthetic company or globally shared
-    template row is created.
-    """
     template = None
     if company_id is not None:
         template = db.query(SiteReportTemplate).filter(
@@ -170,4 +156,3 @@ def mark_user_edits(report: SiteReport, changed: dict[str, Any], user_id: UUID) 
     report.structured_data = structured
     report.source_trace = trace
     report.missing_required_fields = missing_required_fields(report.template_snapshot or {}, structured)
-

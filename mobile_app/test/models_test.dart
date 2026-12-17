@@ -30,10 +30,6 @@ void main() {
   });
 
   test('the office role and disciplines are what the client reads', () {
-    // The configurable model, as the server sends it. `orgRole` is the
-    // office's own name for this person and `disciplines` is many-to-many —
-    // an office that combines Mechanical and Electrical assigns both to one
-    // engineer, which the retired single `discipline` could not express.
     final user = User.fromJson({
       'id': '1',
       'fullName': 'Field Engineer',
@@ -77,8 +73,6 @@ void main() {
   });
 
   test('a user payload without an office role still parses', () {
-    // Every account holds an office role, but a nested user in some payloads
-    // carries only a name. It must parse, with an empty role label.
     final user = User.fromJson({
       'id': '3',
       'fullName': 'Nested Sender',

@@ -100,11 +100,12 @@ class _RoleDashboardScreenState extends ConsumerState<RoleDashboardScreen> {
     final project = ref.read(projectContextProvider).selected;
     if (project == null) return;
     final kind = _kindFor(capabilitiesOf(ref, projectId: project.id));
-    setState(
-      () => _dashboard = ref
-          .read(projectRepositoryProvider)
-          .dashboard(project.id, kind: kind),
-    );
+    final next = ref
+        .read(projectRepositoryProvider)
+        .dashboard(project.id, kind: kind);
+    setState(() {
+      _dashboard = next;
+    });
     await _dashboard;
   }
 
@@ -190,7 +191,6 @@ class _DashboardContent extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 _QuickActions(kind: kind),
 
-                // Tertiary: context, not action. Last, and only three rows.
                 const SizedBox(height: AppSpacing.xl),
                 SectionHeader(
                   title: context.l10n.dashboardRecentActivity,
@@ -207,11 +207,6 @@ class _DashboardContent extends StatelessWidget {
     );
   }
 
-  /// The role's exception list, worst first, zeroes removed.
-  ///
-  /// Only things a person can *act on* are here. "Approved work" and
-  /// "verified evidence" are achievements — real numbers, but they belong on
-  /// the web dashboard, because nobody standing on a slab needs them.
   List<_Attention> _attention(
     BuildContext context,
     String kind,
@@ -342,7 +337,6 @@ class _DashboardContent extends StatelessWidget {
   }
 }
 
-/// One exception the role can act on.
 class _Attention {
   const _Attention(this.label, this.count, this.icon, this.tone, this.route);
   final String label;
@@ -352,11 +346,6 @@ class _Attention {
   final String route;
 }
 
-/// Shown when a role has no outstanding exceptions at all.
-///
-/// "Nothing needs you" is a real answer and worth stating plainly; the
-/// previous grid said it with six zeroes, which reads as no data rather than
-/// as good news.
 class _AllClearCard extends StatelessWidget {
   const _AllClearCard();
 
@@ -417,21 +406,8 @@ class _DashboardHeader extends StatelessWidget {
         : hour < 18
         ? context.l10n.dashboardGreetingAfternoon
         : context.l10n.dashboardGreetingEvening;
-    // The header holds a `Spacer`, so it needs a bounded height — but the
-    // previous hardcoded 238 was sized against the old, smaller type and
-    // overflowed by 13px once the headings matched the web. Deriving it from
-    // the user's text scale fixes that and also stops the much larger
-    // overflow an accessibility text setting would otherwise cause. Clamped
-    // so an extreme setting cannot push the header off the screen.
     final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
     return Container(
-      // A *minimum* height, not a fixed one. Pinning the header to a constant
-      // meant every extra pixel of content overflowed it: a long greeting, a
-      // long role caption, or a translation wider than the English original
-      // all pushed it over — which is exactly what a device pass caught, at
-      // 5.5px, once the copy came from the message catalogue. Sizing to the
-      // content removes the whole class of failure instead of re-tuning the
-      // number for whichever string happens to be longest today.
       constraints: BoxConstraints(minHeight: 254 * textScale),
       decoration: const BoxDecoration(
         color: AppColors.primary,
@@ -463,14 +439,9 @@ class _DashboardHeader extends StatelessWidget {
                         onTap: () => context.push('/notifications'),
                       ),
                       const SizedBox(width: 8),
-                      // Profile left the bottom bar to make room for the
-                      // voice action; it lives here, where an avatar is the
-                      // conventional place to look for it.
                       _HeaderAvatar(user: user),
                     ],
                   ),
-                  // Was a Spacer, which requires a bounded height the
-                  // content-sized header no longer provides.
                   const SizedBox(height: 26),
                   Text(
                     context.l10n.dashboardGreeting(greeting, firstName),
@@ -509,9 +480,6 @@ class _DashboardHeader extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 15),
-                  // The chip carried a downward chevron but did nothing when
-                  // tapped, so the only way to change project was a separate
-                  // icon in the corner. The affordance now does what it says.
                   Semantics(
                     button: true,
                     label: context.l10n.dashboardChangeProject,
@@ -603,7 +571,6 @@ class _HeaderIcon extends StatelessWidget {
   );
 }
 
-/// The user's own avatar, which opens the profile.
 class _HeaderAvatar extends StatelessWidget {
   const _HeaderAvatar({required this.user});
   final User user;
@@ -635,9 +602,6 @@ class _HeaderAvatar extends StatelessWidget {
               border: Border.all(color: Colors.white.withValues(alpha: .18)),
             ),
             child: Text(
-              // Initials rather than an icon: it is the one place the app
-              // confirms *which account* is signed in, which matters on a
-              // shared site phone.
               initials.isEmpty ? '·' : initials.toUpperCase(),
               textDirection: TextDirection.ltr,
               style: const TextStyle(
@@ -660,10 +624,6 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    // Deliberately never repeats a bottom-navigation destination: a tile that
-    // goes where the bar already goes is a wasted third of the row. These are
-    // the sections that have no permanent home — including Design Changes,
-    // which the backend has always served and mobile had no way to reach.
     final actions = switch (kind) {
       'consultant' => [
         (l10n.navDesignChanges, Icons.architecture_rounded, '/design-changes'),
@@ -686,9 +646,6 @@ class _QuickActions extends StatelessWidget {
           .map(
             (action) => Expanded(
               child: Padding(
-                // Directional: a physical `right` inset put the gap on the
-                // wrong side of every tile in Arabic, so the row sat flush
-                // against the leading edge and had a hole at the trailing one.
                 padding: EdgeInsetsDirectional.only(
                   end: action != actions.last ? 10 : 0,
                 ),
@@ -709,12 +666,6 @@ class _QuickActions extends StatelessWidget {
                       children: [
                         Icon(action.$2, color: AppColors.primary),
                         const SizedBox(height: 8),
-                        // Two lines with a reserved height, not one line
-                        // ellipsised: Arabic section names are routinely
-                        // twice the English width, and "تغييرات التصميم" at
-                        // a third of the screen has to wrap rather than
-                        // become "تغييرات…". The fixed box keeps every tile
-                        // the same height whichever language is active.
                         SizedBox(
                           height: 28,
                           child: Center(
@@ -775,10 +726,6 @@ class _ActivityPreview extends StatelessWidget {
       child: Column(
         children: List.generate(items.length, (index) {
           final item = items[index] is Map ? items[index] as Map : const {};
-          // The feed sends the raw audit action (`reminders_dispatched`).
-          // Every entry goes through the catalogue, and an action with no
-          // translation becomes a generic translated sentence — never the
-          // identifier itself, which is what a device pass found on screen.
           final label = context.l10n.activityLabel(
             '${item['action'] ?? item['type'] ?? ''}',
           );

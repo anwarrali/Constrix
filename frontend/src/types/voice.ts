@@ -23,14 +23,6 @@ export interface VoiceActionDraft {
   executionError?: string;
 }
 
-/**
- * One option on a clarification question.
- *
- * The backend ranks these, so the order is meaningful and must not be re-sorted
- * in the UI: `score` and `reasons` explain *why* a task is being offered, which
- * is what lets an engineer dismiss a wrong candidate without reading all of
- * them.
- */
 export interface VoiceClarificationOption {
   value: string;
   label: string;
@@ -72,7 +64,6 @@ export interface VoiceTaskCandidates {
   candidates: VoiceTaskCandidate[];
 }
 
-/** Server-side stage timings, in milliseconds. Never contains speech content. */
 export interface VoiceLatencyMs {
   transcription?: number;
   context?: number;
@@ -81,14 +72,6 @@ export interface VoiceLatencyMs {
   total?: number;
 }
 
-/**
- * The assistant's own sentence, composed for the question that was asked and
- * in the language it was asked in.
- *
- * `text` is what to show. `textEn`/`textAr` are the deterministic templates the
- * backend falls back to when phrasing is unavailable, kept so a client can pick
- * a language itself if it needs to.
- */
 export interface VoiceAnswer {
   topic: string;
   text: string;
@@ -129,9 +112,7 @@ export interface VoiceCommand {
     reportIntent?: boolean;
     outputLanguage?: "ar" | "en";
     latencyMs?: VoiceLatencyMs;
-    /** ANSWER | ACTION | COMMUNICATION | CLARIFICATION. */
     route?: string;
-    /** The language the backend replied in — the one that was spoken. */
     replyLanguage?: string;
   } & Record<string, unknown>;
   structuredResult?: {
@@ -145,11 +126,6 @@ export interface VoiceCommand {
       payload: Record<string, unknown>;
       confidence: number;
     }>;
-    /**
-     * What the assistant said back: either the answer to a question or the one
-     * thing it still needs to know. Present for reads and for half-finished
-     * requests; absent when a complete proposal is waiting to be confirmed.
-     */
     answer?: VoiceAnswer;
   };
   actionDrafts: VoiceActionDraft[];
@@ -159,15 +135,8 @@ export interface VoiceCommand {
     type: string;
     success: boolean;
     status: string;
-    /** The backend's own English wording. For logs and support, never shown. */
     message: string;
-    /**
-     * What happened, phrased for the person and in the language they spoke.
-     * Present on both outcomes: what was done, or why it was not. Shown in
-     * place of `message`, which names internal rules and fields.
-     */
     userMessage?: string;
-    /** Stable classification behind `userMessage`. Never displayed. */
     errorCode?: string;
     entityId?: string;
   }>;
@@ -205,7 +174,6 @@ export interface VoiceReportReadiness {
   updates: VoiceReportUpdate[];
 }
 
-/** Client-measured stage timings, for the latency the engineer actually feels. */
 export interface VoiceClientTiming {
   micStartMs?: number;
   recordingMs?: number;

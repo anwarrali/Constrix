@@ -1,16 +1,3 @@
-"""Company settings API.
-
-Both endpoints were gated by `require_admin`, which asked
-`can_manage_all_users(user.role)` — a decision made from the retired `UserRole`
-enum. They now require `org.manage_settings`, which is the catalogue code the
-permission table already describes as covering exactly this surface ("Change
-office details, branding and report templates"), and which an office can
-actually administer.
-
-The swap was measured, not assumed: across every account in the database the
-two answers are identical, so no one gains or loses access here.
-"""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 

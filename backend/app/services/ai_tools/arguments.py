@@ -1,13 +1,3 @@
-"""Argument contracts for every tool.
-
-Separate from the registry so the shapes can be read and tested on their own,
-and so an agent framework can render the JSON schema without importing
-handlers. Constraints are real here rather than decorative: a tool that
-accepted an unbounded string would be a way to push arbitrary text into the
-platform through an agent, so lengths and ranges are stated and the runtime
-rejects anything outside them before a handler runs.
-"""
-
 from __future__ import annotations
 
 from typing import Literal, Optional
@@ -19,19 +9,6 @@ from app.schemas.user import CamelModel
 
 
 class StrictArguments(CamelModel):
-    """No unexpected fields. A hallucinated argument is a rejected call.
-
-    `extra="forbid"` is the point: a model that invents `force=true` or
-    `skip_review=true` must fail loudly rather than have it silently ignored,
-    because silently ignoring it teaches nothing and hides the attempt.
-
-    Built on `CamelModel` so a tool argument is named the way every other
-    field in this API is named — `taskId`, not `task_id`. Two naming
-    conventions in one product is a paper cut for a person and a source of
-    invented field names for a model. `populate_by_name` means the Python
-    spelling still works, so a caller cannot be wrong about which to use.
-    """
-
     model_config = ConfigDict(
         **CamelModel.model_config, extra="forbid", str_strip_whitespace=True,
     )
@@ -88,8 +65,6 @@ class QueryIFCArguments(StrictArguments):
 
 
 class AnalyzeIFCArguments(StrictArguments):
-    #: Omitted means the active revision, which is what a question about "the
-    #: model" means. Naming a superseded one has to be deliberate.
     version_id: Optional[UUID] = None
 
 
@@ -140,10 +115,7 @@ class GetDesignChangesArguments(StrictArguments):
 
 
 class GetFindingsArguments(StrictArguments):
-    """Reading existing findings — including other agents' output."""
-
     severity: Optional[Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]] = None
     status: Optional[Literal["NEW", "OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"]] = None
-    #: Restrict to one producing engine, e.g. another agent's findings.
     source_engine: Optional[str] = Field(default=None, max_length=80)
     limit: int = Field(default=50, ge=1, le=200)

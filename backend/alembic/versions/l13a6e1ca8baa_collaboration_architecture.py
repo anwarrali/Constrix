@@ -1,8 +1,3 @@
-"""project assignments and contextual attachments
-
-Revision ID: l13a6e1ca8baa
-Revises: k12f5d0b97a99
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

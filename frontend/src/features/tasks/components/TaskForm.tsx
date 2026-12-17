@@ -1,4 +1,7 @@
+import { localizeServerText } from "../../../i18n/serverText";
 import { useEffect, useMemo, useState } from "react";
+import i18next from "i18next";
+import { localName, useVocabulary } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
 import { Button } from "../../../components/ui/Button";
@@ -24,53 +27,52 @@ interface TaskFormProps {
 }
 
 const CREATE_STATUSES = [
-  { value: "backlog", label: "Backlog" },
-  { value: "todo", label: "To Do" },
+  { value: "backlog", label: "backlog" },
+  { value: "todo", label: "todo" },
 ];
 
 const EDIT_STATUSES = [
   ...CREATE_STATUSES,
-  { value: "in_progress", label: "In Progress" },
-  { value: "under_review", label: "Under Review (review workflow)", disabled: true },
-  { value: "rework_required", label: "Rework Required (review workflow)", disabled: true },
-  { value: "blocked", label: "Blocked" },
-  { value: "done", label: "Done (review workflow)", disabled: true },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "in_progress", label: "in_progress" },
+  { value: "under_review", label: "under_review", disabled: true },
+  { value: "rework_required", label: "rework_required", disabled: true },
+  { value: "blocked", label: "blocked" },
+  { value: "done", label: "done", disabled: true },
+  { value: "cancelled", label: "cancelled" },
 ];
 
 const PRIORITIES = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "critical", label: "Critical" },
+  { value: "low", label: "low" },
+  { value: "medium", label: "medium" },
+  { value: "high", label: "high" },
+  { value: "critical", label: "critical" },
 ];
 
 const titleCase = (value?: string) => value
   ? value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
   : "—";
 
-/* Who this person is here: the party they take part for, else their own
-   organization, else the office. Read from the project membership rather than
-   from the account, because the same engineer can be office staff on one
-   project and a contractor's representative on another — which the retired
-   `engineerAffiliation` on the account could not express. */
 const affiliationLabel = (member: ProjectMember) =>
   member.partyName
   || member.user.organization
-  || (member.isExternal ? "External participant" : "Office staff");
+  || (member.isExternal ? i18next.t("taskForm.externalParticipant") : i18next.t("users.table.officeStaff"));
 
 const memberLabel = (member: ProjectMember) => {
   const discipline = (member.disciplineCodes || []).length
-    ? (member.disciplineCodes || []).map(titleCase).join(", ")
+    ? (member.disciplineCodes || []).map((code) => i18next.t(`discipline.${code.toLowerCase()}`, { defaultValue: titleCase(code) })).join(", ")
     : member.projectDiscipline || member.user.engineerProfile?.discipline;
-  const role = member.projectRoleName || member.user.orgRole?.nameEn || "—";
+  const role = member.projectRoleName || localName(member.user.orgRole) || "—";
   const responsibility = member.assignmentTitle ? ` · ${member.assignmentTitle}` : "";
-  const site = member.isSiteEngineer ? " · Site Engineer" : "";
-  return `${member.user.fullName} — ${role} · ${titleCase(discipline)} · ${affiliationLabel(member)}${responsibility}${site}`;
+  const site = member.isSiteEngineer ? ` · ${i18next.t("engineerDash.siteEngineer")}` : "";
+  const disciplineName = discipline && !(member.disciplineCodes || []).length
+    ? i18next.t(`discipline.${String(discipline).toLowerCase()}`, { defaultValue: titleCase(discipline) })
+    : discipline || "—";
+  return `${member.user.fullName} — ${role} · ${disciplineName} · ${affiliationLabel(member)}${responsibility}${site}`;
 };
 
 export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFormProps) => {
   const { t } = useTranslation();
+  const vocabulary = useVocabulary();
   const activeProjectId = projectId || task?.projectId || "";
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -93,8 +95,6 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
   const [reviewDueDate, setReviewDueDate] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  // One catalogue for create and edit; a task saved under a retired
-  // discipline keeps showing it.
   const { options: disciplineOptions } = useDisciplineOptions(task?.discipline);
 
   useEffect(() => {
@@ -140,7 +140,6 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
   }, [activeProjectId, isOpen, task?.id]);
 
   const eligibleMembers = useMemo(() => members.filter((member) => {
-    // The server's own assignment rule (`assignee_refusal`), asked up front.
     if (!assignableIds.includes(member.userId)) return false;
     const haystack = memberLabel(member).toLowerCase();
     return !assigneeSearch.trim() || haystack.includes(assigneeSearch.trim().toLowerCase());
@@ -189,27 +188,22 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
     } finally { setIsLoading(false); }
   };
 
-  return <Modal isOpen={isOpen} onClose={onClose} title={task ? `Edit ${task.taskCode}` : "Create Task"} size="xl">
+  return <Modal isOpen={isOpen} onClose={onClose} title={task ? t("taskForm.editTitle", { code: task.taskCode }) : t("taskForm.createTitle")} size="xl">
     <form onSubmit={handleSubmit} className="space-y-5">
-      {error && <div className="rounded-md bg-wash-overdue px-4 py-3 text-sm text-state-overdue">{error}</div>}
-      {!activeProjectId && <div className="rounded-md border border-state-review/30 bg-wash-review px-4 py-3 text-sm text-state-review">Open a project workspace to create a task. The project is taken automatically from that context.</div>}
+      {error && <div className="rounded-md bg-wash-overdue px-4 py-3 text-sm text-state-overdue">{localizeServerText(error, i18next.language)}</div>}
+      {!activeProjectId && <div className="rounded-md border border-state-review/30 bg-wash-review px-4 py-3 text-sm text-state-review">{t("taskForm.openWorkspaceFirst")}</div>}
       <div className="grid gap-4 md:grid-cols-2">
         <Input label={t("taskForm.task_name")} value={name} onChange={(event) => setName(event.target.value)} required />
         <Input label={t("taskForm.description")} value={description} onChange={(event) => setDescription(event.target.value)} />
-        <Select label={t("taskForm.status")} options={task ? EDIT_STATUSES : CREATE_STATUSES} value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)} />
-        <Select label={t("taskForm.priority")} options={PRIORITIES} value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} />
+        <Select label={t("taskForm.status")} options={((task ? EDIT_STATUSES : CREATE_STATUSES) as Array<{ value: string; label: string; disabled?: boolean }>).map((option) => ({ ...option, label: option.disabled ? t("taskForm.statusViaReview", { status: vocabulary.taskStatus(option.label) }) : vocabulary.taskStatus(option.label) }))} value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)} />
+        <Select label={t("taskForm.priority")} options={PRIORITIES.map((option) => ({ ...option, label: vocabulary.priority(option.label) }))} value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} />
         <Select label={t("taskForm.discipline")} value={discipline} onChange={(event) => setDiscipline(event.target.value)} options={disciplineOptions} />
-        <Select label={t("taskForm.milestone")} value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} options={[{ value: "", label: "No milestone" }, ...milestones.map((milestone) => ({ value: milestone.id, label: `${milestone.milestoneCode} — ${milestone.name}` }))]} />
+        <Select label={t("taskForm.milestone")} value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} options={[{ value: "", label: t("taskForm.noMilestone") }, ...milestones.map((milestone) => ({ value: milestone.id, label: `${milestone.milestoneCode} — ${milestone.name}` }))]} />
       </div>
 
       <div className="rounded-lg border p-4">
         <div className="flex items-center justify-between gap-3"><h3 className="font-medium">{t("taskForm.assigned_team_members")}</h3><span className="bg-muted px-2 py-1 text-xs font-medium">{assigneeIds.length ? `${assigneeIds.length} selected` : "Unassigned"}</span></div>
         <p className="mb-3 text-xs text-muted-foreground">{t("taskForm.assignee_hint")}</p>
-        {/* Everyone currently selected, in one place — the checklist below is
-            filtered by the search box and scrolls, so ticks alone were easy to
-            miss. Someone who is no longer assignable (left the project, lost
-            the permission) stays visible and removable instead of silently
-            riding along in the save and failing it. */}
         {assigneeIds.length > 0 && <ul className="mb-3 flex flex-wrap gap-1.5" aria-label={t("taskForm.assigned_team_members")}>
           {assigneeIds.map((userId) => {
             const member = members.find((item) => item.userId === userId);
@@ -239,11 +233,11 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
           <div className="mt-3 max-h-52 space-y-2 overflow-y-auto rounded border p-2">
             {dependencyOptions.map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-start gap-3 rounded p-2 hover:bg-muted/50">
               <input type="checkbox" className="mt-1" checked={dependencyIds.includes(candidate.id)} onChange={() => toggleDependency(candidate.id)} />
-              <span><span className="font-medium">{candidate.taskCode} — {candidate.name}</span><span className="block text-xs text-muted-foreground">{titleCase(candidate.status)}{candidate.plannedStartDate && candidate.plannedEndDate ? ` · ${candidate.plannedStartDate} to ${candidate.plannedEndDate}` : ""}</span></span>
+              <span><span className="font-medium">{candidate.taskCode} — {candidate.name}</span><span className="block text-xs text-muted-foreground">{vocabulary.taskStatus(candidate.status)}{candidate.plannedStartDate && candidate.plannedEndDate ? ` · ${t("taskForm.dateRange", { start: candidate.plannedStartDate, end: candidate.plannedEndDate })}` : ""}</span></span>
             </label>)}
             {!dependencyOptions.length && <p className="p-3 text-sm text-muted-foreground">{t("taskForm.no_project_tasks_match_this_search")}</p>}
           </div>
-        </> : <p className="rounded bg-muted/40 p-3 text-sm text-muted-foreground">No existing tasks are available as dependencies. You can create the first task without a predecessor.</p>}
+        </> : <p className="rounded bg-muted/40 p-3 text-sm text-muted-foreground">{t("taskForm.noDependencyCandidates")}</p>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -255,12 +249,12 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
       <div className="rounded-lg border p-4">
         <label className="flex cursor-pointer items-start gap-3">
           <input type="checkbox" className="mt-1" checked={reviewRequired} onChange={(event) => setReviewRequired(event.target.checked)} />
-          <span><span className="block font-medium">{t("taskForm.consultant_review_required")}</span><span className="block text-xs text-muted-foreground">When enabled, 100% execution is submitted to the authorized discipline Consultant and dependent tasks remain gated until approval.</span></span>
+          <span><span className="block font-medium">{t("taskForm.consultant_review_required")}</span><span className="block text-xs text-muted-foreground">{t("taskForm.reviewRequiredHint")}</span></span>
         </label>
         {reviewRequired && <div className="mt-4 max-w-sm"><Input label={t("taskForm.review_due_date")} type="date" value={reviewDueDate} onChange={(event) => setReviewDueDate(event.target.value)} helperText="Optional supervision deadline; it does not change the execution end date." /></div>}
       </div>
 
-      <ModalActions><Button variant="outline" onClick={onClose} type="button">{t("taskForm.cancel")}</Button><Button type="submit" isLoading={isLoading} disabled={!activeProjectId}>{task ? "Save Task" : "Create Task"}</Button></ModalActions>
+      <ModalActions><Button variant="outline" onClick={onClose} type="button">{t("taskForm.cancel")}</Button><Button type="submit" isLoading={isLoading} disabled={!activeProjectId}>{task ? t("taskForm.saveTask") : t("taskForm.createTitle")}</Button></ModalActions>
     </form>
   </Modal>;
 };

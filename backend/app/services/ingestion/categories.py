@@ -1,26 +1,3 @@
-"""What kind of file is this, in the platform's own vocabulary.
-
-`services/file_intelligence` already answers two narrower questions well, and
-neither is replaced here:
-
-  * **What format are these bytes?** — `identify_format`, magic-byte backed.
-  * **What kind of construction document is this?** — `classify_document`,
-    which reads the filename and, for a PDF, the first pages.
-
-What was missing is the layer between them: a *normalized file category* that
-the ingestion pipeline can dispatch on. Without one, "is this a spreadsheet?"
-gets re-derived from an extension string at every call site, which is precisely
-how an upload gate and a processor end up disagreeing about the same file.
-
-A category is decided from evidence in order of how much it proves:
-
-    detected format (magic bytes)  →  extension  →  UNKNOWN
-
-The extension never overrides a signature that already matched something else;
-it only breaks ties the container magic cannot (a .docx and an .xlsx are both
-ZIP archives), exactly as `identify_format` already does.
-"""
-
 from __future__ import annotations
 
 import enum
@@ -31,14 +8,6 @@ from app.services.file_intelligence import capability_for, classify_document, id
 
 
 class FileCategory(str, enum.Enum):
-    """The normalized kinds the pipeline dispatches on.
-
-    Deliberately about *handling*, not about meaning. "Is this a bill of
-    quantities" is a different question with a different answer
-    (`document_kind`), because the same XLSX can be a BOQ, a schedule or a
-    material list and all three are processed identically.
-    """
-
     IFC = "IFC"
     PDF = "PDF"
     DOC = "DOC"
@@ -52,8 +21,6 @@ class FileCategory(str, enum.Enum):
     OTHER = "OTHER"
 
 
-#: Detected format → category. The format is magic-byte evidence, so this is
-#: the strongest mapping available and is consulted first.
 FORMAT_CATEGORY: dict[str, FileCategory] = {
     "IFC": FileCategory.IFC,
     "PDF": FileCategory.PDF,
@@ -70,10 +37,6 @@ FORMAT_CATEGORY: dict[str, FileCategory] = {
     "TEXT": FileCategory.TEXT,
 }
 
-#: Extension → category, used only when the format is inconclusive. An ASCII
-#: DXF is indistinguishable from any other text file by its bytes, so the
-#: extension is the only evidence there is; it stays a *claim*, which is why
-#: the archive and document processors re-check what they actually open.
 EXTENSION_CATEGORY: dict[str, FileCategory] = {
     ".ifc": FileCategory.IFC,
     ".pdf": FileCategory.PDF,
@@ -91,31 +54,16 @@ EXTENSION_CATEGORY: dict[str, FileCategory] = {
     ".txt": FileCategory.TEXT,
 }
 
-#: A ZIP whose extension says it is really an Office document. `identify_format`
-#: already resolves these when it is given the extension; this records the fact
-#: separately so archive inspection never tries to expand a .docx as a package.
 OFFICE_ZIP_EXTENSIONS = {".docx", ".xlsx"}
 
 
 @dataclass(frozen=True)
 class FileClassification:
-    """Everything ingestion learned about a file before opening it properly.
-
-    Carries its own evidence. A category with no stated reason is a guess that
-    nobody can audit later, and this one is written to the database.
-    """
-
     category: FileCategory
     detected_format: str
-    #: Advisory construction document kind — BOQ, SCHEDULE, DRAWING… Never
-    #: enforced, and never allowed to contradict a person's explicit choice.
     document_kind: str | None
     confidence: float
-    #: Which evidence decided the category: FORMAT, EXTENSION or NONE.
     source: str
-    #: True when the bytes and the extension disagree about the format. Not
-    #: automatically an attack — an IFC exported with a .txt name is honest
-    #: enough — but it is recorded so a reviewer can see it.
     extension_mismatch: bool
     classification_json: dict
 
@@ -135,11 +83,6 @@ def classify_file(
     text_sample: str | None = None,
     declared_type: str | None = None,
 ) -> FileClassification:
-    """Decide the category, the format and the advisory document kind.
-
-    `head` is the first megabyte, which is what every existing upload path
-    already reads for signature validation — no second pass over the file.
-    """
     extension = _extension_of(filename)
     detected = identify_format(head, extension)
 
@@ -151,9 +94,6 @@ def classify_file(
     if category is None:
         category = FileCategory.OTHER
 
-    # A ZIP that claims to be a Word or Excel file is one, and must not be
-    # walked as a design package. `identify_format` has already resolved it
-    # when the extension was available; this covers the case where it was not.
     if category is FileCategory.ZIP_PACKAGE and extension in OFFICE_ZIP_EXTENSIONS:
         category = EXTENSION_CATEGORY[extension]
         source = "EXTENSION"

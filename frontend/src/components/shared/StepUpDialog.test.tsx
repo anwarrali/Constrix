@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The development code echo (QA 2026-10-22). A backend started with
- * OTP_DEV_ECHO_ENABLED in a declared development environment returns the code
- * so local QA can run without email; anywhere else it refuses to boot. The
- * dialog fills the code in and says so — and shows nothing extra otherwise.
- */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

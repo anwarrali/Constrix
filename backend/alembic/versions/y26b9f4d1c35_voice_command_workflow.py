@@ -1,9 +1,3 @@
-"""complete voice command workflow
-
-Revision ID: y26b9f4d1c35
-Revises: x25a8e3c0b24
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -30,8 +24,6 @@ NEW_STATES = (
 def upgrade() -> None:
     bind = op.get_bind()
     for value in NEW_STATES:
-        # PostgreSQL enum values must be committed before subsequent statements
-        # may use them. The migration only extends the enum; no rows are rewritten.
         with op.get_context().autocommit_block():
             op.execute(
                 sa.text(f"ALTER TYPE voice_analysis_status ADD VALUE IF NOT EXISTS '{value}'")
@@ -148,5 +140,3 @@ def downgrade() -> None:
     op.drop_column("voice_analyses", "row_version")
     op.drop_column("voice_analyses", "idempotency_key")
     op.drop_column("voice_analyses", "role_at_recording_time")
-    # PostgreSQL cannot safely remove enum values without rebuilding the type.
-    # The values remain dormant after the dependent schema is removed.

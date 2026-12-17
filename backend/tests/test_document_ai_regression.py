@@ -1,4 +1,3 @@
-"""Regression coverage for the Naples PDF/XLSX Document AI workflow."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,10 +1,3 @@
-"""add consultant role
-
-Revision ID: 8bb2a0d86e6d
-Revises: 21c42705f208
-Create Date: 2026-07-05 00:00:00.000000
-"""
-
 from typing import Sequence, Union
 
 from alembic import op

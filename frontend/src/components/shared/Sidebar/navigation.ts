@@ -1,5 +1,6 @@
 import type { ElementType } from "react";
 import {
+  Receipt,
   AlertTriangle,
   Boxes,
   BrainCircuit,
@@ -28,44 +29,19 @@ import {
 
 import { ROUTES } from "../../../utils/constants";
 
-/**
- * The navigation model, kept apart from the rail that draws it so it can be
- * read — and tested — as data.
- *
- * Every entry names the permission its route is guarded by. Filtering happens
- * here, once, against the person's actual capabilities; nothing below keys on
- * a role name, because the office can define roles this file has never heard
- * of. Hiding an entry is a convenience: the route guard and the API remain the
- * boundary.
- */
-
 export type NavItem = {
-  /** Stable identity, used for keys and tests. */
   id: string;
   to: string;
   label: string;
   icon: ElementType;
   permission?: string;
-  /** Exact match only (overview pages, whose path prefixes everything). */
   end?: boolean;
-  /**
-   * Other project modules that belong to this destination. Several routes are
-   * tabs of one page (client requests, site visits and activity are views of
-   * Coordination), so the entry stays lit on all of them.
-   */
   alsoActiveOn?: string[];
-  /**
-   * A portfolio page that gathers project *work* (tasks, documents, messages,
-   * coordination, the client overview). It has something to show only to
-   * somebody who works in at least one project — not to an office
-   * administrator who only administers them (QA 2026-10-22).
-   */
   work?: boolean;
 };
 
 export type NavGroup = {
   id: string;
-  /** Absent for the leading group, which needs no heading. */
   label?: string;
   items: NavItem[];
 };
@@ -73,7 +49,6 @@ export type NavGroup = {
 type Translate = (key: string) => string;
 type Can = (permission?: string) => boolean;
 
-/** Where "Dashboard" leads: the landing page this person's capabilities pick. */
 export const dashboardRoute = (can: Can, isInternal: boolean): string => {
   if (can("platform.manage_users")) return ROUTES.ADMIN_DASHBOARD;
   if (!isInternal && can("client_portal.view")) return ROUTES.OWNER_DASHBOARD;
@@ -85,14 +60,6 @@ const keep = (can: Can) => (groups: NavGroup[]): NavGroup[] =>
     .map((group) => ({ ...group, items: group.items.filter((item) => can(item.permission)) }))
     .filter((group) => group.items.length > 0);
 
-/**
- * Portfolio navigation — what a person sees before opening a project.
- *
- * Three dashboards, three collaboration routes and a notifications page used
- * to be separate entries. They are now one entry each: the dashboard is the
- * one this person lands on, Coordination carries actions, requests and visits
- * as tabs, and notifications live behind the bell in the top bar.
- */
 export const portfolioNavigation = (
   t: Translate, can: Can, isInternal: boolean, worksInAProject = true,
 ): NavGroup[] =>
@@ -112,9 +79,6 @@ export const portfolioNavigation = (
       id: "administration",
       label: t("nav.administration"),
       items: [
-        // An internal administrator may also read the client-facing overview —
-        // of the projects they work in: the client portal is project content
-        // (QA-06B). An external client already lands on it through "Dashboard".
         ...(isInternal && can("platform.manage_users")
           ? [{ id: "executive", to: ROUTES.OWNER_DASHBOARD, label: t("nav.executiveOverview"), icon: Presentation, permission: "client_portal.view", work: true }]
           : []),
@@ -126,26 +90,16 @@ export const portfolioNavigation = (
     },
   ]));
 
-/** Drops portfolio work pages for somebody who works in no project. */
 const withoutIdleWork = (worksInAProject: boolean, groups: NavGroup[]): NavGroup[] =>
   worksInAProject
     ? groups
     : groups.map((group) => ({ ...group, items: group.items.filter((item) => !item.work) }));
 
-/**
- * Project navigation, grouped by the kind of work rather than by page.
- *
- * Coordination absorbs four entries that all opened the same page on a
- * different tab, and the voice assistant moved to the top bar where it can be
- * reached from any module. Nothing was removed: every route still exists and
- * every deep link still lands where it did.
- */
 export const projectNavigation = (t: Translate, can: Can, path: (module: string) => string): NavGroup[] =>
   keep(can)([
     {
       id: "overview",
       items: [
-        // Project-wide metrics — the endpoint behind it requires `task.view_all`.
         { id: "overview", to: path("dashboard"), label: t("nav.projectOverview"), icon: LayoutDashboard, permission: "task.view_all", end: true },
         { id: "my-work", to: path("my-work"), label: t("nav.myTasks"), icon: ListTodo, permission: "task.view" },
       ],
@@ -155,8 +109,6 @@ export const projectNavigation = (t: Translate, can: Can, path: (module: string)
       label: t("nav.groupWork"),
       items: [
         { id: "tasks", to: path("tasks"), label: t("nav.tasks"), icon: SquareCheckBig, permission: "task.view" },
-        // Same route and guard as the schedule's milestone link (schedule.view),
-        // now reachable directly instead of only through the timeline.
         { id: "milestones", to: path("milestones"), label: t("nav.milestones"), icon: Flag, permission: "schedule.view" },
         { id: "reviews", to: path("review-queue"), label: t("nav.pendingReviews"), icon: ClipboardCheck, permission: "task.review", alsoActiveOn: ["reviews", "history"] },
         { id: "schedule", to: path("schedule"), label: t("nav.schedule"), icon: CalendarRange, permission: "schedule.view" },
@@ -168,6 +120,7 @@ export const projectNavigation = (t: Translate, can: Can, path: (module: string)
       items: [
         { id: "issues", to: path("issues"), label: t("nav.issues"), icon: AlertTriangle, permission: "issue.view" },
         { id: "design-changes", to: path("design-changes"), label: t("nav.designChanges"), icon: GitPullRequestArrow, permission: "design_change.view" },
+        { id: "costs", to: path("costs"), label: t("nav.costClaims"), icon: Receipt, permission: "cost_validation.review" },
       ],
     },
     {
@@ -207,11 +160,6 @@ export const projectNavigation = (t: Translate, can: Can, path: (module: string)
     },
   ]);
 
-/**
- * Whether an entry is the current destination, including the tab routes it
- * owns. `alsoActiveOn` holds either a project module segment (`requests`) or a
- * full portfolio path (`/requests`).
- */
 export const isItemActive = (item: NavItem, pathname: string, projectId?: string): boolean => {
   const clean = pathname.replace(/\/+$/, "") || "/";
   if (item.end ? clean === item.to : clean === item.to || clean.startsWith(`${item.to}/`)) return true;

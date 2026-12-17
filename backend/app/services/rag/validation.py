@@ -1,9 +1,3 @@
-"""Deterministic, conservative evidence acceptance; no verifier model.
-
-Only verbatim extractive claims are accepted. Conflict detection is applied
-after support is established and only to the property the question/claim is
-about, so an unrelated difference cannot suppress a supported answer.
-"""
 from __future__ import annotations
 
 import json
@@ -21,31 +15,17 @@ def supported_sentences(content):
 
 
 def _verbatim_excerpt(claim: str, content: str) -> bool:
-    """Whether a model claim is an exact excerpt of the cited passage.
-
-    The prompt asks for verbatim *excerpts*, not necessarily whole sentences.
-    Requiring equality with a sentence made correct replies such as
-    ``320 m2 [1]`` fail even though those exact bytes were in passage 1.  A
-    normalized substring remains extractive: it cannot introduce a name,
-    number, or assertion absent from the source.
-    """
     if len(claim) < 2 or not re.search(r"[\w\d]", claim):
         return False
     for sentence in supported_sentences(content):
         if claim not in sentence:
             continue
-        # A part of a sentence is only as true as the rest allows: "approved"
-        # out of "not approved", or "C30" out of "C30 only for blinding",
-        # inverts or widens the source. Reject an excerpt that leaves such a
-        # qualifier behind; a whole-sentence quote is always acceptable.
         remainder = sentence.replace(claim, " ", 1)
         if not QUALIFIER.search(remainder):
             return True
     return False
 
 
-#: Words whose omission changes what a sentence asserts (negation, exception,
-#: restricted applicability), English and Arabic.
 QUALIFIER = re.compile(
     r"\b(?:not|no|never|none|nor|without|except|excluding|unless|only|solely|"
     r"cannot|can't|isn't|aren't|wasn't|weren't|don't|doesn't|shall\s+not|must\s+not)\b|"
@@ -67,7 +47,6 @@ _MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul
 
 
 def _property_values(text: str) -> list[tuple[str, str]]:
-    """Construction values whose differing alternatives must not be guessed."""
     clean = _LOCATOR.sub("", normalized(text))
     found: list[tuple[str, str]] = []
     if re.search(r"\b(?:concrete|strength class|concrete grade)\b", clean):
@@ -143,9 +122,6 @@ def find_conflicts(question: str, claims: list[str], chunks) -> list[Conflict]:
 
 
 def _structured_reply(reply: str) -> str | None:
-    # The structured contract is an object with a single `claims` member.
-    # Spreadsheet excerpts legitimately begin with `[Sheet ...]`; treating
-    # every leading square bracket as JSON made all such evidence invalid.
     if not reply.startswith("{"):
         return reply
     try:
@@ -177,9 +153,6 @@ def validate(reply, chunks, *, question: str = ""):
         ids = [int(i) for i in re.findall(r"\[(\d+)\]", match[2])]
         if not claim or any(i < 1 or i > len(chunks) for i in ids):
             return "UNSUPPORTED", [], []
-        # Models sometimes over-cite two passages that repeat the same value.
-        # Keep only citations that actually contain the verbatim claim rather
-        # than rejecting a supported claim or returning an irrelevant page.
         supporting_ids = [
             i for i in ids if _verbatim_excerpt(claim, chunks[i - 1].chunk.content)
         ]

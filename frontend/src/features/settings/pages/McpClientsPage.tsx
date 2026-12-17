@@ -17,32 +17,6 @@ import { McpTokenCreateDialog } from "../components/McpTokenCreateDialog";
 import { mcpTokensService } from "../services/mcpTokens.service";
 import { SCOPE_PROPOSE, type McpToken } from "../../../types/mcp";
 
-/**
- * Connected AI clients — the screen for the credentials an MCP client holds.
- *
- * Until now these could only be minted with an HTTP client, which made a
- * feature built for engineers usable only by whoever was comfortable with
- * curl. Everything here is the same three REST calls; what it adds is that a
- * person can see what is connected, and take one back.
- *
- * ## Three things this page is careful about
- *
- * **Revoking is the important verb, not creating.** It is offered on every
- * live row, it asks once, and the confirmation names the client and its
- * project rather than saying "are you sure" — the whole point of the
- * credential design is that taking one back is cheap and immediate, and a UI
- * that buries it wastes that.
- *
- * **A disabled surface is explained, not failed.** With `MCP_ENABLED=false`
- * the API answers 503, which would otherwise land as a red toast reading like
- * a bug. The server's own sentence is shown instead, the same way the document
- * assistant surfaces "not enabled on this server".
- *
- * **Nothing here can show a secret.** The list endpoint has no such field.
- * The one moment a token is visible is inside the create dialog, which is why
- * that is the only component in this feature that ever holds one.
- */
-
 const REVOKED = "revoked";
 const EXPIRED = "expired";
 const ACTIVE = "active";
@@ -56,7 +30,6 @@ const statusOf = (token: McpToken): typeof REVOKED | typeof EXPIRED | typeof ACT
 export const McpClientsPage = () => {
   const { t, i18n } = useTranslation();
   const { hasCapability } = useRole();
-  // The server shows everybody's tokens to holders of `platform.manage_users`.
   const seesAllTokens = hasCapability("platform.manage_users");
   const locale = i18n.language?.startsWith("ar") ? "ar" : "en";
 
@@ -66,11 +39,6 @@ export const McpClientsPage = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
-  /**
-   * The server's words when the surface is switched off. A string rather than
-   * a boolean so the sentence shown is the one the server actually sent — if
-   * the platform changes what it says, so does this page.
-   */
   const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const loadTokens = useCallback(async () => {
@@ -81,7 +49,6 @@ export const McpClientsPage = () => {
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
       if (status === 503) {
-        // Not a failure: this deployment has not turned the surface on.
         setUnavailable(errorMessage(error, t("mcpClients.disabled")));
         setTokens([]);
         return;
@@ -97,9 +64,6 @@ export const McpClientsPage = () => {
 
   useEffect(() => {
     let cancelled = false;
-    // Only for turning ids into names, and for the create dialog's picker.
-    // A failure degrades the display to raw ids rather than breaking the page,
-    // so it deliberately raises nothing.
     api.projects
       .list({ limit: 200 })
       .then((page) => {
@@ -133,7 +97,6 @@ export const McpClientsPage = () => {
     }
   };
 
-  /** Shown only when there is somebody else's token in the list to label. */
   const showsOwner = useMemo(
     () => seesAllTokens && (tokens ?? []).some((token) => token.ownerName),
     [seesAllTokens, tokens],
@@ -247,7 +210,6 @@ export const McpClientsPage = () => {
             <ShieldOff size={18} className="mt-0.5 shrink-0 text-muted-foreground" />
             <div>
               <p className="font-medium">{t("mcpClients.disabledTitle")}</p>
-              {/* The server's sentence, not a restatement of it. */}
               <p className="mt-1 text-sm text-muted-foreground">{unavailable}</p>
             </div>
           </div>

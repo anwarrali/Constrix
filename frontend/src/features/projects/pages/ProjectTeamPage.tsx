@@ -1,6 +1,8 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDate } from "../../../utils/dates";
-import { useVocabulary } from "../../../utils/vocabulary";
+import { useVocabulary, localName } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
@@ -20,14 +22,6 @@ import organizationService, {
   type Role,
 } from "../../admin/services/organization.service";
 
-/**
- * Which memberships this page may adjust.
- *
- * The server refuses to edit, transfer or remove the membership that carries
- * the project's owner or its assigned manager — those are changed in project
- * setup, not here. That is the rule the row actions mirror: it asks who the
- * project names as its principals, never what role the account holds.
- */
 const isAdjustableMembership = (member: ProjectMember, project: Project | undefined) =>
   !project || (member.userId !== project.ownerId && member.userId !== project.projectManagerId);
 
@@ -36,10 +30,6 @@ export const ProjectTeamPage = () => {
   const vocabulary = useVocabulary();
   const workspace = useProjectWorkspace();
   const { projectId: routeProjectId } = useParams<{ projectId?: string }>();
-  /* Permissions, not a role name. `project.edit` is what the approval-workflow
-     endpoint checks; `project.manage_members` is what everything else on this
-     page checks. Both default to the same people the retired `isAdmin` gate
-     admitted, and an office can now widen either without a release. */
   const { hasCapability, permissionsReady } = useRole();
   const canConfigureApproval = !permissionsReady || hasCapability("project.edit");
   const canManageMembers = !permissionsReady || hasCapability("project.manage_members");
@@ -55,20 +45,13 @@ export const ProjectTeamPage = () => {
   const [transferMember, setTransferMember] = useState<ProjectMember | null>(null);
   const [targetProjectId, setTargetProjectId] = useState("");
   const [search, setSearch] = useState("");
-  /* The legacy "Engineer or Consultant" select is gone. Splitting the office's
-     own directory by the retired enum was the last place this page asked which
-     of six fixed roles somebody was; what actually narrows a search here is
-     the discipline and the name, and what the assignment *is* — party, project
-     role, disciplines, site responsibility — is chosen in the form below. */
   const [disciplineFilter, setDisciplineFilter] = useState("");
-  /** Members the server would accept as reviewers here (`reviewer_refusal`). */
   const [reviewerIds, setReviewerIds] = useState<string[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
   const [assignmentTitle, setAssignmentTitle] = useState("");
   const [projectDiscipline, setProjectDiscipline] = useState("");
   const [projectNotes, setProjectNotes] = useState("");
   const [siteEngineer, setSiteEngineer] = useState(false);
-  // The configurable model, loaded from the office rather than hardcoded.
   const [roles, setRoles] = useState<Role[]>([]);
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [parties, setParties] = useState<ProjectParty[]>([]);
@@ -89,7 +72,6 @@ export const ProjectTeamPage = () => {
   }, [routeProjectId, workspace.projectId]);
 
   useEffect(() => {
-    // Roles and disciplines are office-wide; parties belong to the project.
     Promise.all([organizationService.roles(), organizationService.disciplines()])
       .then(([roleRows, disciplineRows]) => {
         setRoles(roleRows.filter((role) => role.scope !== "ORG" && role.isActive));
@@ -147,8 +129,6 @@ export const ProjectTeamPage = () => {
   const selectedUser = useMemo(() => available.find((user) => user.id === selectedUserId), [available, selectedUserId]);
   const otherProjects = projects.filter((project) => project.id !== projectId);
   const disciplineCodes = useMemo(() => disciplines.map((item) => item.code), [disciplines]);
-  /* Reviewer candidates are the members the server itself would accept:
-     active office staff on this project who hold `task.review`. */
   const consultantMembers = useMemo(
     () => members.filter((member) => reviewerIds.includes(member.userId)),
     [members, reviewerIds],
@@ -170,9 +150,6 @@ export const ProjectTeamPage = () => {
     setDisciplineIds((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
 
-  /* Roles an office marks `isInternalOnly` cannot be given to somebody taking
-     part for an outside party — the server refuses it, so the picker should
-     not offer it. */
   const assignableRoles = useMemo(
     () => roles.filter((role) => (partyId ? !role.isInternalOnly : true)),
     [roles, partyId],
@@ -209,18 +186,10 @@ export const ProjectTeamPage = () => {
     }
   };
 
-  /* Site responsibility is a project assignment, not a role: any number of
-     people may carry it, of any discipline. The one structural rule is that
-     somebody on the project for an outside party does not carry the office's
-     site responsibility — which is a property of the *assignment* being made,
-     not of the account. */
   const canBeSiteEngineer = () => !partyId;
 
   const addMember = async () => {
     if (!selectedUser) return;
-    /* The Site Engineer flag is only sent when it can apply, so switching from
-       an internal assignment to an external one does not carry a stale value
-       into a 400. */
     const ok = await run(() => api.projects.addMember(projectId, selectedUser.id, {
       assignmentTitle: assignmentTitle || undefined,
       isSiteEngineer: canBeSiteEngineer() && siteEngineer,
@@ -257,7 +226,7 @@ export const ProjectTeamPage = () => {
     <Card className="space-y-4">
       {workspace.projectId ? <p className="text-sm"><span className="text-muted-foreground">{t("projectTeam.active_project")}</span> {workspace.project?.name}</p>
         : <Select label={t("projectTeam.project")} value={projectId} onChange={(event) => setProjectId(event.target.value)} options={projects.map((project) => ({ value: project.id, label: project.name }))} />}
-      {error && <p className={`text-sm ${error.includes("added") || error.includes("transferred") || error.includes("preserved") || error.includes("saved") ? "text-state-verified" : "text-state-overdue"}`}>{error}</p>}
+      {error && <p className={`text-sm ${error.includes("added") || error.includes("transferred") || error.includes("preserved") || error.includes("saved") ? "text-state-verified" : "text-state-overdue"}`}>{localizeServerText(error, i18next.language)}</p>}
     </Card>
     {canConfigureApproval && <Card className="space-y-5">
       <div>
@@ -322,14 +291,14 @@ export const ProjectTeamPage = () => {
 
     <Modal isOpen={addOpen} onClose={() => setAddOpen(false)} title={t("projectTeam.add_team_member")} size="lg"><div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2"><Input label={t("projectTeam.search_database_users")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("projectTeam.name_or_email")} />
-        <Select label={t("projectTeam.discipline")} value={disciplineFilter} onChange={(event) => setDisciplineFilter(event.target.value)} options={[{ value: "", label: t("projectTeam.all_disciplines") }, ...disciplines.map((item) => ({ value: item.code, label: item.nameEn }))]} /></div>
+        <Select label={t("projectTeam.discipline")} value={disciplineFilter} onChange={(event) => setDisciplineFilter(event.target.value)} options={[{ value: "", label: t("projectTeam.all_disciplines") }, ...disciplines.map((item) => ({ value: item.code, label: localName(item) }))]} /></div>
       <Select label={t("projectTeam.eligible_active_user")} value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)} options={available.map((user) => ({ value: user.id, label: `${user.fullName} · ${vocabulary.orgRole(user.orgRole)} · ${user.engineerProfile?.discipline ? vocabulary.discipline(user.engineerProfile.discipline) : t("projectTeam.no_discipline")} · ${user.organization || t("projectTeam.no_organization")}` }))} />
       {selectedUser && <div className="rounded border p-3 text-sm"><p className="font-medium">{selectedUser.fullName}</p><p>{selectedUser.email} · {vocabulary.orgRole(selectedUser.orgRole)} · {selectedUser.engineerProfile?.discipline}</p><p>{selectedUser.organization || t("projectTeam.no_organization")}</p></div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label={t("projectTeam.participation")} value={partyId} onChange={(event) => { setPartyId(event.target.value); if (event.target.value) { setSiteEngineer(false); setProjectRoleId(""); } }}
           options={[{ value: "", label: t("projectTeam.internal") }, ...parties.map((party) => ({ value: party.id, label: `${party.displayName} · ${t(`projectParties.kind_${party.kind}`)}` }))]} />
         <Select label={t("projectTeam.project_role")} value={projectRoleId} onChange={(event) => setProjectRoleId(event.target.value)}
-          options={[{ value: "", label: t("projectTeam.use_office_role") }, ...assignableRoles.map((role) => ({ value: role.id, label: role.nameEn }))]} />
+          options={[{ value: "", label: t("projectTeam.use_office_role") }, ...assignableRoles.map((role) => ({ value: role.id, label: localName(role) }))]} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2"><Input label={t("projectTeam.project_responsibility_title")} value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} placeholder={t("projectTeam.technical_reviewer_project_engineer")} /></div>
       <fieldset className="rounded border p-3">
@@ -339,7 +308,7 @@ export const ProjectTeamPage = () => {
           {disciplines.map((item) => (
             <label key={item.id} className="flex items-center gap-1.5 rounded border px-2 py-1 text-sm">
               <input type="checkbox" checked={disciplineIds.includes(item.id)} onChange={() => toggleDiscipline(item.id)} />
-              {item.nameEn}
+              {localName(item)}
             </label>
           ))}
         </div>
@@ -351,17 +320,17 @@ export const ProjectTeamPage = () => {
     </div></Modal>
 
     <Modal isOpen={!!editing} onClose={() => setEditing(null)} title={t("projectTeam.edit_project_assignment")} size="lg"><div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Only this project membership is changed. Email, global role, account status, and organization remain Administrator-only.</p>
+      <p className="text-sm text-muted-foreground">{i18next.t("projectTeam.membershipOnlyHint")}</p>
       <Input label={t("projectTeam.project_responsibility_title")} value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} />
       <Select label={t("projectTeam.project_role")} value={projectRoleId} onChange={(event) => setProjectRoleId(event.target.value)}
-        options={[{ value: "", label: t("projectTeam.use_office_role") }, ...assignableRoles.map((role) => ({ value: role.id, label: role.nameEn }))]} />
+        options={[{ value: "", label: t("projectTeam.use_office_role") }, ...assignableRoles.map((role) => ({ value: role.id, label: localName(role) }))]} />
       <fieldset className="rounded border p-3">
         <legend className="px-1 text-sm font-medium">{t("projectTeam.disciplines")}</legend>
         <div className="flex flex-wrap gap-2">
           {disciplines.map((item) => (
             <label key={item.id} className="flex items-center gap-1.5 rounded border px-2 py-1 text-sm">
               <input type="checkbox" checked={disciplineIds.includes(item.id)} onChange={() => toggleDiscipline(item.id)} />
-              {item.nameEn}
+              {localName(item)}
             </label>
           ))}
         </div>
@@ -380,7 +349,7 @@ export const ProjectTeamPage = () => {
     <Modal isOpen={!!transferMember} onClose={() => setTransferMember(null)} title={t("projectTeam.transfer_project_member")}><div className="space-y-4">
       <p className="text-sm">{t("projectTeam.transfer")} <strong>{transferMember?.user?.fullName}</strong> to another project. This removes only the current project membership; the global account is preserved.</p>
       <Select label={t("projectTeam.target_project")} value={targetProjectId} onChange={(event) => setTargetProjectId(event.target.value)} options={otherProjects.map((project) => ({ value: project.id, label: project.name }))} />
-      <p className="text-xs text-muted-foreground">Active source-project tasks are safely returned to the unassigned queue. Site Engineer responsibility must be assigned explicitly in the target project.</p>
+      <p className="text-xs text-muted-foreground">{i18next.t("projectTeam.transferHint")}</p>
       <ModalActions><Button variant="outline" onClick={() => setTransferMember(null)}>{t("projectTeam.cancel")}</Button><Button disabled={!targetProjectId || busy} onClick={async () => { if (!transferMember) return; const ok = await run(() => api.projects.transferMember(projectId, transferMember.userId, targetProjectId), "Member transferred; the global account was preserved."); if (ok) setTransferMember(null); }}>{t("projectTeam.transfer_member")}</Button></ModalActions>
     </div></Modal>
   </div>;

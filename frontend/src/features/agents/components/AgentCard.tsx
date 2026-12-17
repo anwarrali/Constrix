@@ -6,21 +6,6 @@ import { Button } from "../../../components/ui/Button";
 import { Card } from "../../../components/ui/Card";
 import type { AgentDefinition, AgentRunResult } from "../../../types/agent";
 
-/**
- * One agent, and whether this person may run it.
- *
- * The card shows the agent's *declared* contract rather than a marketing
- * description: what it is responsible for, the tools it is allowed to call, and
- * the permission that governs it. That is deliberate. These agents read project
- * data on the caller's behalf, and "which tools does it hold" is the question a
- * reviewer actually needs answered before trusting a finding — the Schedule Risk
- * Agent holding no document tools is the reason it cannot read a contract,
- * whatever it is asked.
- *
- * An agent the caller may not run is shown, disabled, with the permission it
- * needs. Hiding it would make the set of agents look different to different
- * people and leave nobody able to explain why.
- */
 export const AgentCard = ({
   agent,
   runnable,

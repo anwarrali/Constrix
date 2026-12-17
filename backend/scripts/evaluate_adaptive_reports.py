@@ -1,9 +1,3 @@
-"""Optional live evaluation against synthetic construction statements only.
-
-Run from /app: python scripts/evaluate_adaptive_reports.py
-This makes provider calls and prints no credentials or project records.
-"""
-
 from __future__ import annotations
 
 from io import BytesIO

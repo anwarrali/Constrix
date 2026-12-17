@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * QA 2026-10-22: engineers who may review land on this dashboard from the
- * portfolio, where no project is open. It returned early without ever
- * clearing `loading`, so "Loading supervision workspace" stayed on screen for
- * good. Every path must end in data, an empty state or an error.
- */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

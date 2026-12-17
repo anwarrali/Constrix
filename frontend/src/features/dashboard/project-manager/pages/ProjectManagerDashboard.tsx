@@ -68,11 +68,6 @@ interface SiteReport {
   project?: { name: string };
 }
 
-/* ─── Priority colour map ───
-   Severity runs on the product's semantic state ramp. Previously this page
-   mixed indigo, sky, violet, cyan, emerald and rose across its KPIs and
-   badges, so a colour carried no consistent meaning from one block to the
-   next; now every hue means exactly one thing everywhere. */
 const severityColor: Record<string, string> = {
   critical: "bg-wash-overdue text-state-overdue",
   high: "bg-wash-review text-state-review",
@@ -80,9 +75,6 @@ const severityColor: Record<string, string> = {
   low: "bg-wash-idle text-state-idle",
 };
 
-/* ─── Dynamic date helpers ───
-   Day and month names come from `Intl` in the active language rather than from
-   a hardcoded English table, so the header reads as Arabic in Arabic. */
 function isoWeek(now: Date): number {
   const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
@@ -126,7 +118,6 @@ export const ProjectManagerDashboard = () => {
   const locale = i18n.resolvedLanguage || i18n.language || "en";
   const navigate = useNavigate();
   const { hasCapability } = useRole();
-  // Recomputed when the language changes so the date reads in that language.
   const dayLabel = useMemo(() => {
     const now = new Date();
     return t("pmDashboard.dayLabel", {
@@ -150,7 +141,6 @@ export const ProjectManagerDashboard = () => {
   const [highlightedProject, setHighlightedProject] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
-    // 1. Dashboard stats
     setStatsLoading(true);
     setStatsError(false);
     try {
@@ -161,7 +151,6 @@ export const ProjectManagerDashboard = () => {
     }
     setStatsLoading(false);
 
-    // 2. Issues (first 4 shown on dashboard)
     setIssuesLoading(true);
     try {
       const issueData: Issue[] = await api.issues.list({ status: "open" });
@@ -171,9 +160,6 @@ export const ProjectManagerDashboard = () => {
     }
     setIssuesLoading(false);
 
-    // 3. Site reports awaiting this manager's verification — filtered server-side
-    // by real review_status, not derived from the whole report list, so the
-    // dashboard count matches actual backend state.
     setReportsLoading(true);
     try {
       const reportData: SiteReport[] = await api.siteReports.list({ status: "submitted" });
@@ -183,7 +169,6 @@ export const ProjectManagerDashboard = () => {
     }
     setReportsLoading(false);
 
-    // 4. Projects (for Schedule Review navigation)
     try {
       const projectData = await api.projects.list();
       const list: AssignedProject[] = (projectData?.data ?? []).map((p: AssignedProject) => p);
@@ -279,15 +264,6 @@ export const ProjectManagerDashboard = () => {
 
   const taskCompletion = stats?.taskCompletion?.slice(0, 4) ?? [];
 
-  /* ─── What needs a decision today ───
-     Every entry below is derived from data this page already fetched and
-     already shows further down — no separate endpoint, no invented counts.
-     An entry only appears when its real count is greater than zero, so an
-     empty band means the portfolio genuinely has nothing outstanding rather
-     than that the data failed to load.
-
-     This exists because nine equal-weight KPI tiles report the state of the
-     portfolio without ever saying which of them needs the manager first. */
   const criticalIssues = issues.filter(
     (issue) => issue.severity?.toLowerCase() === "critical",
   );
@@ -334,9 +310,6 @@ export const ProjectManagerDashboard = () => {
       tone: "text-state-review",
       title: t("pmDashboard.decisions.reportsAwaiting", { count: reports.length }),
       meta: t("pmDashboard.decisions.oldest", { age: formatAge(reports[reports.length - 1].createdAt, locale) }),
-      // Takes the manager straight to the oldest report awaiting verification,
-      // not just the unfiltered list — `SiteReportsPage` already knows how to
-      // focus a single report via `?reportId=`.
       to: `${ROUTES.SITE_REPORTS}?reportId=${reports[reports.length - 1].id}`,
     },
     stats && stats.milestonePending > 0 && {
@@ -374,9 +347,6 @@ export const ProjectManagerDashboard = () => {
         </div>
       </div>
 
-      {/* ── What needs a decision today ──
-          Placed above the metrics deliberately: the numbers describe the
-          portfolio, this says what to do about it. */}
       {!statsLoading && !statsError && (
         <section className="attention-band">
           <div className="attention-head">
@@ -662,9 +632,6 @@ export const ProjectManagerDashboard = () => {
                     <td className="px-6 py-3.5 text-muted-foreground">{author}</td>
                     <td className="px-6 py-3.5 text-muted-foreground">{dateLabel}</td>
                     <td className="px-6 py-3.5">
-                      {/* This table only ever lists reports fetched with
-                          status=submitted, so "pending review" reflects the
-                          real backend state rather than being shown unconditionally. */}
                       <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium bg-wash-review text-state-review">
                         {t("pmDashboard.pendingReview")}
                       </span>

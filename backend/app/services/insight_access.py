@@ -1,9 +1,3 @@
-"""Reauthorize derived information against all its original sources on read.
-
-No prompt, stored role snapshot, or analysis principal grants the reader access.
-Unknown/missing/foreign provenance fails closed. Cyclic derived evidence is not
-an authority path. Legacy source-free project rule findings remain project data.
-"""
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -48,8 +42,6 @@ def can_read_insight(db, user, insight, seen=None):
                       ("siteReports", "SITE_REPORT"), ("designChanges", "DESIGN_CHANGE")):
         refs.update((kind, str(i)) for i in (insight.affected_json or {}).get(key, []))
     if not refs and (insight.evidence_json or {}).get("certainty") != "UNCERTAIN":
-        # Legacy records without attributable evidence cannot inherit the
-        # broad insight-read grant. Limit them to the accountable principal.
         from app.models.project import Project
         project = db.get(Project, insight.project_id)
         return bool(project and project.project_manager_id == user.id)
@@ -108,9 +100,6 @@ def require_readable_insight(db, user, insight):
 
 
 def require_readable_chunks(db, user, project_id, chunks):
-    # A provider call may take long enough for access to be revoked elsewhere.
-    # Re-read ORM membership/party/account state rather than reusing identity-map
-    # objects loaded before the call. Retrieval uses read-only request sessions.
     db.expire_all()
     user.__dict__.pop("_office_role_ids", None)
     for item in chunks:

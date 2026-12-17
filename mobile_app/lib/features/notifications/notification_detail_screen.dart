@@ -38,10 +38,6 @@ class NotificationDetailScreen extends StatelessWidget {
             AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            // The detail used to show one generic blue bell for everything, so
-            // a critical escalation and a routine task update were
-            // indistinguishable once opened. Type picks the icon, priority
-            // picks the accent — the same two decisions the list makes.
             Builder(
               builder: (context) {
                 final (icon, tone) = item.visual;

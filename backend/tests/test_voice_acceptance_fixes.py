@@ -1,31 +1,3 @@
-"""The five defects found in the Voice acceptance pass, pinned so they stay fixed.
-
-Every case here was observed on a real device against real project data. They
-are grouped by the report they came from, and each one asserts the *behaviour*
-the engineer sees rather than the internals that produce it — a test that
-pinned the internals would pass again the next time the same failure came back
-wearing different plumbing.
-
-  1. **A site report is a document.** "اعطيني آخر تقرير موقع" came back as a
-     project summary, because a filed report had no topic to go to and the
-     nearest ones — PROJECT_PROGRESS, REPORT_READINESS — are about the project
-     and about whether a report *could* be written.
-  2. **A suspicion is not a fact.** "أتوقع إنه في مشكلة في المشروع" was read as
-     an assertion, so the assistant offered to record it instead of looking.
-  3. **A person is an identity or a question.** A spoken name resolved against
-     the whole team rather than the people who may hold work, and a name that
-     matched nobody produced a bare "who?" that named nothing.
-  4. **A failure says what failed.** An execution refusal the backend had a
-     precise reason for reached the engineer as "something is missing".
-  5. **An answered question stays answered.** The reply to "لأي تاريخ؟" was
-     sometimes read as a brand-new request, which lost the task the request had
-     already resolved and asked for it again — the loop.
-
-The phrasing model is off for the whole suite (see `tests/conftest.py`), so
-every assertion holds on the deterministic wording, which is what must be true
-when the provider is unavailable.
-"""
-
 from datetime import date
 from types import SimpleNamespace
 from unittest import TestCase
@@ -69,9 +41,7 @@ from app.services.voice_rules_engine import VoiceRulesEngine
 from tests.test_voice_conversation import command, interpret, project_tasks, result
 
 
-
 def site_report(**overrides):
-    """One filed site report, with the fields an answer is allowed to state."""
     values = {
         "id": uuid4(),
         "report_date": date(2026, 8, 24),
@@ -92,7 +62,6 @@ def site_report(**overrides):
 
 
 def answer_about_reports(topic, reports, *, author="سامي حداد"):
-    """Run the real read path with the site-report table stubbed."""
     db = MagicMock()
     db.get.return_value = SimpleNamespace(full_name=author) if author else None
     with patch(
@@ -109,22 +78,12 @@ def answer_about_reports(topic, reports, *, author="سامي حداد"):
 
 
 def spoken_result(transcript, **overrides):
-    """An interpreted utterance that remembers what was actually said.
-
-    `original_transcript` matters here rather than being decoration: the
-    uncertainty check reads the words, because the qualifier that changes a
-    sentence's meaning does not survive into any classified field.
-    """
     values = {"original_transcript": transcript, "summary": transcript}
     values.update(overrides)
     return result(**values)
 
 
-# 1 & 2. Site reports, and telling them apart from a project summary
-
 class LatestSiteReportTests(TestCase):
-    """A request for the filed report is answered from the filed report."""
-
     def test_the_latest_site_report_is_answered_from_the_site_report_record(self):
         answer = answer_about_reports(
             VoiceQueryTopic.LATEST_SITE_REPORT, [site_report()]
@@ -132,12 +91,10 @@ class LatestSiteReportTests(TestCase):
         self.assertTrue(answer.is_answered)
         self.assertEqual(answer.data["siteReport"]["reportDate"], "2026-08-24")
         self.assertEqual(answer.data["siteReport"]["submittedBy"], "سامي حداد")
-        # The report's own words, not a summary of the project's tasks.
         self.assertIn("صب الخرسانة للطابق الثاني", answer.text_ar)
         self.assertIn("صب الخرسانة للطابق الثاني", answer.text_en)
 
     def test_the_answer_names_the_document_it_came_from(self):
-        """Date, author and review state, so it cannot be mistaken for a summary."""
         answer = answer_about_reports(
             VoiceQueryTopic.LATEST_SITE_REPORT,
             [site_report(review_status="approved")],
@@ -152,15 +109,12 @@ class LatestSiteReportTests(TestCase):
         newest = site_report(report_date=date(2026, 8, 25), summary_text="أحدث تقرير")
         answer = answer_about_reports(
             VoiceQueryTopic.LATEST_SITE_REPORT,
-            # `authorized_site_reports` orders newest-first; the answer takes
-            # the head of that list rather than re-sorting it.
             [newest, site_report(summary_text="تقرير أقدم")],
         )
         self.assertIn("أحدث تقرير", answer.text_ar)
         self.assertNotIn("تقرير أقدم", answer.text_ar)
 
     def test_a_report_whose_summary_is_empty_still_answers(self):
-        """People fill in the field that fits the day, not the one named first."""
         answer = answer_about_reports(
             VoiceQueryTopic.LATEST_SITE_REPORT,
             [site_report(summary_text=None, work_completed="تركيب الحديد")],
@@ -204,8 +158,6 @@ class LatestSiteReportTests(TestCase):
 
 
 class SiteReportIsNotAProjectSummaryTests(TestCase):
-    """The two answers must be impossible to confuse for each other."""
-
     def test_the_site_report_topics_are_not_the_project_summary_topics(self):
         self.assertFalse(SITE_REPORT_TOPICS & PROJECT_LEVEL_TOPICS)
         self.assertIn(VoiceQueryTopic.PROJECT_PROGRESS, PROJECT_LEVEL_TOPICS)
@@ -224,7 +176,6 @@ class SiteReportIsNotAProjectSummaryTests(TestCase):
         self.assertNotIn("تقرير موقع", answer.text_ar)
 
     def test_a_site_report_answer_carries_no_task_counts(self):
-        """The failure in reverse: an answer that is really a summary."""
         answer = answer_about_reports(
             VoiceQueryTopic.LATEST_SITE_REPORT, [site_report()]
         )
@@ -232,7 +183,6 @@ class SiteReportIsNotAProjectSummaryTests(TestCase):
         self.assertNotIn("openCount", answer.data)
 
     def test_the_prompt_separates_the_report_topics_from_the_summary_ones(self):
-        """The model must be told the distinction, not left to infer it."""
         from app.ai.construction_analysis_service import SYSTEM_PROMPT
 
         self.assertIn("LATEST_SITE_REPORT", SYSTEM_PROMPT)
@@ -242,8 +192,6 @@ class SiteReportIsNotAProjectSummaryTests(TestCase):
             SYSTEM_PROMPT,
         )
 
-
-# 3. A question, a statement, and a belief are three different things
 
 def uncertain(transcript, **overrides):
     values = {
@@ -255,8 +203,6 @@ def uncertain(transcript, **overrides):
 
 
 class UncertaintyIsAQuestionTests(TestCase):
-    """A hedged sentence is the engineer asking, not the engineer reporting."""
-
     def test_a_hedged_belief_is_answered_rather_than_recorded(self):
         decision = route_request(uncertain("أتوقع إنه في مشكلة في المشروع"))
         self.assertEqual(decision.route, VoiceRoute.ANSWER)
@@ -289,7 +235,6 @@ class UncertaintyIsAQuestionTests(TestCase):
                 self.assertEqual(decision.topic, VoiceQueryTopic.OPEN_ISSUES)
 
     def test_a_first_hand_report_is_still_a_statement(self):
-        """The mirror rule. Weakening this would lose real site information."""
         for transcript in ("في مشكلة في وصول المواد.",
                            "المواد الكهربائية ما وصلت."):
             with self.subTest(transcript=transcript):
@@ -304,7 +249,6 @@ class UncertaintyIsAQuestionTests(TestCase):
                 self.assertNotEqual(decision.route, VoiceRoute.ANSWER)
 
     def test_a_hedge_inside_an_instruction_is_still_the_instruction(self):
-        """"أتوقع" must never by itself turn a request into a question."""
         decision = route_request(spoken_result(
             "أتوقع نخلص بكرة، سجّل ملاحظة إننا بنخلص بكرة",
             request_kind=VoiceRequestKind.ACTION,
@@ -318,12 +262,6 @@ class UncertaintyIsAQuestionTests(TestCase):
         self.assertEqual(decision.route, VoiceRoute.ACTION)
 
     def test_the_domains_most_common_words_are_not_read_as_hedges(self):
-        """"مشكلة" folds to "مشكله", which contains "شكله"; "بشكل" contains "بشك".
-
-        A loose substring test would have marked the most ordinary sentences on
-        a construction site as uncertain, which would have turned every real
-        problem report into a question instead of a record.
-        """
         for transcript in (
             "في مشكلة بالموقع",
             "المشكلة إن المواد ما وصلت",
@@ -337,7 +275,6 @@ class UncertaintyIsAQuestionTests(TestCase):
                 )
 
     def test_a_hedge_carried_by_a_clitic_is_still_a_hedge(self):
-        """Arabic attaches "و" to the front of the next word."""
         decision = route_request(uncertain("المواد وصلت، وأتوقع في مشكلة بالكهرباء"))
         self.assertEqual(decision.route, VoiceRoute.ANSWER)
 
@@ -365,8 +302,6 @@ class UncertaintyIsAQuestionTests(TestCase):
         self.assertIn("Read the whole sentence, not one word", SYSTEM_PROMPT)
 
 
-# 4. Who the engineer meant
-
 def assignment(transcript, people, tasks=None):
     tasks = tasks or project_tasks()
     return interpret(
@@ -387,8 +322,6 @@ def assignment(transcript, people, tasks=None):
 
 
 class AssigneeResolutionTests(TestCase):
-    """A name becomes an identity, a question, or an explanation. Never a guess."""
-
     def test_a_person_on_the_project_becomes_an_identifier_before_review(self):
         noor = Person(uuid4(), "نور علي", "engineer")
         subject = assignment(
@@ -414,15 +347,12 @@ class AssigneeResolutionTests(TestCase):
         self.assertEqual(subject.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
         question = subject.clarifications[0]
         self.assertEqual(question.field_path, "payload.assignee")
-        # The engineer hears *which* name could not be found, in their words.
         self.assertIn("أحمد", question.question_ar)
         self.assertIn("ما لقيت", question.question_ar)
-        # The name is quoted back as it was said, in either language's half.
         self.assertIn("أحمد", question.question_en)
         self.assertIn("could not find", question.question_en)
 
     def test_the_unfound_name_reaches_the_spoken_reply_too(self):
-        """A client that renders only the reply text must still hear the reason."""
         subject = assignment(
             "عيّن المهمة السادسة لأحمد",
             [Person(uuid4(), "نور علي", "engineer")],
@@ -451,7 +381,6 @@ class AssigneeResolutionTests(TestCase):
             sorted(option["label"] for option in question.options),
             sorted(person.name for person in people),
         )
-        # Both of them *were* found, so nothing says otherwise.
         self.assertNotIn("ما لقيت", question.question_ar)
 
     def test_a_spoken_name_is_read_out_of_the_sentence_it_was_said_in(self):
@@ -464,7 +393,6 @@ class AssigneeResolutionTests(TestCase):
         )
 
     def test_a_sentence_with_no_person_in_it_names_nobody(self):
-        """A false positive here would invent a person the engineer never said."""
         for transcript in (
             "حدثلي المهمة السادسة وخلي تاريخها 19 سبتمبر",
             "لازم نخلص الشغل اليوم",
@@ -476,8 +404,6 @@ class AssigneeResolutionTests(TestCase):
 
 
 class AssignableTeamTests(TestCase):
-    """Assignment resolves against people who may hold work, not the whole team."""
-
     def test_an_ineligible_person_is_refused_before_anything_executes(self):
         eligible = Person(uuid4(), "نور علي", "engineer")
         with patch(
@@ -491,10 +417,6 @@ class AssignableTeamTests(TestCase):
                     {"assigneeIds": [str(uuid4())]},
                 )
         self.assertEqual(raised.exception.error_code, ASSIGNEE_NOT_ELIGIBLE)
-        # The refusal is Arabic and says what the caller can do about it. It
-        # deliberately no longer recites a list of role names: which roles may
-        # hold work is the office's own configuration now, so a message that
-        # named them would be wrong on any project that had been configured.
         self.assertIn("المشروع", raised.exception.text_ar)
         self.assertNotIn("عامل", raised.exception.text_ar)
 
@@ -523,11 +445,7 @@ class AssignableTeamTests(TestCase):
         self.assertIn("مين", raised.exception.text_ar)
 
 
-# 5. A failure that says what failed
-
 class ExecutionFeedbackTests(TestCase):
-    """The engineer must learn what failed, why, and what to do next."""
-
     def test_an_outstanding_field_is_named_rather_than_called_missing_data(self):
         failure = classify(missing_field_failure([TARGET_TASK]))
         self.assertEqual(failure.error_code, CLARIFICATION_REQUIRED)
@@ -600,8 +518,6 @@ class ExecutionFeedbackTests(TestCase):
         self.assertNotIn("Target task is unavailable", failure.text_ar)
 
 
-# 6. The date conversation, in one breath and in three
-
 def schedule_action(payload=None, target_id=None):
     return SuggestedAction(
         type=SuggestedActionType.UPDATE_TASK_SCHEDULE,
@@ -613,12 +529,6 @@ def schedule_action(payload=None, target_id=None):
 
 
 def rearm(subject):
-    """Give the carried drafts the identity a database row would have.
-
-    `interpret` builds rows without flushing, so a draft that is about to be
-    the *pending* request in the next turn needs the id its clarification
-    would have been attached to.
-    """
     for draft in subject.action_drafts:
         draft.id = uuid4()
         draft.user_edited_payload = None
@@ -626,8 +536,6 @@ def rearm(subject):
 
 
 class DateUpdateTests(TestCase):
-    """One complete proposal, reached once, however many turns it took."""
-
     def test_one_turn_reaches_review_with_the_task_and_the_date(self):
         tasks = project_tasks()
         subject = interpret(
@@ -649,7 +557,6 @@ class DateUpdateTests(TestCase):
         self.assertEqual(subject.clarifications, [])
 
     def test_the_date_the_engineer_said_is_the_date_on_the_card(self):
-        """The one failure a schedule change must never have."""
         subject = interpret(
             command(raw_transcript="خلي تاريخ المهمة السادسة 19 سبتمبر"),
             result(
@@ -664,7 +571,6 @@ class DateUpdateTests(TestCase):
         )
 
     def _three_turns(self, third_result):
-        """"بدي أغير موعد مهمة" → "المهمة السادسة" → "19 سبتمبر"."""
         tasks = project_tasks()
         first = interpret(
             command(raw_transcript="بدي أغير موعد مهمة"),
@@ -690,12 +596,6 @@ class DateUpdateTests(TestCase):
         return tasks, first, second, third
 
     def test_the_first_turn_asks_only_which_task(self):
-        """One question at a time, and it is the one an engineer can answer.
-
-        Asserted after all three turns have run, so the status is the
-        *retired* one a continued request ends in — the durable evidence of
-        what was asked is the clarification itself.
-        """
         _, first, _, _ = self._three_turns(
             result(request_kind=VoiceRequestKind.ACTION, summary="19 september")
         )
@@ -725,13 +625,6 @@ class DateUpdateTests(TestCase):
         )
 
     def test_a_date_answered_by_restating_the_action_does_not_start_the_loop(self):
-        """The observed loop, exactly.
-
-        The model answers "لأي تاريخ بدك تخليه؟" by proposing the whole
-        schedule change again, with the date and no task. Read as a new
-        request that is a request with no target — so it asked "أي مهمة
-        تقصد؟" again, and the engineer went round the same three turns.
-        """
         tasks, _, _, third = self._three_turns(result(
             request_kind=VoiceRequestKind.ACTION,
             summary="19 september",
@@ -766,12 +659,6 @@ class DateUpdateTests(TestCase):
         self.assertEqual(asked.count(TARGET_TASK), 0)
 
     def test_a_genuinely_new_request_is_not_swallowed_by_the_open_one(self):
-        """The rule the continuation must not break.
-
-        A second request of the same kind that names a *different* task is a
-        new instruction, and merging it would silently reschedule the wrong
-        work.
-        """
         tasks = project_tasks()
         first = interpret(
             command(raw_transcript="بدي أغير موعد المهمة السادسة"),
@@ -823,11 +710,7 @@ class DateUpdateTests(TestCase):
         self.assertEqual(second.action_drafts[0].action_type, "CREATE_ISSUE")
 
 
-# 7. Conversational state, which all of the above depends on
-
 class NoSilentStateTests(TestCase):
-    """Whatever happened, the engineer is looking at something."""
-
     def test_every_reported_scenario_leaves_something_on_the_screen(self):
         tasks = project_tasks()
         subjects = [
@@ -858,7 +741,6 @@ class NoSilentStateTests(TestCase):
                 )
 
     def test_the_neutral_question_is_not_repeated_word_for_word(self):
-        """Asking the same words twice reads as an assistant that is not listening."""
         tasks = project_tasks()
         first = interpret(
             command(raw_transcript="المواد الكهربائية"),
@@ -894,12 +776,6 @@ class NoSilentStateTests(TestCase):
         self.assertEqual(first.status, VoiceAnalysisStatus.CANCELLED)
 
     def test_a_half_finished_request_survives_one_unclear_sentence(self):
-        """Only a *bodiless* question is retired when another one replaces it.
-
-        A pending request that is waiting on a field is still answerable, and
-        closing it because one sentence in between was unclear would throw
-        away an instruction the engineer had already half given.
-        """
         tasks = project_tasks()
         first = interpret(
             command(raw_transcript="بدي أغير موعد مهمة"),
@@ -921,8 +797,6 @@ class NoSilentStateTests(TestCase):
 
 
 class ExistingBehaviourIsUnchangedTests(TestCase):
-    """The flows that already worked must still work, unchanged."""
-
     def test_a_progress_update_still_drafts_confirms_and_waits(self):
         tasks = project_tasks()
         subject = interpret(

@@ -1,21 +1,3 @@
-"""Which agents care about which events, and whether one should run.
-
-Phase 6 let each agent *declare* the events it subscribes to. This resolves
-those declarations in the other direction — given an event, which agents want
-it — and decides whether a matched agent should actually run.
-
-**Nothing here executes anything.** `agents_for_event` and `decide` are pure
-functions over declarations. The durable domain-event worker may call the
-orchestrator after a committed event is claimed, but scheduling, leases and
-retry ownership remain outside this module.
-
-The decision is separate from the match because "this agent subscribes to this
-event" and "this agent should run right now" are different questions. An agent
-can match an event and still be skipped — the caller may lack its permission,
-or the same evidence may have been analysed moments ago — and a skip is a
-normal outcome that must not read as a failure.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,12 +10,6 @@ from app.models.user import User
 from app.services.agents.registry import AGENTS, BY_NAME
 from app.services.authorization import has_permission
 
-#: How recently the same agent must have run on the same project for a new
-#: event-driven run to be considered redundant. Events arrive in bursts — ten
-#: documents uploaded in a minute is one action by a person — and re-running an
-#: agent ten times over near-identical evidence produces no new information.
-#:
-#: Manual runs ignore this: a person asking for analysis has a reason.
 EVENT_COOLDOWN = timedelta(minutes=10)
 
 
@@ -44,13 +20,9 @@ class TriggerType:
 
 @dataclass(frozen=True)
 class RunDecision:
-    """Whether an agent should run, and why — either way."""
-
     agent: str
     should_run: bool
     reason: str
-    #: Set when the answer is no, so a caller can tell a permission refusal
-    #: from a cooldown from an unknown agent.
     skip_code: str | None = None
 
     def as_json(self) -> dict:
@@ -61,16 +33,10 @@ class RunDecision:
 
 
 def agents_for_event(event_type: str) -> list[str]:
-    """Agents that declared an interest in this event type."""
     return [agent.name for agent in AGENTS if event_type in agent.subscribes_to]
 
 
 def event_subscription_map() -> dict[str, list[str]]:
-    """Every event the agents listen for, and who listens.
-
-    Rendered for documentation and for Phase 8 to read when it wires the
-    dispatcher, so the mapping never has to be restated by hand.
-    """
     mapping: dict[str, list[str]] = {}
     for agent in AGENTS:
         for event in agent.subscribes_to:
@@ -88,11 +54,6 @@ def decide(
     event_type: str | None = None,
     now: datetime | None = None,
 ) -> RunDecision:
-    """Should this agent run, for this caller, right now?
-
-    Ordered cheapest-first, and permission is checked before anything else that
-    could leak whether a project has recent activity.
-    """
     agent = BY_NAME.get(agent_name)
     if agent is None:
         return RunDecision(agent_name, False, f"No agent named {agent_name!r}", "UNKNOWN_AGENT")

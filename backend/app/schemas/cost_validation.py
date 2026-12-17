@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
@@ -24,16 +24,17 @@ class CostValidationBase(CamelModel):
 
 class CostValidationCreate(CamelModel):
     project_id: UUID
-    material_name: str
-    quantity: float
-    unit: Optional[str] = None
-    location: Optional[str] = None
-    requested_cost: float
+    material_name: str = Field(min_length=1, max_length=200)
+    quantity: float = Field(gt=0)
+    unit: Optional[str] = Field(default=None, max_length=30)
+    location: Optional[str] = Field(default=None, max_length=255)
+    requested_cost: float = Field(ge=0)
+    planned_amount: Optional[float] = Field(default=None, gt=0)
 
 class CostValidationReview(CamelModel):
     status: CostValidationStatus
-    review_notes: Optional[str] = None
-    certified_amount: Optional[float] = None
+    review_notes: Optional[str] = Field(default=None, max_length=4000)
+    certified_amount: Optional[float] = Field(default=None, ge=0)
 
 class CostValidationOut(CostValidationBase):
     id: UUID

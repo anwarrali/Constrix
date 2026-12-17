@@ -1,10 +1,3 @@
-"""§29 human-authority acceptance matrix for the voice workflow.
-
-Voice acts on behalf of the person speaking. The same operation must succeed or
-fail for exactly the same reasons as the equivalent manual action, and the AI
-must never become the actor that approves engineering work.
-"""
-
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -19,15 +12,12 @@ from app.services.voice_rules_engine import VoiceRulesEngine
 
 
 def actor(label: str, *, status=UserStatus.ACTIVE):
-    """A speaker. `label` is only a name: what they may do comes from the
-    permission check each case patches, never from who they are called."""
     return SimpleNamespace(
         id=uuid4(), full_name=label, status=status, org_role_id=None, is_internal=True,
     )
 
 
 def fake_task(progress=0, status=TaskStatus.IN_PROGRESS):
-    """Minimal stand-in for the task the engine re-validates before executing."""
     return SimpleNamespace(id=uuid4(), progress_percentage=progress, status=status)
 
 
@@ -48,17 +38,8 @@ def draft(action_type, payload=None, *, confidence=.95, missing=None, target_id=
 
 
 class VoiceActsForTheSpeaker(TestCase):
-    """An authorized engineer speaking gets the authority they already have."""
-
     def _validate(self, person, action_draft, *, command=None, access=True, task=None,
                   capable=True):
-        """Validate one draft.
-
-        `capable` stands in for the permission catalogue, which
-        `voice_capabilities.is_available` reads from the database. These cases
-        are about the engine's own role and workflow rules; the catalogue is
-        covered by its own tests and a Mock session cannot answer it.
-        """
         with patch("app.services.voice_rules_engine.user_has_project_access", return_value=access), \
              patch("app.services.voice_rules_engine.is_available", return_value=capable), \
              patch.object(VoiceRulesEngine, "_validated_task", return_value=task):
@@ -113,15 +94,6 @@ class VoiceActsForTheSpeaker(TestCase):
 
 
 class VoiceRefusesWhatThePermissionRefuses(TestCase):
-    """Speaking never widens what somebody may do.
-
-    This class was written around the Worker role, which no longer exists. The
-    guarantee it protected is not about workers: it is that the rules engine
-    refuses any action the speaker does not hold the permission for, whatever
-    they can say. `is_available` is the single question it asks, so a refusal
-    is driven by that answer rather than by a job title.
-    """
-
     def _expect_forbidden(self, action_type, payload=None):
         person = actor("engineer")
         with patch("app.services.voice_rules_engine.user_has_project_access", return_value=True), \
@@ -146,12 +118,6 @@ class VoiceRefusesWhatThePermissionRefuses(TestCase):
         self._expect_forbidden("PREPARE_CONSULTANT_REVIEW", {"decision": "APPROVE"})
 
     def test_field_evidence_still_enters_the_verification_workflow(self):
-        """The evidence path survives the removal of the role that used it.
-
-        A Site Engineer holding `field_evidence.submit` produces the same
-        record a Worker used to, and it still lands as evidence awaiting
-        confirmation rather than as official progress.
-        """
         person = actor("engineer")
         task = fake_task()
         with patch("app.services.voice_rules_engine.user_has_project_access", return_value=True), \
@@ -176,12 +142,6 @@ class RoleBoundariesAreNotWidenedByVoice(TestCase):
             )
 
     def test_creating_a_task_needs_authority_over_this_project(self):
-        """Holding `task.create` somewhere is not the same as running this job.
-
-        The refusal message names that distinction, because "you do not have
-        permission" would be misleading for somebody who does hold it — just
-        not here.
-        """
         with self.assertRaises(HTTPException) as raised:
             self._validate(actor("engineer"), draft("CREATE_TASK", {
                 "title": "Inspect basement waterproofing", "sourceDiscipline": "civil",
@@ -196,14 +156,6 @@ class RoleBoundariesAreNotWidenedByVoice(TestCase):
         self.assertEqual(result.type, SuggestedActionType.CREATE_TASK)
 
     def test_a_reviewer_gets_their_review_scope_and_nothing_beyond_it(self):
-        """Was framed as "a consultant engineer".
-
-        Consultant is no longer an identity — the redesign made reviewing
-        authority a permission the office's own staff hold. What the test
-        protected still holds and is now expressed the way the system decides
-        it: somebody whose permissions cover recording a review, and not
-        posting progress, can do the first and not the second.
-        """
         reviewer = actor("engineer")
         review_task = fake_task()
         allowed = self._validate(reviewer, draft("PREPARE_CONSULTANT_REVIEW", {
@@ -238,7 +190,6 @@ class AIIsNeverTheApprovingActor(TestCase):
             self.assertFalse(assert_human_authority(impostor), impostor)
 
     def test_a_voice_created_design_change_still_starts_as_a_proposal(self):
-        """Voice must not skip the approval chain a manual proposal goes through."""
         self.assertEqual(DesignChangeStatus.PROPOSED.value, "proposed")
         self.assertNotEqual(DesignChangeStatus.PROPOSED, DesignChangeStatus.APPROVED)
 
@@ -250,7 +201,5 @@ class AIIsNeverTheApprovingActor(TestCase):
         self.assertEqual(approving, [], "voice must not expose an action that approves engineering work")
 
     def test_preparing_a_consultant_review_is_the_only_review_shaped_action(self):
-        # "PREPARE" is deliberate: it drafts the consultant's decision for them,
-        # it does not record an approval on their behalf.
         self.assertIn(SuggestedActionType.PREPARE_CONSULTANT_REVIEW, set(SuggestedActionType))
         self.assertTrue(SuggestedActionType.PREPARE_CONSULTANT_REVIEW.value.startswith("PREPARE"))

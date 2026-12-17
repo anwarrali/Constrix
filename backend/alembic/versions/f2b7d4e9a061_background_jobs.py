@@ -1,15 +1,3 @@
-"""Durable background job queue
-
-Adds `background_jobs`: one row per unit of heavy work (IFC parsing and
-geometry, file ingestion, RAG indexing, automatic agent analysis), inserted in
-the transaction that causes it and claimed by workers with
-`FOR UPDATE SKIP LOCKED`. Replaces the in-memory thread pool, whose queued work
-vanished on restart. Additive; no existing table changes.
-
-Revision ID: f2b7d4e9a061
-Revises: e1a9c3d5f720
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

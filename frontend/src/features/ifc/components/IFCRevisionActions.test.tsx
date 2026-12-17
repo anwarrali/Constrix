@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The revision lifecycle controls, and the file behind them.
- *
- * Three separate backend capabilities meet in one small header: designating
- * the active revision, designating the baseline, and fetching the original
- * IFC. The assertions worth writing are the ones about not confusing them —
- * activating must not baseline, a failed call must not report success or move
- * the UI, and the download button must not exist for somebody the server would
- * refuse.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,7 +58,6 @@ const button = (key: string) =>
 const maybeButton = (key: string) =>
   screen.queryByRole("button", { name: new RegExp(key.replace(/\./g, "\\."), "i") });
 
-/** jsdom implements neither object URLs nor a real anchor download. */
 let anchorClicks: HTMLAnchorElement[];
 
 beforeEach(() => {
@@ -136,7 +125,6 @@ describe("setting the active revision", () => {
     await userEvent.click(button("ifcWorkspace.set_as_active"));
 
     await waitFor(() => expect(ifcApi.activateVersion).toHaveBeenCalledWith(PROJECT, "version-1"));
-    // Activating must not baseline: they are separate designations.
     expect(ifcApi.baselineVersion).not.toHaveBeenCalled();
     expect(onVersionUpdated).toHaveBeenCalledWith(
       expect.objectContaining({ id: "version-1", isActive: true }), "active",
@@ -186,8 +174,6 @@ describe("downloading the original IFC", () => {
 
     await waitFor(() => expect(ifcApi.downloadVersion).toHaveBeenCalledWith(PROJECT, "version-1"));
     await waitFor(() => expect(anchorClicks).toHaveLength(1));
-    // Falls back to the revision's stored name when the browser does not
-    // expose Content-Disposition; never a name invented by the client.
     expect(anchorClicks[0].download).toBe("tower-architecture.ifc");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
   });
@@ -222,7 +208,6 @@ describe("permissions", () => {
   });
 
   it("still shows which revision is active to somebody who cannot change it", async () => {
-    // Read access to the designation is `ifc.view`; only changing it is gated.
     show({ canManageVersions: false, version: version({ isActive: true }) });
     expect(screen.getByText("ifcWorkspace.active_revision")).toBeInTheDocument();
   });

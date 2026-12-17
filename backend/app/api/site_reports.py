@@ -51,8 +51,6 @@ from app.schemas.report_document import ReportDocument
 
 router = APIRouter(tags=["Site Reports"])
 
-#: Reading reports. Checked on every read endpoint, not only by the route
-#: guard, so revoking it in Access Control closes the API as well as the page.
 VIEW = "site_report.view"
 
 
@@ -134,7 +132,6 @@ async def upload_active_site_report_word_template(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Create an immutable template version containing a validated DOCX."""
     require(db, current_user, "org.manage_roles")
     project = db.get(Project, project_id)
     if not project or not user_has_project_access(db, current_user, project_id):
@@ -208,9 +205,17 @@ def download_site_report_word(
     report = db.get(SiteReport, report_id)
     if not report:
         raise HTTPException(status_code=404, detail="Site report not found")
+    if not user_has_project_access(db, current_user, report.project_id):
+        raise HTTPException(status_code=403, detail="You do not have access to this report")
     require(db, current_user, VIEW, report.project_id)
-    if report.review_status == "draft" or not report.acknowledged_by_id:
-        raise HTTPException(status_code=409, detail="Submit and acknowledge the report before generating Word output")
+    if report.review_status == "draft" and report.submitted_by_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the author can export a draft report")
+    if rbac.is_client_participant(db, current_user, report.project_id) and report.review_status not in {"submitted", "approved"}:
+        raise HTTPException(status_code=403, detail="Clients can export submitted or finalized site reports only")
+    if report.task_id and not work_scope.task_is_in_scope(
+        db, current_user, report.project_id, db.get(Task, report.task_id)
+    ):
+        raise HTTPException(status_code=403, detail="This report is outside your discipline")
     project = db.get(Project, report.project_id)
     engineer = db.get(User, report.submitted_by_id)
     if not project or not engineer:
@@ -247,7 +252,8 @@ def download_site_report_word(
         fields=(report.template_snapshot or {}).get("fields"),
         report_document=(report.structured_data or {}).get("reportDocument"),
     )
-    filename = f"site-report-{report.report_date}-v{report.report_version}.docx"
+    suffix = "-draft" if report.review_status == "draft" else ""
+    filename = f"site-report-{report.report_date}-v{report.report_version}{suffix}.docx"
     return StreamingResponse(
         BytesIO(output), media_type=DOCX_MEDIA_TYPE,
         headers=attachment_headers(filename, len(output)),
@@ -266,28 +272,14 @@ def list_site_reports(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # The "Active Engineer organization side is required" refusal is gone. It
-    # rejected any Engineer who was neither contractor-side nor
-    # consultant-side — which, in a consulting office, is the office's own
-    # engineers. There is no reason to hide a project's reports from staff the
-    # office put on that project; discipline narrowing below still applies.
     if project_id and not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     if project_id:
         require(db, current_user, VIEW, project_id)
     query = db.query(SiteReport)
-    # "Works in every project" is `platform.work_in_all_projects` (QA-06B), which
-    # `accessible_project_ids` already answers by returning None. Reading the
-    # role instead meant two things went wrong: an administrator whose
-    # permission had been explicitly revoked still bypassed the filter, and a
-    # non-administrator who had been *granted* it got `None or []` — an empty
-    # list, so they saw nothing at all. Narrowed again to the projects where the
-    # person may view reports.
     query = query.filter(SiteReport.project_id.in_(projects_with_permission(
         db, current_user, VIEW, accessible_project_ids(db, current_user),
     )))
-    # The client sees finished work, not drafts. A relationship on this
-    # project, not an identity on the account.
     if rbac.is_client_participant(db, current_user, project_id):
         query = query.filter(SiteReport.review_status.in_(["submitted", "approved"]))
     if project_id:
@@ -395,22 +387,9 @@ async def submit_site_report(
         visit_uuid = uuid.UUID(site_visit_id) if site_visit_id else None
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid projectId")
-    # Who may file a report is configurable; which project they may file it
-    # against, and the contractor-side and discipline-assignment rules below,
-    # are not — `require` re-checks project access for a project-scoped code.
-    # `site_report.submit` plus the site-engineer assignment below is the whole
-    # decision. The affiliation check that used to sit here refused any Engineer
-    # who was not contractor-side, which in a consulting office excludes the
-    # office's own site engineers — the people the feature is for.
     require(db, current_user, "site_report.submit", proj_uuid)
     if not user_has_project_access(db, current_user, proj_uuid):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
-    # Site responsibility is the narrowing, and it is an assignment on the
-    # membership — any number of people may carry it, of any discipline. It
-    # used to be asked only of accounts whose legacy role was ENGINEER, so an
-    # office that gave `site_report.submit` to a role it created skipped the
-    # check entirely. Everybody who is narrowed is narrowed the same way now:
-    # holding `task.view_all` means you are not.
     if not work_scope.sees_all_tasks(db, current_user, proj_uuid):
         if not work_scope.is_site_engineer(db, current_user, proj_uuid):
             raise HTTPException(
@@ -490,9 +469,6 @@ async def submit_site_report(
         missing_required_fields=missing,
         acknowledged_by_id=current_user.id if review_status == "submitted" else None,
         acknowledged_at=datetime.now(timezone.utc) if review_status == "submitted" else None,
-        # Which discipline this visit covered. Without it a project with three
-        # site engineers produces three reports a day that cannot be told
-        # apart, filtered, or routed to the right reviewer.
         discipline_id=work_scope.report_discipline_id(
             db, current_user, proj_uuid, linked_task,
         ),
@@ -508,14 +484,11 @@ async def submit_site_report(
             notification_type=NotificationType.REPORT_READY,
             category=CATEGORY_WORKFLOW, priority=PRIORITY_NORMAL, requires_action=True,
             project_id=proj_uuid, entity_type="SITE_REPORT", entity_id=new_report.id,
-            # One "awaiting verification" per report; the follow-ups come from
-            # the reminder sweep, not from re-notifying here.
             dedupe_key=f"site-report-verify:{new_report.id}",
             message_key="siteReport.awaitingVerification",
             message_params={"project": project.name},
         )
     
-    # Store photos through the generic contextual attachment system.
     for index, photo in enumerate(photos):
         storage_key, file_size = await private_storage.save(photo, "site-reports")
         asset = Attachment(
@@ -550,8 +523,6 @@ def review_site_report(
     report = db.get(SiteReport, report_id)
     if not report:
         raise HTTPException(status_code=404, detail="Site report not found")
-    # `site_report.verify` on this project; `manageable_project` re-checks
-    # project access, so a grant never reaches a project somebody is not on.
     manageable_project(db, current_user, report.project_id, "site_report.verify")
     if report.review_status != "submitted":
         raise HTTPException(
@@ -576,8 +547,6 @@ def review_site_report(
             db, user_id=report.submitted_by_id, title=title, message=message,
             notification_type=NotificationType.REPORT_READY,
             category=CATEGORY_DIRECT,
-            # A rejection needs the author to do something; an approval is
-            # information they should see but need not act on.
             priority=PRIORITY_IMPORTANT if not data.approved else PRIORITY_NORMAL,
             requires_action=not data.approved,
             project_id=report.project_id,
@@ -698,8 +667,6 @@ def delete_site_report(report_id: uuid.UUID, db: Session = Depends(get_db), curr
     if not report:
         raise HTTPException(status_code=404, detail="Site report not found")
     project = db.get(Project, report.project_id)
-    # The id comparison already implies the role: `project_manager_id` is
-    # validated to be an active PROJECT_MANAGER wherever it is written.
     can_delete = (
         (current_user.id == report.submitted_by_id and report.review_status == "draft")
         or bool(project and project.project_manager_id == current_user.id)
@@ -708,8 +675,6 @@ def delete_site_report(report_id: uuid.UUID, db: Session = Depends(get_db), curr
     if not can_delete:
         raise HTTPException(status_code=403, detail="You cannot delete this site report")
     for asset in db.query(Attachment).filter(Attachment.entity_type == "SITE_REPORT", Attachment.entity_id == report.id).all():
-        # Same split as `delete_attachment`: private for anything stored since
-        # the move, the old public tree for rows the backfill has not reached.
         if asset.file_url.startswith("private://") or private_storage.exists(asset.storage_key):
             private_storage.delete(asset.storage_key)
         else:

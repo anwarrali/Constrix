@@ -1,18 +1,3 @@
-"""Add the shared QA/QC discipline
-
-Quality assurance / quality control tasks had no discipline to be filed
-under: the shared catalogue covered the design and site trades but not QA/QC,
-and the catalogue is only seeded on a fresh database, so adding it to
-`role_templates.DISCIPLINES` alone would never reach an existing deployment.
-
-Data only, and idempotent: the row is inserted if no shared `qa_qc`
-discipline exists yet. An office that already created its own QA/QC
-discipline keeps it — office rows shadow shared ones by code.
-
-Revision ID: g4d1e7a2b958
-Revises: f2b7d4e9a061
-"""
-
 import uuid
 
 from alembic import op
@@ -38,8 +23,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Only remove it while nothing refers to it; a downgrade must not strip a
-    # discipline from people or tasks that were filed under it.
     op.get_bind().execute(
         sa.text(
             """

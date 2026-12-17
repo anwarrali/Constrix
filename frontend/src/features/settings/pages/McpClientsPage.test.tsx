@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The screen that hands somebody a credential, and the four things it must
- * get right.
- *
- * 1. **The secret is shown once, with the configuration around it.** The
- *    server keeps only a hash, so this is not the last convenient moment to
- *    copy the token — it is the only moment it exists outside the client that
- *    will hold it. What is offered has to be pasteable as it stands: the URL
- *    and the `Bearer` header, not the bare secret.
- * 2. **Nothing else can show a secret.** The list has no such field, and the
- *    dialog must not still be holding the previous one when it reopens.
- * 3. **A disabled surface is explained, not failed.** `MCP_ENABLED=false`
- *    answers 503, which as a red toast would read like a bug.
- * 4. **Revoking asks first, and names what it is about to disconnect.**
- */
 
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -31,7 +16,6 @@ vi.mock("../../../services/api", () => ({
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock("react-hot-toast", () => ({ default: toast }));
 
-// Interpolation is kept — `revokeConfirm` naming the client is the assertion.
 const translate = (key: string, vars?: Record<string, unknown>) =>
   vars ? `${key} ${Object.values(vars).join(" ")}` : key;
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -39,7 +23,6 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: translate, i18n: { language: "en" } }),
 }));
 
-/* Whoever holds `platform.manage_users` sees everybody's tokens. */
 const role = { managesUsers: false, hasCapability: (code: string) => code === "platform.manage_users" && role.managesUsers };
 vi.mock("../../../hooks/useRole", () => ({ useRole: () => role }));
 
@@ -106,7 +89,6 @@ describe("McpClientsPage", () => {
   it("never renders a secret in the listing, because there is not one to render", async () => {
     render(<McpClientsPage />);
     await screen.findByText("Claude Desktop");
-    // The prefix is not the credential: it is a fragment kept for recognition.
     expect(document.body.textContent).not.toMatch(/cpmcp_[A-Za-z0-9_-]{20,}/);
   });
 
@@ -119,7 +101,6 @@ describe("McpClientsPage", () => {
     expect(
       screen.getByText("The MCP tool surface is not enabled on this server"),
     ).toBeInTheDocument();
-    // A red toast for a deliberate deployment choice would read like a bug.
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -142,7 +123,6 @@ describe("McpClientsPage", () => {
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "mcpClients.revoke" }));
     await waitFor(() => expect(mcpApi.revoke).toHaveBeenCalledWith("token-1"));
-    // Re-read afterwards, so the row's new status comes from the server.
     await waitFor(() => expect(mcpApi.list).toHaveBeenCalledTimes(2));
   });
 
@@ -184,15 +164,10 @@ describe("McpClientsPage", () => {
       expect(mcpApi.create).toHaveBeenCalledWith({
         name: "Laptop",
         projectId: PROJECT,
-        // Read-only unless asked otherwise: a proposal is an AI suggesting a
-        // change to somebody's project.
         scopes: ["mcp:read"],
       }),
     );
 
-    // Translated, not the server's English `warning` — an Arabic reader being
-    // told in English that they will never see their token again is the worst
-    // possible moment for the interface to change language.
     expect(await screen.findByText("mcpClients.secretWarning")).toBeInTheDocument();
     const config = screen.getByText(/mcpServers/);
     expect(config).toHaveTextContent(`Bearer ${secret}`);

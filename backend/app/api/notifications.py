@@ -38,9 +38,6 @@ def list_notifications(
 ):
     page = max(page, 1)
     limit = min(max(limit, 1), 100)
-    # Every row returned is already addressed to the caller, so there is
-    # nothing to authorize beyond being signed in. The retired refusal blocked
-    # the office's own engineers from reading their own notifications.
     query = db.query(Notification).filter(Notification.user_id == current_user.id)
     if project_id:
         if not user_has_project_access(db, current_user, project_id):
@@ -89,22 +86,12 @@ def get_unread_count(
     return {"count": sum(notification_readable(db,current_user,n) for n in query.all())}
 
 
-
-# Mounted under /notifications rather than a router of its own: a device token
-# exists for exactly one reason, and keeping it here means one authentication
-# story and one place to look. Both routes are scoped to the caller — the
-# user id always comes from the access token, never from the request body, so
-# there is no shape of request that registers or removes somebody else's
-# device.
-
-
 @router.post("/devices", response_model=DeviceTokenOut, status_code=status.HTTP_201_CREATED)
 def register_device(
     payload: DeviceTokenRegister,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Register this device for push. Safe to call on every app start."""
     record = device_token_service.register_device(
         db,
         user_id=current_user.id,
@@ -124,7 +111,6 @@ def list_devices(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The caller's own registered devices. Never returns the tokens."""
     return device_token_service.list_devices(db, user_id=current_user.id)
 
 
@@ -134,7 +120,6 @@ def unregister_device(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Retire this device on sign-out, so the next user of it is not reached."""
     device_token_service.unregister_device(
         db,
         user_id=current_user.id,
@@ -145,17 +130,7 @@ def unregister_device(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-# PATCH is the correct verb for a partial state change and is what new clients
-# should call. PUT is kept alongside it because the shipped web and Flutter
-# clients call PUT today, and breaking installed apps to tidy a verb would be
-# a poor trade. Both share one implementation.
-
-
 def _mark_all_read(project_id, db: Session, current_user: User):
-    # Somebody whose work is narrowed to one project at a time is asked to
-    # pick one, so "mark everything read" cannot silently span projects they
-    # only half-see. `task.view_all` is that distinction; it used to be asked
-    # of one legacy role name and of nobody else.
     if not project_id and not has_permission(db, current_user, "task.view_all"):
         raise HTTPException(status_code=400, detail="Select a project first")
     if project_id and not user_has_project_access(db, current_user, project_id):
@@ -164,8 +139,6 @@ def _mark_all_read(project_id, db: Session, current_user: User):
         db, user_id=current_user.id, project_id=project_id
     )
     if updated:
-        # Targeted at this user only: their *other* open tabs need to drop
-        # their unread badge too. Nobody else's count changed.
         publish_event(
             db, event_type=EventType.NOTIFICATION_UPDATED,
             user_id=current_user.id, project_id=project_id,
@@ -175,9 +148,6 @@ def _mark_all_read(project_id, db: Session, current_user: User):
 
 
 def _mark_read(notification_id: uuid.UUID, db: Session, current_user: User):
-    # Ownership is enforced inside the UPDATE's WHERE clause, so a
-    # notification belonging to somebody else is indistinguishable from one
-    # that does not exist — which is the point.
     if not notification_service.mark_as_read(
         db, notification_id=notification_id, user_id=current_user.id
     ):
@@ -232,13 +202,6 @@ def get_notification(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """One notification, for resolving a push tap into a destination.
-
-    A client that was opened by a notification tap knows only the id, and both
-    clients route from `relatedEntityType`/`relatedEntityId`/`projectId`. The
-    user filter is part of the query, so this cannot be used to probe whether
-    another user's notification id exists.
-    """
     notification = db.query(Notification).filter(
         Notification.id == notification_id,
         Notification.user_id == current_user.id,
@@ -248,28 +211,11 @@ def get_notification(
     return notification
 
 
-
-
 @router.post("/dev/test-notification", response_model=NotificationOut)
 def send_test_notification(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Send a notification to **the caller only**, for wiring up push.
-
-    Three separate things make this safe to have in the tree:
-
-      * it is off unless NOTIFICATION_DEV_TEST_ENABLED is explicitly true, and
-        that flag defaults to false — a production deployment that changes
-        nothing gets a 404 here;
-      * it requires a valid access token, like every other route;
-      * the recipient is `current_user.id` and there is no parameter that can
-        change it, so even with the flag on it cannot be used to send a
-        notification to anybody else.
-
-    A 404 rather than a 403 when disabled: an endpoint that is switched off
-    should not confirm its own existence.
-    """
     if not settings.NOTIFICATION_DEV_TEST_ENABLED:
         raise HTTPException(status_code=404, detail="Not found")
 

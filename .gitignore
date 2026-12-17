@@ -10,8 +10,6 @@ Graduation_Project_Final_Report.docx
 report/
 research/
 Constructs_Graduation_Project_Report.docx
-# Private file storage (documents, attachments, IFC sources, voice audio).
-# Written at runtime and by the test suite; never source.
 backend/private_uploads/
 frontend/dist/
 frontend/node_modules/
@@ -23,12 +21,9 @@ __pycache__/
 .claude/
 .pytest_cache/
 
-# Firebase service account keys. These are REAL credentials: one can send a
-# notification to every device registered to the project. Mount the file at
-# runtime and point FCM_CREDENTIALS_FILE at it; never commit one.
 *service-account*.json
 *firebase-adminsdk*.json
-# Ignore everything dropped in here, but keep the directory itself: the
-# docker-compose bind mount requires it to exist on a fresh clone.
 backend/secrets/*
-!backend/secrets/README.md
+!backend/secrets/.gitkeep
+
+deploy/production.env

@@ -1,4 +1,3 @@
-"""Shared backward-compatible insight severity and review semantics."""
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
 SEVERITY_ALIASES = {"WARNING": "HIGH", "ATTENTION": "MEDIUM", "SUGGESTION": "LOW",
                     "INFORMATION": "INFO"}

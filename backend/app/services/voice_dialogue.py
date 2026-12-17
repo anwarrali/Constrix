@@ -1,8 +1,3 @@
-"""Explicit, durable dialogue on the existing VoiceAnalysis JSON state.
-
-Audio remains one attachment per recording; follow-ups address the owning
-command. No process-local session and no new database are required.
-"""
 from datetime import datetime, timedelta, timezone
 import re
 from time import perf_counter
@@ -52,14 +47,12 @@ def report_requested(text):
 
 
 def decorate(db, command, user, *, user_text=None):
-    """Expose authorized next steps and persist visible messages after every turn."""
     metadata = dict(command.provider_metadata or {})
     if user_text is None and metadata.get("replyInProgress"):
         return
     metadata.pop("replyInProgress", None)
     structured = command.structured_result or {}
     actions = allowed_actions(db, command, user)
-    # Rank problems ahead of progress, retaining the report handoff for both.
     if structured.get("problems") and "CREATE_ISSUE" in actions:
         actions.remove("CREATE_ISSUE")
         actions.insert(0, "CREATE_ISSUE")
@@ -77,13 +70,16 @@ def decorate(db, command, user, *, user_text=None):
                                  "offeredActions": actions, "messages": messages[-100:]}
 
 
-def mark_report_intent(db, command, user):
+def mark_report_intent(db, command, user, *, prefetched=None):
     if "CREATE_SITE_REPORT_DRAFT" not in allowed_actions(db, command, user):
         raise HTTPException(403, "You cannot create a site report for this project")
     from app.services.adaptive_report_planner import plan_report
     transcript = command.normalized_transcript or command.raw_transcript or ""
     output_language = (command.provider_metadata or {}).get("outputLanguage", "en")
-    document = plan_report(transcript, output_language)
+    if prefetched and prefetched[0] == transcript and prefetched[1] == output_language and prefetched[2] is not None:
+        document = prefetched[2]
+    else:
+        document = plan_report(transcript, output_language)
     command.action_drafts.clear()
     command.clarifications.clear()
     command.status = VoiceAnalysisStatus.COMPLETED
@@ -95,13 +91,11 @@ def mark_report_intent(db, command, user):
 
 
 async def reply(db, command, user, *, text, action=None, output_language="en", request_id=None, row_version=None):
-    """Buttons reuse extracted facts; free text goes through existing interpretation."""
     from app.ai.construction_analysis_service import ConstructionVoiceAnalysisService
     from app.services.voice_command_service import answer_clarification, interpret_command, assert_version
     from app.services.voice_context_builder import VoiceContextBuilder
     from app.services import rbac
 
-    # Serialize competing tabs/audio replies on the existing command row.
     db.flush()
     db.refresh(command, with_for_update=True)
     session_command(db, command.id, user)
@@ -124,8 +118,6 @@ async def reply(db, command, user, *, text, action=None, output_language="en", r
     if action and action not in allowed_actions(db, command, user):
         raise HTTPException(403, "This action is not available for you on this project")
     if (action == "CREATE_SITE_REPORT_DRAFT" or report_requested(clean)) and metadata.get("reportPreviewEnabled", True):
-        # A spoken request can also carry new facts ("make a report; delivery
-        # was delayed"). Only a structured button is purely an intent token.
         if action is None:
             command.raw_transcript = command.normalized_transcript = original + "\n" + clean
         await run_in_threadpool(mark_report_intent, db, command, user)
@@ -152,7 +144,6 @@ async def reply(db, command, user, *, text, action=None, output_language="en", r
         await run_in_threadpool(mark_report_intent, db, command, user)
     else:
         pending = next((q for q in command.clarifications if not q.answer_text), None)
-        # Field answers retain the existing target, payload and validation.
         correcting = bool(re.search(r"\b(?:actually|instead|correction)\b|قصدي|بدل", clean, re.I))
         if pending and pending.voice_action_draft_id and not correcting and command.status == VoiceAnalysisStatus.NEEDS_CLARIFICATION:
             needs_analysis = answer_clarification(db, command=command, clarification=pending, answer=clean, user=user)
@@ -174,7 +165,6 @@ async def reply(db, command, user, *, text, action=None, output_language="en", r
         command.status = VoiceAnalysisStatus.ANALYZING
         command.structured_result = result.model_dump(mode="json", by_alias=True, exclude_none=True)
         interpret_command(db, command=command, result=result, user=user)
-        # A model summary must never replace the engineer's accumulated facts.
         command.normalized_transcript = combined
     command.row_version += 1
     decorate(db, command, user, user_text=clean)

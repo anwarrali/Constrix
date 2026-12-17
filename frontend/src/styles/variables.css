@@ -7,16 +7,12 @@
   --tracking-heading: -0.011em;
   --tracking-label: 0.07em;
 
-  /* ── Geometry ───────────────────────────────────────────────
-     Square by default. The names are kept so every existing usage
-     (rounded-control, rounded-panel …) inherits the new geometry. */
   --radius-chip: 0px;
   --radius-control: 0px;
   --radius-panel: 0px;
   --radius-sheet: 0px;
   --radius: 0px;
 
-  
   --rule-hair: 1px;
   --rule-edge: 1px;
   --rule-cut: 2px;
@@ -25,13 +21,9 @@
   --rail-width-collapsed: 3.25rem;
   --bar-height: 3rem;
 
-  
-  /* The logo keeps its own pair; the interface does not borrow the verdant, so "green" means verified and nothing else. */
-  --brand-ink:    216 60% 15%;   /* Architectural Navy  #10233F */
-  --brand-accent: 134 28% 43%;   /* Verdant Data        #4E8B5C */
+  --brand-ink:    216 60% 15%;
+  --brand-accent: 134 28% 43%;
 
-
-  /* A cool, neutral working sheet. */
   --background:         216 14% 95%;
   --foreground:         218 22% 11%;
 
@@ -40,11 +32,9 @@
   --popover:            0 0% 100%;
   --popover-foreground: 218 22% 11%;
 
-  /* Sunken ground for table heads, insets and technical read-outs. */
   --well:               216 16% 96.5%;
   --well-foreground:    218 10% 34%;
 
-  /* Steel — the single action colour. */
   --primary:            211 58% 33%;
   --primary-foreground: 0 0% 100%;
 
@@ -54,8 +44,6 @@
   --muted:              216 14% 93%;
   --muted-foreground:   218 9% 40%;
 
-  /* Accent is the same steel family, lighter, for selection washes and
-     anything the platform worked out on its own. */
   --accent:             208 62% 42%;
   --accent-foreground:  0 0% 100%;
   --accent-wash:        208 70% 96%;
@@ -68,13 +56,12 @@
   --input:         216 11% 76%;
   --ring:          208 75% 45%;
 
-  
-  --state-verified: 146 52% 28%;   /* approved · signed off · on plan   */
-  --state-progress: 208 62% 38%;   /* under way · information           */
-  --state-review:   33 92% 36%;    /* at risk · awaiting a decision     */
-  --state-overdue:  3 68% 44%;     /* delayed · critical · past date    */
-  --state-blocked:  268 22% 44%;   /* held by something else            */
-  --state-idle:     218 8% 50%;    /* not started · inactive            */
+  --state-verified: 146 52% 28%;
+  --state-progress: 208 62% 38%;
+  --state-review:   33 92% 36%;
+  --state-overdue:  3 68% 44%;
+  --state-blocked:  268 22% 44%;
+  --state-idle:     218 8% 50%;
 
   --state-verified-wash: 146 40% 94%;
   --state-progress-wash: 208 66% 95%;
@@ -83,8 +70,6 @@
   --state-blocked-wash:  268 30% 95%;
   --state-idle-wash:     216 12% 93%;
 
-  /* ── Data series, for the few charts the product draws. Ordered so
-     adjacent series stay distinguishable without relying on hue alone. ── */
   --series-1: 211 58% 33%;
   --series-2: 196 55% 46%;
   --series-3: 33 85% 45%;
@@ -92,7 +77,6 @@
   --series-5: 268 22% 50%;
   --series-6: 218 8% 55%;
 
-  
   --shadow-sheet: none;
   --shadow-lift:  0 1px 0 hsl(218 22% 11% / 0.06);
   --shadow-float: 0 10px 28px hsl(218 30% 8% / 0.16), 0 1px 3px hsl(218 30% 8% / 0.10);
@@ -100,15 +84,13 @@
   --grid-line:  216 30% 30%;
   --grid-alpha: 0.05;
 
-  
   --sidebar:                   218 16% 11%;
   --sidebar-foreground:        216 10% 70%;
   --sidebar-border:            218 13% 19%;
   --sidebar-accent:            218 14% 17%;
   --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-mark:              207 72% 60%;   /* the active marker */
+  --sidebar-mark:              207 72% 60%;
 }
-
 
 .dark {
   --brand-ink: 210 30% 96%;
@@ -181,10 +163,6 @@
   --sidebar-mark:              207 72% 60%;
 }
 
-/* Arabic sets in Cairo, which needs the optical tracking neutralised —
-   negative tracking that flatters Inter works against Arabic letterforms,
-   and uppercase labels do not exist in Arabic script. Layout mirrors
-   through logical properties, so nothing else changes here. */
 [dir="rtl"] {
   --font-sans: "Cairo", "Tajawal", sans-serif;
   --tracking-display: 0;

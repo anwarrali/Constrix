@@ -1,48 +1,3 @@
-"""Move a database from the retired role model onto the configurable one.
-
-**For a legacy database only.** A fresh deployment never needs this:
-`bootstrap_admin` seeds the role templates before it creates the first
-administrator (`rbac.seed_fresh_database`). This exists for one situation — a
-database whose accounts still describe people by the retired six-value
-`users.role` enum and `engineer_affiliation` strings, and have no office role.
-
-It must run **before** the migration that removes those columns
-(`e1a9c3d5f720`), which refuses to proceed while any account lacks an office
-role. The order for such a database is:
-
-    alembic upgrade c84d6e2f1a37        # the last revision with the legacy columns
-    python -m app.db.rbac_backfill      # this
-    alembic upgrade head                # removes the legacy schema
-
-The legacy values are read with raw SQL — the ORM no longer maps the columns —
-and the run refuses, without changing anything, on a database that has no such
-columns (already migrated) or no accounts at all (fresh).
-
-Idempotent and re-runnable: every step looks for what it would create before
-creating it. Everything happens in one transaction; any failure rolls the
-whole run back. An `engineer_affiliation` the platform does not recognise
-fails the run (`UnknownAffiliation`) rather than guessing a role: guessing
-high would hand an outsider internal access, guessing low would silently strip
-a legitimate account. Fix the row and run again.
-
-## The two places this deliberately does not do the literal thing
-
-**External consultants become office staff.** An `external_consultant` account
-is the reviewing side of the old owner/contractor/consultant triangle, and the
-consulting office *is* the reviewer. See `app.db.legacy_rbac.LEGACY_ROLE_MAP`.
-
-**Contractor access is preserved explicitly rather than by default.** Main
-contractor engineers become external participants, and external participants
-only read documents that were explicitly shared with their party. Applied
-naively that would silently revoke document access those people had, so this
-backfill writes the shares that reproduce it.
-
-Run it with:
-
-    python -m app.db.rbac_backfill            # apply
-    python -m app.db.rbac_backfill --dry-run  # report only
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -83,7 +38,7 @@ from app.services import rbac
 
 
 class NothingToBackfill(Exception):
-    """The database holds nothing in the retired model; no change was made."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -94,11 +49,8 @@ class LegacyAccount:
 
 @dataclass
 class LegacySnapshot:
-    """The retired columns, read once with raw SQL."""
-
     accounts: dict[uuid.UUID, LegacyAccount]
     member_roles: dict[uuid.UUID, str]
-    #: Retired role-keyed overrides, already translated to template codes.
     role_overrides: dict[str, dict[str, bool]]
 
 
@@ -148,9 +100,7 @@ class BackfillReport:
         return "\n".join(lines)
 
 
-
 def legacy_schema_present(db: Session) -> bool:
-    """Whether `users.role` still exists — that is, the legacy columns are present."""
     return db.execute(text(
         "SELECT 1 FROM information_schema.columns "
         "WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'role'"
@@ -183,11 +133,9 @@ def read_legacy_snapshot(db: Session) -> LegacySnapshot:
     return LegacySnapshot(accounts, member_roles, role_overrides)
 
 
-
 def _classify_organizations(
     db: Session, tenant: Company, legacy: LegacySnapshot, report: BackfillReport
 ) -> None:
-    """Give every pre-redesign company row a kind, from what its people did."""
     for company in db.query(Company).all():
         if company.id == tenant.id:
             if company.kind != "CONSULTING_OFFICE" or not company.is_tenant:
@@ -196,7 +144,7 @@ def _classify_organizations(
                 report.organizations_classified += 1
             continue
         if company.kind != "OTHER":
-            continue  # already classified by an earlier run
+            continue
         people = [
             legacy.accounts[user_id]
             for (user_id,) in db.query(User.id).filter(User.company_id == company.id).all()
@@ -221,8 +169,6 @@ def _map_users(
         if user.org_role_id is not None:
             continue
         account = legacy.accounts[user.id]
-        # Raises `UnknownAffiliation` for an unrecognised value: the run stops
-        # and rolls back rather than guessing a role.
         code = template_for_legacy(account.role, account.affiliation)
         role = roles.get(code)
         if role is None:
@@ -243,7 +189,6 @@ def _map_users(
 def _map_user_disciplines(
     db: Session, disciplines: dict[str, Discipline], report: BackfillReport
 ) -> None:
-    """`EngineerProfile.discipline` becomes a row in the many-to-many table."""
     for profile in db.query(EngineerProfile).all():
         if profile.discipline is None:
             continue
@@ -263,7 +208,6 @@ def _map_user_disciplines(
 
 
 def _party_name_for(user: User, fallback: str) -> str:
-    """The best available name for the firm somebody works for."""
     return (user.organization or "").strip() or fallback
 
 
@@ -315,8 +259,6 @@ def _map_projects(
                     report=report, is_primary=True,
                 )
 
-        # Worker accounts belonged to the contractor; they are archived and hold
-        # nothing, but attaching them keeps the project's history honest.
         contractor_parties: dict[str, ProjectParty] = {}
         consultant_parties: dict[str, ProjectParty] = {}
         for member in members:
@@ -337,12 +279,6 @@ def _map_projects(
             account = legacy.accounts.get(user.id)
 
             if member.project_role_id is None and account is not None:
-                # Derived from the *person*, not from `role_on_project`, which
-                # never carried authority of its own (it had to equal the
-                # account's role), except that an external-consultant Engineer
-                # was stored as CONSULTANT — and mapping that literally would
-                # hand them the retired Consultant defaults. Deriving from the
-                # person keeps the project role a subset of the office role.
                 if member.is_site_engineer and account.role == "ENGINEER":
                     template_code = "site_engineer"
                 else:
@@ -352,7 +288,6 @@ def _map_projects(
                     member.project_role_id = role.id
                     report.project_roles += 1
 
-            # Office staff are never attached to an external party.
             role_is_internal = bool(
                 db.get(Role, user.org_role_id).is_internal_only
                 if user.org_role_id else True
@@ -409,16 +344,7 @@ def _map_projects(
     db.flush()
 
 
-
 def run(db: Session, *, dry_run: bool = False, commit: bool = True) -> BackfillReport:
-    """Apply the backfill to a legacy database.
-
-    Raises `NothingToBackfill`, without changing anything, on a database that
-    no longer has the legacy columns or has no accounts at all.
-
-    `commit=False` leaves the work in the caller's open transaction instead of
-    writing it.
-    """
     if not legacy_schema_present(db):
         raise NothingToBackfill(
             "This database has no legacy role columns: it was created after the "

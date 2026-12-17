@@ -137,8 +137,6 @@ export const DesignChangesPage = () => {
                     </span>
                   </div>
                   <AttachmentPanel projectId={change.projectId} entityType="DESIGN_CHANGE" entityId={change.id} initialCount={change.attachmentCount} />
-                  {/* Consultation only — the formal approve/reject decision
-                      stays with the assigned consultant engineer (right). */}
                   <CommunicationActions className="mt-2" entityType="DESIGN_CHANGE" entityId={change.id} projectId={change.projectId} />
                 </div>
                 {change.affectedDisciplines.length > 0 && (

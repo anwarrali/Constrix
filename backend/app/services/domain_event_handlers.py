@@ -1,5 +1,3 @@
-"""Static, versioned handlers for committed domain events."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,15 +11,15 @@ from app.services.domain_event_contracts import EventEnvelope
 
 
 class HandlerError(RuntimeError):
-    """Base class whose message is never persisted or logged."""
+    pass
 
 
 class TransientHandlerError(HandlerError):
-    """The same handler version may succeed on a later attempt."""
+    pass
 
 
 class PermanentHandlerError(HandlerError):
-    """Retrying this handler version cannot make the input valid."""
+    pass
 
 
 HandlerFunction = Callable[[Session, DomainEvent, EventEnvelope], None]
@@ -42,8 +40,6 @@ class HandlerSpec:
 def _deterministic_rules(
     db: Session, event: DomainEvent, _envelope: EventEnvelope,
 ) -> None:
-    # Deferred import prevents the dispatcher (which owns the event vocabulary)
-    # and the handler registry from importing each other at module load time.
     from app.services.domain_event_dispatcher import process_event
 
     process_event(db, event)
@@ -52,13 +48,8 @@ def _deterministic_rules(
 def _automatic_agents(
     db: Session, event: DomainEvent, _envelope: EventEnvelope,
 ) -> None:
-    # Call the non-swallowing entry point. The durable worker, not an inline
-    # API transaction, now decides whether a failure is retried.
     from app.services.agents.event_subscriber import handle_event
 
-    # Durable delivery: an agent in cooldown must defer this event (RetryLater)
-    # rather than skip it, or a second report filed within the cooldown window
-    # would be acknowledged without ever being analysed.
     db.info["agent_event_transaction"] = True
     result = handle_event(db, event)
     if result.get("agentsFailed"):
@@ -70,9 +61,6 @@ DETERMINISTIC_EVENT_TYPES = frozenset({
     "FIELD_SUBMISSION_CREATED", "AI_ACTION_REVERTED",
 })
 
-#: Every event some agent subscribes to (see `agents/registry.py`). Site
-#: reports were missing here, so filing a report — the main field signal —
-#: never reached the Site Report Agent or the Project Intelligence Agent.
 AGENT_EVENT_TYPES = frozenset({
     "SITE_REPORT_CREATED", "SITE_REPORT_REVIEWED",
     "FIELD_SUBMISSION_CREATED", "FIELD_SUBMISSION_VERIFIED", "DOCUMENT_UPLOADED",

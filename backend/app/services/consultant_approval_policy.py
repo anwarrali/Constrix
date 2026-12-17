@@ -1,4 +1,3 @@
-"""Pure domain rules for Consultant approval assignment and workflow gates."""
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,13 +1,3 @@
-"""Per-user project view state for a real "since your last visit" window
-
-Revision ID: ab29f7e4b810
-Revises: aa28d1e6f3a7
-Create Date: 2026-08-13
-
-The owner dashboard previously reported changes over a fixed 7-day period,
-which is not the same question as "what changed since I was last here".
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

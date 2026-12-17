@@ -1,11 +1,3 @@
-"""Throwaway databases on the test server, migrated with Alembic.
-
-For tests that need a database the shared development one cannot be: freshly
-migrated with no roles, or still at the revision that has the retired role
-columns. Each template is migrated once per session; every test gets its own
-copy (`CREATE DATABASE ... TEMPLATE`), dropped afterwards.
-"""
-
 from __future__ import annotations
 
 import os
@@ -25,7 +17,6 @@ from app.db.database import SessionLocal
 
 BACKEND = Path(__file__).resolve().parents[1]
 
-#: The last revision with the retired role columns; the legacy backfill runs here.
 PRE_CONTRACT = "c84d6e2f1a37"
 
 
@@ -34,8 +25,6 @@ def server_url():
 
 
 def _admin_engine():
-    # Any database will do for CREATE/DROP DATABASE; AUTOCOMMIT because neither
-    # may run inside a transaction.
     return create_engine(server_url(), isolation_level="AUTOCOMMIT")
 
 
@@ -57,13 +46,9 @@ def alembic_upgrade(url: str, target: str):
 
 @contextmanager
 def migrated_template(prefix: str, target: str):
-    """A database migrated from nothing to `target`, used only as a template."""
     name = f"{prefix}_{uuid4().hex[:10]}"
     try:
         admin = _admin_engine().connect()
-        # From template0, not the default template1: an image upgrade can leave
-        # template1's recorded collation version behind the OS's, and Postgres
-        # then refuses to copy it. template0 carries nothing to disagree about.
         admin.execute(text(f'CREATE DATABASE "{name}" TEMPLATE template0'))
     except SQLAlchemyError as exc:  # pragma: no cover - only without a server or privilege
         pytest.skip(f"cannot create an isolated database: {exc}")
@@ -78,7 +63,6 @@ def migrated_template(prefix: str, target: str):
 
 @contextmanager
 def copy_of(template: str, prefix: str):
-    """A session on a private copy of `template`: (session, url)."""
     name = f"{prefix}_{uuid4().hex[:10]}"
     admin = _admin_engine().connect()
     admin.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{template}"'))
@@ -95,11 +79,6 @@ def copy_of(template: str, prefix: str):
 
 def insert_legacy_account(db, *, email, role, affiliation=None, company_id=None,
                           organization=None, full_name=None, status="active"):
-    """An account as the retired model wrote it: legacy columns, no office role.
-
-    Raw SQL, because the ORM no longer maps `users.role` or
-    `engineer_affiliation`. Returns the new id.
-    """
     user_id = uuid4()
     db.execute(text(
         "INSERT INTO users (id, email, full_name, hashed_password, status, is_email_verified, "
@@ -115,7 +94,6 @@ def insert_legacy_account(db, *, email, role, affiliation=None, company_id=None,
 
 def insert_legacy_member(db, *, project_id, user_id, role_on_project, site_engineer=False,
                          discipline=None):
-    """A project membership with the retired `role_on_project`. Returns the id."""
     member_id = uuid4()
     db.execute(text(
         "INSERT INTO project_members (id, project_id, user_id, role_on_project, is_active, "

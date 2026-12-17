@@ -4,12 +4,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_radius.dart';
 
-/// One bottom-navigation destination: where it goes, and how it is drawn.
-///
-/// The route used to be recovered by switching on the destination's *label*
-/// ('Tasks' -> '/tasks'). That silently ties navigation to English copy, so
-/// the first translated label would have sent every tab to the fallback
-/// route. The path is data, and the label is a function of the active locale.
 class ShellDestination {
   const ShellDestination({
     required this.path,
@@ -22,17 +16,9 @@ class ShellDestination {
   final IconData icon;
   final IconData? selectedIcon;
 
-  /// Resolved per build, so switching language re-labels the bar without
-  /// rebuilding the router.
   final String Function(BuildContext) label;
 }
 
-/// The raised action that sits in the middle of the bar.
-///
-/// Reserved for the one thing a person standing on site reaches for without
-/// looking — voice capture. It is a slot in the bar rather than a docked
-/// [FloatingActionButton] so it cannot overlap the destinations, cannot
-/// collide with a screen's own FAB, and cannot notch the surface.
 class NavCenterAction {
   const NavCenterAction({
     required this.icon,
@@ -45,25 +31,6 @@ class NavCenterAction {
   final VoidCallback onPressed;
 }
 
-/// The Constrix bottom navigation.
-///
-/// Deliberately not a Material [NavigationBar]. Three things the default
-/// cannot do that this product needs:
-///
-///   * **The surface is navy.** The web states the identity on one constant
-///     dark edge (the rail); on a phone that edge is the bottom bar. A white
-///     Material bar made the app read as a generic template.
-///   * **The active mark travels.** A pill that slides from the old
-///     destination to the new one says "you moved" in a way a cross-fading
-///     indicator does not. It is one 220ms move on the standard curve — the
-///     only motion in the bar.
-///   * **The centre slot is an action, not a destination.** Voice is the
-///     fastest thing a person can do with gloves on, and it belongs where the
-///     thumb already is.
-///
-/// Everything positional is directional ([PositionedDirectional], a
-/// [Directionality]-aware [Row]), so the whole bar — including the travelling
-/// indicator — mirrors correctly in Arabic without a single `if (isRtl)`.
 class StructNavBar extends StatelessWidget {
   const StructNavBar({
     super.key,
@@ -75,23 +42,15 @@ class StructNavBar extends StatelessWidget {
 
   final List<ShellDestination> destinations;
 
-  /// The current destination, or a negative value when the visible screen is
-  /// reachable from the shell but is not itself a destination (Profile, for
-  /// example). Nothing is then marked selected and the indicator is hidden,
-  /// which is honest — highlighting Home while Profile is open is not.
   final int selectedIndex;
 
   final ValueChanged<int> onSelected;
   final NavCenterAction? centerAction;
 
-  /// Where the raised action sits among the destinations.
   int get _centerSlot => destinations.length ~/ 2;
 
-  /// Total slots across the bar, including the centre action if present.
   int get _slotCount => destinations.length + (centerAction == null ? 0 : 1);
 
-  /// A destination's index translated into a visual slot, stepping over the
-  /// centre action.
   int _slotOf(int index) =>
       centerAction == null || index < _centerSlot ? index : index + 1;
 
@@ -101,9 +60,6 @@ class StructNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The bar is the ground under the content, not something to float over a
-    // keyboard: when one is open the destinations are unreachable anyway and
-    // the bar would eat a third of what is left of the screen.
     if (MediaQuery.viewInsetsOf(context).bottom > 0) {
       return const SizedBox.shrink();
     }
@@ -132,9 +88,6 @@ class StructNavBar extends StatelessWidget {
         color: AppColors.navSurface,
         border: Border(top: BorderSide(color: AppColors.navBorder)),
       ),
-      // The gesture inset is padding *inside* the navy surface, so the strip
-      // below the bar is the bar's own colour and page content never shows
-      // through it.
       child: SafeArea(
         top: false,
         child: SizedBox(
@@ -142,9 +95,6 @@ class StructNavBar extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slotWidth = constraints.maxWidth / _slotCount;
-              // With nothing selected the indicator stays where it was and
-              // fades out, rather than sliding to a destination the user is
-              // not on.
               final slot = _slotOf(selectedIndex < 0 ? 0 : selectedIndex);
               return Stack(
                 children: [
@@ -201,8 +151,6 @@ class _DestinationSlot extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        // The whole slot is the target, so the touch area is the full bar
-        // height rather than the icon's own bounds.
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -220,8 +168,6 @@ class _DestinationSlot extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                // Announced by the Semantics wrapper above; repeating it here
-                // makes a screen reader read every label twice.
                 semanticsLabel: '',
                 style: TextStyle(
                   fontSize: 10.5,

@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { useProjectWorkspace } from "../../../features/projects/context/ProjectWorkspaceContext";
 import { ROUTES } from "../../../utils/constants";
 
-/** Route segment -> translation key for the module it opens. */
 const MODULE_KEYS: Record<string, string> = {
   dashboard: "nav.projectOverview", "my-work": "nav.myTasks", tasks: "nav.tasks", schedule: "nav.schedule",
   collaboration: "nav.coordination", messages: "nav.messages", requests: "nav.ownerRequests",
@@ -17,7 +16,6 @@ const MODULE_KEYS: Record<string, string> = {
   milestones: "nav.milestones", "voice-reports": "nav.voiceReports", "voice-assistant": "nav.voiceAssistant",
 };
 
-/** Portfolio pages, by exact path. Anything unlisted shows no trail. */
 const PORTFOLIO_KEYS: Record<string, string> = {
   [ROUTES.DASHBOARD]: "nav.dashboard",
   [ROUTES.ADMIN_DASHBOARD]: "nav.dashboard",
@@ -43,10 +41,6 @@ const PORTFOLIO_KEYS: Record<string, string> = {
 
 const Separator = () => <ChevronRight size={12} aria-hidden className="shrink-0 text-muted-foreground/60 rtl-flip" />;
 
-/**
- * Where you are, set in the top bar: portfolio › project › module › record.
- * The last crumb is the current page and is not a link.
- */
 export const Breadcrumbs = ({ className = "" }: { className?: string }) => {
   const { t } = useTranslation();
   const location = useLocation();
@@ -64,13 +58,6 @@ export const Breadcrumbs = ({ className = "" }: { className?: string }) => {
     );
   }
 
-  /*
-   * The module is found by locating the project id in the path, not by slicing
-   * off a base computed from `path("")`: that helper resolves an empty module to
-   * the `dashboard` fallback, so length arithmetic against it ate module names.
-   * Splitting on the id also survives the retired `/project-manager/projects/…`
-   * prefixes, which this provider sees before the redirect lands.
-   */
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const projectAt = workspace.projectId ? parts.indexOf(workspace.projectId) : -1;
   const segments = projectAt >= 0 ? parts.slice(projectAt + 1) : [];

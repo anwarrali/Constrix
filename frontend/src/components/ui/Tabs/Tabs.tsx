@@ -3,7 +3,6 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
 export interface TabItem<T extends string> {
   value: T;
   label: ReactNode;
-  /** A count shown beside the label, e.g. items awaiting action. */
   count?: number;
 }
 
@@ -11,18 +10,10 @@ interface TabsProps<T extends string> {
   items: TabItem<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** Accessible name of the tab strip. */
   label: string;
   className?: string;
 }
 
-/**
- * A ruled tab strip for switching views within one page. The selected tab is
- * marked by a rule beneath it, not a filled pill.
- *
- * Arrow keys move between tabs (mirrored in right-to-left layouts), Home and
- * End jump to the ends — the standard tablist pattern.
- */
 export const Tabs = <T extends string>({ items, value, onChange, label, className = "" }: TabsProps<T>) => {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 

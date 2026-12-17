@@ -2119,4 +2119,100 @@ class AppL10nEn extends AppL10n {
   @override
   String get voiceOutcomeGenericFailure =>
       'This action could not be carried out.';
+
+  @override
+  String get reminderTargetOwnerRequest => 'owner request';
+
+  @override
+  String get reminderTargetMessage => 'message';
+
+  @override
+  String get reminderTargetSiteReport => 'site report';
+
+  @override
+  String get reminderTargetConsultation => 'consultation';
+
+  @override
+  String get reminderTargetIssue => 'issue';
+
+  @override
+  String get reminderTargetTask => 'task';
+
+  @override
+  String get reminderTargetDesignChange => 'design change';
+
+  @override
+  String get reminderTargetDocument => 'document';
+
+  @override
+  String get stepUpPurposeSecurityChangePassword => 'Change your password';
+
+  @override
+  String get stepUpPurposeAdminChangeUserRole => 'Change a user\'s role';
+
+  @override
+  String get stepUpPurposeAdminDeactivateUser => 'Deactivate a user';
+
+  @override
+  String get stepUpPurposeAdminDeleteUser => 'Permanently delete a user';
+
+  @override
+  String get stepUpPurposeAdminResetUserPassword =>
+      'Reset another user\'s password';
+
+  @override
+  String get stepUpPurposeAdminChangePermissions =>
+      'Change roles and permissions';
+
+  @override
+  String reminderLabelSiteReport(String date) {
+    return 'Site report $date';
+  }
+
+  @override
+  String reminderLabelShared(String item) {
+    return '$item shared with you';
+  }
+
+  @override
+  String get voiceReportDraftTitle => 'Site report draft';
+
+  @override
+  String get voiceReportSave => 'Save as site report';
+
+  @override
+  String get voiceReportDownloadWord => 'Download as Word';
+
+  @override
+  String get voiceReportWordSaved => 'Word file saved.';
+
+  @override
+  String get voiceReportSavedHint =>
+      'Saved to Site Reports as a draft. Download it as Word to edit, or submit it from Site Reports.';
+
+  @override
+  String get voiceReportAddMoreHint =>
+      'Record again to add or correct details before saving.';
+
+  @override
+  String get voiceReportNewUpdate => 'New update';
+
+  @override
+  String get voiceReportDiscard => 'Discard';
+
+  @override
+  String get chatWelcome =>
+      'Hi! Tell me what happened on site today — send a voice note or type it. I can log updates, raise issues, or write your site report.';
+
+  @override
+  String get chatTypeHint => 'Type a message…';
+
+  @override
+  String get chatTyping => 'typing…';
+
+  @override
+  String get chatRecording => 'Recording… tap send when you\'re done';
+
+  @override
+  String get chatNewConversation => 'New conversation';
 }

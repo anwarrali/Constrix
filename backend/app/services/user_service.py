@@ -1,11 +1,3 @@
-"""User provisioning for invite-only enterprise auth.
-
-An account is created under one of the **office's own configured roles**.
-`org_role` decides everything about the account's authority: the permissions
-it holds and whether the person is office staff. There is no other way to say
-what somebody is — the retired six-value role enum is gone.
-"""
-
 import secrets
 import string
 import uuid
@@ -51,12 +43,6 @@ def create_provisioned_user(
     password: Optional[str] = None,
     send_email: bool = True,
 ) -> Tuple[User, str]:
-    """Create an account under `org_role`, with an administrator-supplied or generated password.
-
-    Refuses an archived role: those exist only to keep history attributable,
-    and no account may be minted on one. That is an invariant, not a
-    permission — an office cannot make it provisionable by granting something.
-    """
     require(db, creator, "platform.manage_users")
 
     if org_role is None:
@@ -84,13 +70,10 @@ def create_provisioned_user(
         invitation_accepted=direct_account,
         is_email_verified=direct_account,
     )
-    # The role goes on before the row is written: `users.org_role_id` is NOT
-    # NULL, and `apply_org_role` moves `is_internal` with it.
     rbac.apply_org_role(user, org_role)
     db.add(user)
     db.flush()
 
-    # The membership behind the role needs the account's id.
     rbac.assign_org_role(
         db, user=user, role=org_role,
         organization_id=resolved_company_id or rbac.ensure_tenant_organization(db).id,
@@ -101,10 +84,6 @@ def create_provisioned_user(
             primary_id=discipline_ids[0],
         )
 
-    # An engineering profile is recorded when the request describes one. It
-    # used to be created for every account whose legacy role was ENGINEER,
-    # defaulting the discipline to CIVIL when none was given — a value nobody
-    # had chosen.
     if engineer_discipline is not None:
         db.add(
             EngineerProfile(
@@ -136,12 +115,6 @@ def add_user_to_project(
     project_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> ProjectMember:
-    """Make this person an active member of the project.
-
-    The membership states only that they are on the project. What they may do
-    there is their office role, plus the project role and party set on the
-    membership by the caller.
-    """
     existing = (
         db.query(ProjectMember)
         .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)

@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * QA 2026-10-22: an office let Engineers create projects. Holding
- * `platform.create_project` alone used to pick the project manager's portfolio
- * dashboard, whose endpoints require `task.view_all` — a dashboard that could
- * only refuse an engineer. Creating projects is reached from Projects; the
- * landing still follows what the person does day to day.
- */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

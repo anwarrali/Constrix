@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * QA pass 2026-10-17, defect 8 — task progress on the managed detail page.
- *
- * Observed: progress was offered on To Do work and the server refused it
- * ("Start the task before updating progress"); repeated clicks sent the same
- * save several times; and a save that committed was reported as a failure
- * when the refresh after it failed. These pin the corrected behaviour.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -31,7 +23,6 @@ vi.mock("react-i18next", async (importOriginal) => ({
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn(), useParams: () => ({ taskId: "task-1" }) }));
 vi.mock("../../../hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
-// A site lead who both edits tasks and executes the ones assigned to them.
 vi.mock("../../../hooks/useRole", () => ({
   useRole: () => ({
     permissionsReady: true,
@@ -110,7 +101,6 @@ describe("managed task detail — progress", () => {
     await user.click(await screen.findByRole("button", { name: "taskDetail.save_progress" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("taskDetail.saved"));
-    // The task stays on screen; nothing claims the save itself failed.
     expect(screen.getByText("Electrical rough-in")).toBeTruthy();
     expect(screen.queryByText("Action failed")).toBeNull();
   });

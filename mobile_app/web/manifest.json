@@ -1,11 +1,11 @@
 {
-    "name": "mobile_app",
-    "short_name": "mobile_app",
+    "name": "Constrix",
+    "short_name": "Constrix",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#10233F",
+    "theme_color": "#10233F",
+    "description": "Constrix field application — tasks, site reports and reviews on site.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -1,35 +1,3 @@
-"""The IFC HTTP surface, with authorization as the whole subject.
-
-The IFC engine tests are thorough about geometry, parsing and detection, and
-say nothing about who is allowed to ask. That gap mattered: `app/api/ifc.py`
-carries fifty-five routes, eight permission verbs and a project filter on every
-lookup, and none of it was exercised through a request. A missing `_require` on
-a new route, or a `_version()` call that forgot its `project_id`, would have
-shipped silently.
-
-Everything here goes through `TestClient` rather than calling handlers, for the
-reason `tests/test_rag_api.py` gives: calling a handler directly bypasses
-`Depends(get_current_user)` and would make an unprotected route look protected.
-
-Two properties are asserted throughout.
-
-**A route is gated on exactly the code it claims.** Rather than pinning the
-seeded role defaults — which an office is meant to reconfigure — the matrix
-tests revoke one permission from an otherwise-authorized person and require the
-route to close. That proves the mapping in `ifc_policy.IFC_VERB_PERMISSION` is
-the thing actually being enforced, and it keeps passing when the defaults move.
-
-**Project scoping is enforced server-side, not by the caller's honesty.** The
-isolation tests come at a second project's data from both directions: with the
-victim's `project_id` (refused as 403 by the permission layer, which checks
-project access) and with the attacker's own `project_id` and the victim's
-resource id (refused as 404 by the query filter). Both are checked because they
-fail in different places and either could regress alone.
-
-Nothing here writes to the shared development database beyond its own uniquely
-suffixed rows, which the fixture removes.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -87,21 +55,6 @@ def client():
 
 @pytest.fixture()
 def world(db):
-    """Two projects in one office, and six people with different reach.
-
-    The subjects are chosen so that every refusal this suite asserts has a
-    *different* cause, and no test can pass for the wrong reason:
-
-      * `manager`   — runs project A, holds every IFC verb
-      * `bim`       — BIM Engineer on A; the only other role that may upload,
-                      because `ifc.upload` below version-management level is
-                      still behind `IFC_ENGINEER_UPLOAD_ENABLED`
-      * `engineer`  — on A, holds everything except `ifc.manage_version`
-      * `client_rep`— the client, external; holds `ifc.view` and nothing else
-      * `staff`     — office staff on A; a member with no IFC permission at all
-      * `outsider`  — runs project B with the same role as `manager`, so any
-                      refusal on A is about the project and not about authority
-    """
     suffix = uuid.uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -171,9 +124,6 @@ def world(db):
         db.flush()
         storage_key = f"ifc/{uuid.uuid4()}_{label.lower()}_{suffix}.ifc"
         if store_file:
-            # A real file on disk: `download_version` answers 404 when the
-            # stored object is missing, which would hide the permission result
-            # the download tests are actually about.
             with private_storage.writable_local_path(storage_key) as target:
                 target.write_bytes(IFC_FIXTURE.read_bytes())
         version = IFCModelVersion(
@@ -231,9 +181,6 @@ def world(db):
     alpha = model_and_version(project_a, "Alpha", manager, store_file=True)
     beta = model_and_version(project_b, "Beta", outsider, store_file=True)
 
-    # A second revision of Alpha's own group, so `ifc.compare` can be exercised
-    # for real rather than skipped: a comparison needs two processed versions
-    # from the same model group.
     alpha_second = IFCModelVersion(
         model_group_id=alpha["group"].id, project_id=project_a.id, version_number=2,
         revision_code="P02", version_type="DESIGN", title=f"Alpha revision 2 {suffix}",
@@ -261,8 +208,6 @@ def world(db):
         db.rollback()
         project_ids = [project_a.id, project_b.id]
         user_ids = [manager.id, bim.id, engineer.id, client_rep.id, staff.id, outsider.id]
-        # Stored objects first: the rows that name them are about to go, and a
-        # test may have uploaded another version of its own.
         for key, geometry_key in db.query(
             IFCModelVersion.storage_key, IFCModelVersion.geometry_storage_key
         ).filter(IFCModelVersion.project_id.in_(project_ids)).all():
@@ -277,9 +222,6 @@ def world(db):
             (IFCSuggestion, IFCSuggestion.project_id.in_(project_ids)),
             (Issue, Issue.project_id.in_(project_ids)),
             (Notification, Notification.project_id.in_(project_ids)),
-            # Comparisons, change records and impacts cascade from the version
-            # rows; the versions must go before the users, because a
-            # comparison's `created_by_id` is RESTRICT.
             (IFCModelVersion, IFCModelVersion.project_id.in_(project_ids)),
             (IFCModelGroup, IFCModelGroup.project_id.in_(project_ids)),
             (ProjectMember, ProjectMember.project_id.in_(project_ids)),
@@ -310,13 +252,6 @@ def _upload_files():
 
 @pytest.fixture()
 def no_background_processing(monkeypatch):
-    """Accept the upload, skip the parse.
-
-    A successful upload queues `_background_process`, which would put a real
-    parse job on the queue. That is the parsing pipeline's
-    subject, covered by `test_ifc_interference_pipeline.py`; here it would only
-    add a minute and a pile of rows to a test about who may post the file.
-    """
     calls: list = []
     monkeypatch.setattr(
         "app.api.ifc._background_process",
@@ -325,10 +260,7 @@ def no_background_processing(monkeypatch):
     return calls
 
 
-
-
 def _representative_routes(world) -> list[tuple[str, str, dict | None]]:
-    """One route per shape of the IFC surface: collection, resource, action."""
     project = world["project_a"].id
     alpha = world["a"]
     return [
@@ -377,13 +309,6 @@ def test_a_garbage_bearer_token_is_not_accepted(client, world):
 def test_suspending_an_account_closes_ifc_for_the_token_it_already_holds(
     client, db, world
 ):
-    """Suspension has to bite mid-session, not only at the next login.
-
-    The token is taken while the account is still active and then reused, which
-    is the case that matters: refusing a *new* login proves nothing about the
-    credential somebody is already carrying. `get_current_user` re-reads the
-    status on every request, and `can_ifc` checks it again.
-    """
     manager, path = world["manager"], ifc_url(world["project_a"].id, "/models")
     headers = _auth(client, manager)
     assert client.get(path, headers=headers).status_code == 200
@@ -394,16 +319,11 @@ def test_suspending_an_account_closes_ifc_for_the_token_it_already_holds(
     db.commit()
 
     assert client.get(path, headers=headers).status_code == 403
-    # And the credential cannot be renewed either.
     login = client.post(
         "/api/v1/auth/login", data={"username": manager.email, "password": PASSWORD}
     )
     assert login.status_code in (401, 403)
 
-
-#
-# Each row is (permission code, HTTP method, path builder, body). The code is
-# the one `ifc_policy.IFC_VERB_PERMISSION` maps the route's verb to.
 
 MATRIX = [
     ("ifc.view", "get", lambda w: ifc_url(w["project_a"].id, "/models"), None),
@@ -419,14 +339,12 @@ MATRIX = [
     ("ifc.review_finding", "post", lambda w: ifc_url(w["project_a"].id, f"/findings/{w['a']['finding'].id}/mark-false-positive"), None),
     ("ifc.review_suggestion", "patch", lambda w: ifc_url(w["project_a"].id, f"/suggestions/{w['a']['suggestion'].id}"), {"status": "REJECTED"}),
     ("ifc.manage_link", "delete", lambda w: ifc_url(w["project_a"].id, f"/links/{w['a']['link'].id}"), None),
-    # Listing comparisons is `ifc.view`; only *building* one is `ifc.compare`.
     ("ifc.view", "get", lambda w: ifc_url(w["project_a"].id, "/comparisons"), None),
     ("ifc.compare", "post", lambda w: ifc_url(w["project_a"].id, "/comparisons"), "COMPARE_BODY"),
 ]
 
 
 def _body_for(world, body):
-    """`COMPARE_BODY` needs ids the matrix table cannot see when it is built."""
     if body == "COMPARE_BODY":
         return {
             "baseVersionId": str(world["a"]["version"].id),
@@ -448,13 +366,6 @@ def _send(client, method, path, headers, body):
 def test_the_route_closes_when_its_own_permission_is_revoked(
     client, db, world, code, method, path_of, body
 ):
-    """The route is gated on exactly the code `IFC_VERB_PERMISSION` names.
-
-    Revoking one code from somebody who otherwise holds everything is a
-    sharper instrument than picking a role that happens to lack it: it cannot
-    pass because of an unrelated restriction, and it keeps testing the same
-    property when an office reconfigures its role defaults.
-    """
     manager, path, body = world["manager"], path_of(world), _body_for(world, body)
 
     db.add(UserPermissionOverride(
@@ -474,11 +385,6 @@ def test_the_route_closes_when_its_own_permission_is_revoked(
 def test_the_same_route_is_open_to_somebody_holding_the_permission(
     client, world, code, method, path_of, body
 ):
-    """The other half of the matrix: without the revoke, the route answers.
-
-    Without this the revoke test above would pass just as well against a route
-    that is broken for everybody.
-    """
     response = _send(
         client, method, path_of(world), _auth(client, world["manager"]), _body_for(world, body)
     )
@@ -486,8 +392,6 @@ def test_the_same_route_is_open_to_somebody_holding_the_permission(
 
 
 def test_a_project_member_with_no_ifc_permission_is_refused_read_access(client, world):
-    # Office staff are on the project and hold no IFC code at all. Project
-    # membership must not be mistaken for IFC access.
     response = client.get(
         ifc_url(world["project_a"].id, "/models"), headers=_auth(client, world["staff"])
     )
@@ -495,7 +399,6 @@ def test_a_project_member_with_no_ifc_permission_is_refused_read_access(client, 
 
 
 def test_the_client_may_read_the_model_but_not_download_or_review_it(client, world):
-    """The external client's real reach, as the seeded role defines it."""
     headers = _auth(client, world["client_rep"])
     project, alpha = world["project_a"].id, world["a"]
 
@@ -513,11 +416,6 @@ def test_the_client_may_read_the_model_but_not_download_or_review_it(client, wor
 
 
 def test_creating_an_issue_from_a_finding_needs_more_than_the_ifc_verb(client, db, world):
-    """`finding_to_issue` checks `issue.create` on top of `ifc.review_finding`.
-
-    Revoking only the non-IFC half proves the second check is reached rather
-    than being decorative — the IFC verb alone must not be enough.
-    """
     manager = world["manager"]
     db.add(UserPermissionOverride(
         user_id=manager.id, project_id=world["project_a"].id,
@@ -531,8 +429,6 @@ def test_creating_an_issue_from_a_finding_needs_more_than_the_ifc_verb(client, d
     assert response.status_code == 403
 
 
-
-
 def test_upload_is_refused_without_the_upload_permission(client, world):
     response = client.post(
         ifc_url(world["project_a"].id, f"/models/{world['a']['group'].id}/versions"),
@@ -543,9 +439,6 @@ def test_upload_is_refused_without_the_upload_permission(client, world):
 
 
 def test_upload_below_version_management_stays_behind_its_rollout_flag(client, world):
-    """`can_ifc` gates `UPLOAD` on `IFC_ENGINEER_UPLOAD_ENABLED` for anybody who
-    does not also hold `ifc.manage_version`. The Engineer role holds
-    `ifc.upload` and not `ifc.manage_version`, so the flag decides."""
     assert settings.IFC_ENGINEER_UPLOAD_ENABLED is False
     response = client.post(
         ifc_url(world["project_a"].id, f"/models/{world['a']['group'].id}/versions"),
@@ -569,7 +462,6 @@ def test_the_same_engineer_may_upload_once_the_flag_is_on(
 
 
 def test_a_bim_engineer_may_upload_without_the_flag(client, world, no_background_processing):
-    # Holding `ifc.manage_version` is what takes the flag out of the decision.
     response = client.post(
         ifc_url(world["project_a"].id, f"/models/{world['a']['group'].id}/versions"),
         headers=_auth(client, world["bim"]),
@@ -579,7 +471,6 @@ def test_a_bim_engineer_may_upload_without_the_flag(client, world, no_background
 
 
 def test_upload_into_another_projects_model_group_is_refused(client, world):
-    """The group belongs to B; the path says A. `_group` filters on both."""
     response = client.post(
         ifc_url(world["project_a"].id, f"/models/{world['b']['group'].id}/versions"),
         headers=_auth(client, world["manager"]),
@@ -588,15 +479,7 @@ def test_upload_into_another_projects_model_group_is_refused(client, world):
     assert response.status_code == 404
 
 
-# --- project isolation ------------------------------------------------------
-
-
 def test_an_outsider_holding_every_ifc_permission_is_refused_another_project(client, world):
-    """The whole surface, from somebody whose authority is real but elsewhere.
-
-    `outsider` runs project B under the same role as `manager` runs A, so a
-    200 here could only mean the project half of the check is missing.
-    """
     headers = _auth(client, world["outsider"])
     for method, path, body in _representative_routes(world):
         response = _send(client, method, path, headers, body)
@@ -617,12 +500,6 @@ def test_an_outsider_holding_every_ifc_permission_is_refused_another_project(cli
 def test_another_projects_version_is_invisible_under_your_own_project_id(
     client, world, path_suffix
 ):
-    """The second attack shape: attacker's project, victim's resource id.
-
-    The permission layer cannot refuse this — the caller really does have
-    access to the project in the path — so the only thing standing between the
-    two projects is the `project_id` filter inside each lookup.
-    """
     path = ifc_url(
         world["project_b"].id, path_suffix.format(version=world["a"]["version"].id)
     )
@@ -663,7 +540,6 @@ def test_another_projects_finding_cannot_be_read_or_reviewed(
 
 
 def test_reviewing_across_projects_leaves_the_finding_untouched(client, db, world):
-    """A 404 must also mean nothing happened, not merely that nothing was shown."""
     finding = world["a"]["finding"]
     assert finding.status == "PENDING"
     client.post(
@@ -704,7 +580,6 @@ def test_another_projects_spatial_node_and_element_are_invisible(client, world):
 
 
 def test_an_element_is_not_readable_through_another_versions_path(client, world):
-    """`element_detail` scopes to the version, not only to the project."""
     response = client.get(
         ifc_url(
             world["project_b"].id,
@@ -727,15 +602,12 @@ def test_another_projects_link_cannot_be_deleted(client, db, world):
 
 
 def test_the_listing_endpoints_never_return_another_projects_rows(client, world):
-    """Scoping on the collections, not only on the resource lookups."""
     headers = _auth(client, world["outsider"])
     project_b = world["project_b"].id
 
     models = client.get(ifc_url(project_b, "/models"), headers=headers).json()
     assert [item["id"] for item in models] == [str(world["b"]["group"].id)]
 
-    # Paged since the collection could grow without bound; the scoping claim is
-    # unchanged — nothing from the other project may appear on any page.
     findings = client.get(ifc_url(project_b, "/findings"), headers=headers).json()
     assert {item["versionId"] for item in findings["items"]} == {str(world["b"]["version"].id)}
     assert findings["total"] == len(findings["items"])
@@ -751,7 +623,6 @@ def test_the_listing_endpoints_never_return_another_projects_rows(client, world)
 
 
 def test_a_comparison_cannot_be_built_across_two_projects(client, world):
-    """Both versions must belong to the caller's project *and* the same group."""
     response = client.post(
         ifc_url(world["project_a"].id, "/comparisons"),
         headers=_auth(client, world["manager"]),
@@ -765,7 +636,6 @@ def test_a_comparison_cannot_be_built_across_two_projects(client, world):
 
 @pytest.fixture()
 def comparison(client, world):
-    """A real comparison between Alpha's two revisions, for the sub-resources."""
     response = client.post(
         ifc_url(world["project_a"].id, "/comparisons"),
         headers=_auth(client, world["manager"]),
@@ -781,8 +651,6 @@ def comparison(client, world):
 def test_the_comparison_sub_resources_are_gated_and_project_scoped(
     client, world, comparison
 ):
-    """`changes` and `impacts` borrow `comparison_detail`'s check rather than
-    calling `_require` themselves, so they need their own proof."""
     comparison_id = comparison["id"]
     for suffix in (f"/comparisons/{comparison_id}",
                    f"/comparisons/{comparison_id}/changes",
@@ -791,8 +659,6 @@ def test_the_comparison_sub_resources_are_gated_and_project_scoped(
             ifc_url(world["project_a"].id, suffix), headers=_auth(client, world["manager"])
         ).status_code == 200, suffix
 
-        # Somebody with full IFC authority on another project must not reach it
-        # by either route: their own project id, or the owning one.
         assert client.get(
             ifc_url(world["project_b"].id, suffix), headers=_auth(client, world["outsider"])
         ).status_code == 404, suffix
@@ -825,8 +691,6 @@ def test_an_unknown_project_id_is_refused_rather_than_answered(client, world):
     assert response.status_code == 403
 
 
-
-
 def test_an_authorized_caller_downloads_the_stored_file(client, world):
     response = client.get(
         ifc_url(world["project_a"].id, f"/versions/{world['a']['version'].id}/download"),
@@ -857,7 +721,6 @@ def test_a_successful_download_is_written_to_the_audit_trail(client, db, world):
 
 
 def test_a_refused_download_writes_no_audit_row(client, db, world):
-    """The audit trail must record downloads, not attempts to download."""
     version = world["a"]["version"]
     before = db.query(AuditLog).filter(
         AuditLog.action == "ifc_version_downloaded", AuditLog.entity_id == version.id
@@ -875,7 +738,6 @@ def test_a_refused_download_writes_no_audit_row(client, db, world):
 
 
 def test_download_is_refused_to_a_member_of_a_different_project(client, world):
-    """Both directions: the victim's project id, and the attacker's own."""
     headers = _auth(client, world["outsider"])
     version = world["a"]["version"]
 
@@ -892,7 +754,6 @@ def test_download_is_refused_to_a_member_of_a_different_project(client, world):
 
 
 def test_download_needs_its_own_permission_not_merely_view(client, db, world):
-    """`ifc.download` is a separate code, not an alias for `ifc.view`."""
     manager = world["manager"]
     db.add(UserPermissionOverride(
         user_id=manager.id, project_id=world["project_a"].id,
@@ -912,9 +773,6 @@ def test_download_needs_its_own_permission_not_merely_view(client, db, world):
 
 @pytest.mark.parametrize("route", ["geometry/asset", "geometry/mapping"])
 def test_the_removed_3d_viewer_endpoints_are_gone(client, world, route):
-    """The website's 3D viewer was removed (QA pass 2026-10-17), and with it the
-    two endpoints that delivered its mesh and element mapping. Nothing should
-    answer on them — not even for the version's own project."""
     response = client.get(
         ifc_url(world["project_a"].id, f"/versions/{world['a']['version'].id}/{route}"),
         headers=_auth(client, world["manager"]),
@@ -922,10 +780,7 @@ def test_the_removed_3d_viewer_endpoints_are_gone(client, world, route):
     assert response.status_code in {404, 405}
 
 
-
-
 def test_turning_the_ifc_feature_off_closes_the_whole_surface(client, world, monkeypatch):
-    """`IFC_FEATURE_ENABLED` is an operational kill switch, ahead of every verb."""
     monkeypatch.setattr(settings, "IFC_FEATURE_ENABLED", False)
     headers = _auth(client, world["manager"])
     for method, path, body in _representative_routes(world):
@@ -934,8 +789,6 @@ def test_turning_the_ifc_feature_off_closes_the_whole_surface(client, world, mon
 
 
 def test_the_surface_reopens_when_the_flag_is_restored(client, world):
-    # The flag is process-level state; a test that switched it off must not be
-    # able to leave the suite in a state where everything trivially passes.
     assert settings.IFC_FEATURE_ENABLED is True
     assert client.get(
         ifc_url(world["project_a"].id, "/models"), headers=_auth(client, world["manager"])
@@ -957,8 +810,6 @@ def test_comparison_can_be_disabled_without_disabling_the_rest(client, world, mo
 
 
 def test_upload_constraints_report_the_live_configuration(client, world):
-    """The client checks a file against these before sending it, so they have
-    to be the server's own limits rather than a copy that can drift."""
     response = client.get(
         ifc_url(world["project_a"].id, "/upload-constraints"),
         headers=_auth(client, world["manager"]),

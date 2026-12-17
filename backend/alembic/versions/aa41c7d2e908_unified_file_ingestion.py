@@ -1,38 +1,3 @@
-"""Unified file ingestion: ingested_files and ingestion_jobs
-
-Two new tables and nothing else. No existing table is altered, no column is
-dropped, and no data is moved — which is the whole safety argument for this
-migration: rolling it back removes two empty-at-first tables and returns the
-schema to exactly what it was.
-
-## Why nothing is backfilled
-
-There are three populations of existing files — `documents`, `attachments` and
-`ifc_model_versions` — and a backfill would have to invent, for each row, a
-detected format and a category that nothing ever looked at the bytes to
-establish. A guessed classification is indistinguishable in the database from
-one that was actually derived, and the whole point of this layer is that its
-answers carry evidence.
-
-IFC revisions are therefore registered as they are uploaded from now on, and
-`services.ingestion.ifc_bridge.backfill_project` exists for an operator who
-wants the historical ones — explicitly, per project, and repeatably. `documents`
-and `attachments` keep their own identities and are not mirrored at all; they
-are separate concerns, not older versions of this one.
-
-## Rollback
-
-`downgrade()` drops both tables. Any file uploaded through
-`POST /projects/{id}/files` in the meantime loses its row while its stored
-object remains in private storage under `ingest/`. That is deliberate: dropping
-a table must never delete a customer's files. An operator rolling back should
-either re-upload those files afterwards or leave the objects in place — they
-are inert, and `ingest/` is the only prefix they occupy.
-
-Revision ID: aa41c7d2e908
-Revises: f59d2c8e4a13
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -46,9 +11,6 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "ingested_files",
-        # No server-side default: every other table in this schema lets the
-        # ORM generate the UUID (`UUIDPrimaryKeyMixin`), and adding one here
-        # would make this the only table needing pgcrypto.
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
         sa.Column("project_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("uploaded_by_id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -81,18 +43,9 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False,
                   server_default=sa.text("now()")),
         sa.ForeignKeyConstraint(["project_id"], ["projects.id"], ondelete="CASCADE"),
-        # RESTRICT, matching every other uploader column in the schema: a file
-        # whose uploader has been deleted is evidence with no author, and the
-        # platform would rather refuse the deletion than produce one.
         sa.ForeignKeyConstraint(["uploaded_by_id"], ["users.id"], ondelete="RESTRICT"),
-        # SET NULL, not CASCADE: removing a package must not silently destroy
-        # members that have since been referenced elsewhere.
         sa.ForeignKeyConstraint(["parent_file_id"], ["ingested_files.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["duplicate_of_id"], ["ingested_files.id"], ondelete="SET NULL"),
-        # The only uniqueness in this table. One row per stored object, so an
-        # orphaned object or a double-registered one is impossible rather than
-        # merely unlikely. Checksums are deliberately *not* unique — see the
-        # model's `duplicate_of_id` docstring.
         sa.UniqueConstraint("storage_key", name="uq_ingested_files_storage_key"),
     )
     op.create_index("ix_ingested_files_project_id", "ingested_files", ["project_id"])
@@ -111,9 +64,6 @@ def upgrade() -> None:
 
     op.create_table(
         "ingestion_jobs",
-        # No server-side default: every other table in this schema lets the
-        # ORM generate the UUID (`UUIDPrimaryKeyMixin`), and adding one here
-        # would make this the only table needing pgcrypto.
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
         sa.Column("file_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("job_type", sa.String(length=40), nullable=False, server_default="PROCESS"),

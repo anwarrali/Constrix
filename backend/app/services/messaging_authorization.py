@@ -1,4 +1,3 @@
-"""Centralized project communication authorization and recipient resolution."""
 from __future__ import annotations
 
 import uuid
@@ -57,11 +56,6 @@ def can_message_user(
 def can_create_project_group_conversation(
     db: Session, user: User, project_id: uuid.UUID
 ) -> bool:
-    """Whether this person may address a whole group on this project.
-
-    Was `role in {"admin", "project_manager"}` on the retired enum; now the
-    office decides through `message.broadcast`, per project.
-    """
     return has_permission(db, user, "message.broadcast", project_id)
 
 
@@ -90,16 +84,11 @@ def resolve_group_recipient_ids(
     if code == "ALL_PROJECT_MEMBERS":
         result = active_ids
     elif code == "ALL_ENGINEERS":
-        # Everybody doing technical work on the project: the office's own
-        # people, minus the ones who are only here to read. Was
-        # `role == ENGINEER`, which missed every role an office created.
         result = {
             user.id for user in users
             if user.is_internal and has_permission(db, user, "task.update_progress", project_id)
         }
     elif code == "PROJECT_MANAGERS":
-        # Whoever runs this project — the assigned manager, and anybody the
-        # office gave team authority to.
         result = {
             user.id for user in users
             if has_permission(db, user, "project.manage_members", project_id)
@@ -109,15 +98,11 @@ def resolve_group_recipient_ids(
     elif code == "OWNERS":
         result = {project.owner_id} if project.owner_id in active_ids else set()
     elif code == "CONTRACTOR_TEAM":
-        # Everybody on the project for an outside contractor. Was "project
-        # managers, workers and main-contractor engineers" — three role names
-        # for one idea, and the idea is now recorded on the membership.
         result = {
             member.user_id for member in memberships.values()
             if member.party_id is not None and member.user_id in active_ids
         }
     elif code == "CONSULTANT_TEAM":
-        # The office's own reviewers on this project.
         result = {
             user.id for user in users
             if has_permission(db, user, "task.review", project_id) and user.is_internal
@@ -174,12 +159,6 @@ def can_access_context(
         if not entity or entity_project_id != project_id:
             return False
         if normalized == "DOCUMENT":
-            # Documents have per-document access, so "is on the project" is not
-            # enough here. Before the redesign the only thing standing between a
-            # Worker and a project document in this branch was a role check;
-            # with external participants on projects that would have become a
-            # way to forward a drawing nobody had shared. Ask the one helper
-            # that decides document access instead.
             from app.services.document_access import readable_documents_query
             from app.models.document import Document as DocumentModel
 

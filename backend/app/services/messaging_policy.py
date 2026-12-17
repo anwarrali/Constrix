@@ -1,4 +1,3 @@
-"""Pure communication policies shared by authorization and regression tests."""
 from __future__ import annotations
 
 
@@ -43,12 +42,3 @@ def conversation_search_visible(
         str(conversation_project_id) == str(requested_project_id)
         and (is_participant or contextual_access)
     )
-
-
-# `resolve_group_records` lived here and was removed. It resolved a broadcast
-# group from role names and the retired `engineer_affiliation` — "contractor
-# team" meant `project_manager | worker | main_contractor` — while the shipped
-# resolution in `messaging_authorization.resolve_group_recipients` reads the
-# project membership (`party_id is not None`) and `has_permission`. Nothing but
-# its own tests called this copy, and a reference implementation that disagrees
-# with the real one is a trap, not documentation.

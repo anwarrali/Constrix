@@ -1,11 +1,3 @@
-"""What the engineer said, against what the project actually contains.
-
-These tests encode the product rule that matters more than accuracy: the
-matcher may be wrong, but it may never be *confidently* wrong. Every case that
-is genuinely ambiguous must come back ambiguous, because the alternative is a
-task marked complete that nobody completed.
-"""
-
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -34,7 +26,6 @@ def task(code, name, *, discipline=None, status="todo", progress=0.0, descriptio
 
 
 def project_tasks():
-    """A deliberately confusable project: three tasks differ by one word."""
     return [
         task("EL-101", "First Floor - Electrical Installation",
              discipline="electrical", status="in_progress", progress=60),
@@ -54,7 +45,6 @@ def codes(matches):
 
 class NormalizationTests(TestCase):
     def test_arabic_orthographic_variants_fold_together(self):
-        # The same dictated word, spelled four ways by four transcriptions.
         forms = ["الأول", "الاول", "الأوّل", "الآول"]
         self.assertEqual(len({normalize(form) for form in forms}), 1)
 
@@ -69,8 +59,6 @@ class NormalizationTests(TestCase):
 
 
 class ClearUpdateTests(TestCase):
-    """Case A — a statement with one plausible task must resolve to it."""
-
     def test_unique_work_resolves_without_a_question(self):
         tasks = project_tasks()
         outcome = match_task("Concrete preparation is done", tasks)
@@ -93,16 +81,11 @@ class ClearUpdateTests(TestCase):
         self.assertEqual(outcome.candidates[0].task_code, "EL-201")
 
     def test_the_best_candidate_is_still_ranked_first_when_ambiguous(self):
-        # Case A as the spec words it: "electrical work on first floor is
-        # complete" cannot resolve against three first-floor electrical tasks,
-        # but the installation task must still lead the list.
         matches = rank_tasks("Electrical work on first floor is complete", project_tasks())
         self.assertEqual(matches[0].task_code, "EL-101")
 
 
 class AmbiguityTests(TestCase):
-    """Case B — similar candidates must produce a question, never a guess."""
-
     def test_bare_discipline_does_not_resolve(self):
         outcome = match_task("electrical work is finished", project_tasks())
         self.assertFalse(outcome.is_resolved)
@@ -129,8 +112,6 @@ class AmbiguityTests(TestCase):
 
 
 class MultipleUpdateTests(TestCase):
-    """Case C — a daily update names several tasks; each resolves separately."""
-
     def test_each_spoken_activity_resolves_to_its_own_task(self):
         tasks = project_tasks()
         first = match_task("concrete preparation finished", tasks)
@@ -143,8 +124,6 @@ class MultipleUpdateTests(TestCase):
 
 
 class ArabicTests(TestCase):
-    """Cases D and E — Arabic and mixed speech against English task names."""
-
     def test_arabic_speech_matches_english_task_names(self):
         matches = rank_tasks("خلصنا شغل الكهرباء بالطابق الأول", project_tasks())
         self.assertEqual(matches[0].task_code, "EL-101")
@@ -164,8 +143,6 @@ class ArabicTests(TestCase):
 
 
 class UnknownAndLowConfidenceTests(TestCase):
-    """Cases F and G — nothing recognizable must never become an action."""
-
     def test_a_vague_reference_resolves_to_nothing(self):
         outcome = match_task("خلصنا الشغل اللي حكيتلك عنه", project_tasks())
         self.assertFalse(outcome.is_resolved)
@@ -199,8 +176,6 @@ class RankingPriorTests(TestCase):
         self.assertEqual(matches[0].task_code, "EL-104")
 
     def test_the_status_prior_cannot_by_itself_break_a_tie_into_a_decision(self):
-        # Two identically named tasks differing only in status must stay
-        # ambiguous: a prior orders candidates, it never chooses between them.
         tasks = [
             task("A-1", "Electrical Installation", status="in_progress"),
             task("A-2", "Electrical Installation", status="TODO"),
@@ -222,8 +197,6 @@ class CandidateContractTests(TestCase):
 
 
 class CandidateEndpointScopeTests(TestCase):
-    """Case H at the retrieval boundary: the query cannot widen the task set."""
-
     def test_candidates_are_ranked_only_from_the_authorized_task_list(self):
         from app.api.voice import voice_task_candidates
 
@@ -254,14 +227,6 @@ class CandidateEndpointScopeTests(TestCase):
 
 
 class MatchingCostTests(TestCase):
-    """A guard on the shape of the cost, not on the wall clock.
-
-    Timing assertions are flaky on shared CI, so this measures the thing that
-    actually regressed: how many times the quadratic string comparison runs.
-    Before head refinement it ran once per task, which made a large project's
-    ranking cost a visible fraction of a second on every spoken action.
-    """
-
     def _large_project(self, count=400):
         return [
             task(
@@ -306,7 +271,6 @@ class MatchingCostTests(TestCase):
         self.assertGreater(info.hits, info.misses)
 
     def test_refinement_does_not_change_which_task_wins(self):
-        # The optimization must be invisible in the result, not merely fast.
         from app.services import voice_task_matcher
 
         tasks = self._large_project() + project_tasks()

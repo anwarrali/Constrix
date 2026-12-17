@@ -1,4 +1,5 @@
 import { Tabs } from "../../../components/ui/Tabs";
+import { localName } from "../../../utils/vocabulary";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, RefreshCw, Trash2, Users } from "lucide-react";
@@ -29,26 +30,6 @@ const SCOPES: { value: RoleScope; labelKey: string }[] = [
 const slug = (value: string) =>
   value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);
 
-/**
- * The office configures itself here: its roles, what each may do, and its
- * disciplines.
- *
- * This is the screen that makes "configurable" true rather than aspirational.
- * The legacy Access Control page still shows the seeded roles as a grid; this
- * one lets an office add "Resident Engineer", decide what it may do, and put
- * somebody on it — with no deployment.
- *
- * Two things are shown rather than hidden, because an administrator changing
- * authority should see the consequences before committing:
- *
- *   * how many people hold a role, next to its name;
- *   * which permissions an outside party can never hold, so a role meant for a
- *     contractor cannot be built wrong and then rejected by the server.
- *
- * Nothing here is the authorization boundary. Every control calls an endpoint
- * that checks `org.manage_roles` again, and the resolution refuses office
- * authority to an external participant whatever this page saves.
- */
 export const OfficeRolesPage = () => {
   const { t } = useTranslation();
   const { refreshPermissions } = useRole();
@@ -103,9 +84,6 @@ export const OfficeRolesPage = () => {
     return [...byGroup.entries()];
   }, [catalogue]);
 
-  /** Codes the server will refuse on a role meant for people outside the office:
-   *  office-wide ones, and the office's own work (`officeOnly`), which only an
-   *  Access Control grant to one person can delegate. */
   const refusedForExternal = useCallback(
     (permission: Permission) => !permission.projectScoped || permission.officeOnly,
     [],
@@ -128,7 +106,6 @@ export const OfficeRolesPage = () => {
       toast.success(
         held ? t("officeRoles.permissionRemoved") : t("officeRoles.permissionAdded"),
       );
-      // The administrator may hold the role they just changed.
       void refreshPermissions();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -165,7 +142,7 @@ export const OfficeRolesPage = () => {
       await organizationService.deleteRole(role.id);
       setRoles((current) => current.filter((item) => item.id !== role.id));
       setSelectedId((current) => (current === role.id ? null : current));
-      toast.success(t("officeRoles.roleDeleted", { name: role.nameEn }));
+      toast.success(t("officeRoles.roleDeleted", { name: localName(role) }));
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -240,7 +217,7 @@ export const OfficeRolesPage = () => {
                   }`}
                 >
                   <span className="truncate">
-                    {role.nameEn}
+                    {localName(role)}
                     {!role.isInternalOnly && (
                       <Badge variant="neutral" size="sm" className="ms-2">
                         {t("officeRoles.external")}
@@ -290,7 +267,7 @@ export const OfficeRolesPage = () => {
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-semibold">{selected.nameEn}</h2>
+                    <h2 className="text-lg font-semibold">{localName(selected)}</h2>
                     <p className="text-sm text-muted-foreground">
                       {selected.description || t("officeRoles.noDescription")}
                     </p>
@@ -321,7 +298,7 @@ export const OfficeRolesPage = () => {
                 <div className="mt-5 space-y-5">
                   {groups.map(([group, items]) => (
                     <section key={group}>
-                      <h3 className="label-caps text-muted-foreground">{group}</h3>
+                      <h3 className="label-caps text-muted-foreground">{t(`accessControl.groups.${group}`, { defaultValue: group })}</h3>
                       <div className="mt-2 space-y-1">
                         {items.map((permission) => {
                           const refused =
@@ -341,11 +318,11 @@ export const OfficeRolesPage = () => {
                                 onChange={() => void togglePermission(permission)}
                               />
                               <span>
-                                <span className="font-medium">{permission.label}</span>
+                                <span className="font-medium">{t(`permissions.${permission.code}.label`, { defaultValue: permission.label })}</span>
                                 <span className="block text-xs text-muted-foreground">
                                   {refused
                                     ? t("officeRoles.refusedForExternal")
-                                    : permission.description}
+                                    : t(`permissions.${permission.code}.description`, { defaultValue: permission.description })}
                                 </span>
                                 {!refused && permission.prerequisite && (
                                   <span className="block text-xs text-muted-foreground" data-testid={`prerequisite-${permission.code}`}>
@@ -392,7 +369,7 @@ export const OfficeRolesPage = () => {
                 className="flex items-start justify-between gap-2 rounded border p-3"
               >
                 <div>
-                  <p className="text-sm font-medium">{discipline.nameEn}</p>
+                  <p className="text-sm font-medium">{localName(discipline)}</p>
                   {discipline.ifcDisciplines.length > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t("officeRoles.coversModelClasses", {

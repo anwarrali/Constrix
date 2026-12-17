@@ -4,23 +4,12 @@ import ar from "../../../i18n/locales/ar/translation.json";
 import en from "../../../i18n/locales/en/translation.json";
 import { rejectUpload } from "./IFCShared";
 
-/**
- * Every failure code `backend/app/services/ifc_policy.py` can store on a
- * version. `ProcessingFailure` looks its heading up by code, so a code with no
- * entry silently degrades to the generic heading in both languages.
- */
 const BACKEND_ERROR_CODES = [
   "IFC_FILE_CORRUPTED", "IFC_PARSER_UNAVAILABLE", "IFC_ENTITY_LIMIT_EXCEEDED",
   "IFC_PARSE_TIMEOUT", "IFC_PARSER_OUT_OF_MEMORY", "IFC_PROCESSING_FAILED",
   "IFC_GEOMETRY_FAILED",
 ];
 
-/**
- * Pre-upload validation exists so a site engineer on a slow connection is not
- * asked to transmit a half-gigabyte model before being told it is the wrong
- * file. It must therefore refuse exactly what the server refuses — no more, or
- * it blocks legitimate uploads the server would have taken.
- */
 const file = (name: string, size: number) =>
   new File([new Uint8Array(Math.min(size, 8))], name, { type: "application/octet-stream" });
 
@@ -73,8 +62,6 @@ describe("pre-upload IFC validation", () => {
   });
 
   it("does not invent a size limit when the server's rules could not be loaded", () => {
-    // Guessing a limit here would reject uploads a differently configured
-    // server would have accepted. Size is left to the server in that case.
     expect(rejectUpload(sized("huge.ifc", 900 * 1024 * 1024), undefined)).toBeNull();
     expect(rejectUpload(sized("huge.rvt", 900 * 1024 * 1024), undefined)?.key).toBe("ifcWorkspace.file_must_be_ifc");
   });
@@ -85,8 +72,6 @@ describe("pre-upload IFC validation", () => {
   });
 
   it("names a message that actually exists in the catalogue", () => {
-    // These keys are built at runtime from the rejection, so the static
-    // `t("literal")` coverage check cannot see them.
     for (const name of ["file_must_be_ifc", "file_is_empty", "file_exceeds_limit"]) {
       expect(typeof messageFor(`ifcWorkspace.${name}`)).toBe("string");
     }
@@ -102,8 +87,6 @@ describe("processing failure headings", () => {
   });
 
   it("gives a timeout and an out-of-memory failure different advice", () => {
-    // They arrive from different causes and need different next steps; the
-    // backend distinguishes them, so the UI must not collapse them back.
     expect(messageFor("ifcWorkspace.error_IFC_PARSE_TIMEOUT_action"))
       .not.toBe(messageFor("ifcWorkspace.error_IFC_PARSER_OUT_OF_MEMORY_action"));
   });

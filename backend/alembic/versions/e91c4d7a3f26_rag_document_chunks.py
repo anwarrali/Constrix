@@ -1,21 +1,3 @@
-"""RAG MVP: document_chunks table and document indexing state
-
-Adds `document_chunks` (indexed, embedded passages of a PDF) and four columns
-on `documents` that record whether — and how well — a document is indexed.
-
-The embedding column is JSONB rather than a pgvector column. That is the
-deliberate MVP trade recorded in docs/RAG.md: it keeps the stock `postgres:15`
-image with no extension, and everything that reads a vector goes through the
-`VectorStore` interface, so swapping in pgvector later is one new
-implementation plus one migration and no application changes.
-
-`page_number` is NOT NULL on purpose: a chunk that cannot name its page cannot
-be cited, and an uncitable chunk has no place in a system whose whole promise
-is grounded answers.
-
-Revision ID: e91c4d7a3f26
-Revises: d88f3a1b6c72
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -36,10 +18,6 @@ def upgrade() -> None:
             sa.ForeignKey("documents.id", ondelete="CASCADE"),
             nullable=False,
         ),
-        # Denormalised from documents.project_id so every retrieval query can
-        # filter on the project directly. A join that must be remembered is a
-        # join that will eventually be forgotten, and forgetting this one
-        # leaks another project's document text.
         sa.Column(
             "project_id",
             postgresql.UUID(as_uuid=True),
@@ -60,8 +38,6 @@ def upgrade() -> None:
     op.create_index("ix_document_chunks_document_page", "document_chunks", ["document_id", "page_number"])
     op.create_index("ix_document_chunks_project", "document_chunks", ["project_id"])
 
-    # Existing documents are NOT_INDEXED, which is true: nothing has been
-    # indexed yet, and indexing is explicit rather than automatic.
     op.add_column(
         "documents",
         sa.Column("index_status", sa.String(20), nullable=False, server_default="NOT_INDEXED"),

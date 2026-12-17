@@ -1,24 +1,3 @@
-"""Configuring the office: roles, disciplines and each project's parties.
-
-This is the surface that makes "configurable" true rather than aspirational. An
-office administrator creates a role here, decides what it may do, and assigns
-people to it — with no deployment and no migration, which is the whole point of
-moving roles out of an enum.
-
-Three rules are enforced on every write, and none of them can be configured
-away:
-
-  * **Permissions come from the catalogue.** A role may be given any permission
-    the application actually checks, and nothing else. Inventing a permission
-    would produce a role that grants something no code reads — a promise the
-    platform cannot keep.
-  * **An external role cannot hold office-wide authority.** Anything not
-    project-scoped is refused at grant time, and stripped again at resolution
-    time by `app.services.rbac`, so a mistake here cannot become a breach.
-  * **Somebody must always be able to administer.** The office administrator
-    role cannot be deleted, and its locked permissions cannot be removed.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -50,9 +29,7 @@ MANAGE_ROLES = "org.manage_roles"
 MANAGE_DISCIPLINES = "org.manage_disciplines"
 
 
-
 def _office(db: Session, user: User) -> Company:
-    """The office whose configuration this person is editing."""
     if user.company_id:
         company = db.get(Company, user.company_id)
         if company is not None:
@@ -61,7 +38,6 @@ def _office(db: Session, user: User) -> Company:
 
 
 def _visible_roles(db: Session, organization_id: uuid.UUID):
-    """The office's own roles, plus the shared templates it has not replaced."""
     own = db.query(Role).filter(Role.organization_id == organization_id).all()
     own_codes = {role.code for role in own}
     shared = [
@@ -80,13 +56,6 @@ def _member_count(db: Session, role_id: uuid.UUID) -> int:
 
 
 def _replaced_template_holders(db: Session, role: Role) -> int:
-    """People still pointing at the template an office copy replaced.
-
-    They are governed by the copy (`rbac.office_role_id`), so the copy's count
-    shows them; otherwise the list read "0 members" for a role four engineers
-    hold. Not used by `delete_role`: deleting the copy hands them back to the
-    template, which is safe, so they do not block it.
-    """
     if role.organization_id is None:
         return 0
     template = db.query(Role).filter(Role.code == role.code, Role.organization_id.is_(None)).first()
@@ -130,15 +99,6 @@ def _validated_permissions(codes: list[str], *, is_internal_only: bool) -> set[s
                     f"permissions: {', '.join(sorted(offending))}"
                 ),
             )
-        # A *role* is inheritance, and inheritance is where a mistake is
-        # silent: everybody who ever holds this role gets whatever is in it,
-        # including people added long after the decision was made. So the whole
-        # `office_only` set is refused here, not just the locked subset.
-        #
-        # Delegating one of the delegable office codes to an outside firm is
-        # still possible — through Access Control, for one named person on one
-        # named project, which is a decision somebody makes and signs. That is
-        # the difference the two ceilings exist to draw.
         office_work = chosen & rbac.OFFICE_ONLY
         if office_work:
             raise HTTPException(
@@ -153,13 +113,6 @@ def _validated_permissions(codes: list[str], *, is_internal_only: bool) -> set[s
 
 
 def _editable_role(db: Session, role_id: uuid.UUID, organization_id: uuid.UUID) -> Role:
-    """A role this office may change.
-
-    A shared template is copied into the office on first edit rather than
-    modified in place, so one office renaming "Site Engineer" cannot rename it
-    for another. The copy keeps the code, which is what everything else refers
-    to it by.
-    """
     role = db.get(Role, role_id)
     if role is None:
         raise HTTPException(status_code=404, detail="Role not found")
@@ -182,14 +135,8 @@ def _editable_role(db: Session, role_id: uuid.UUID, organization_id: uuid.UUID) 
     return copy
 
 
-
 @router.get("/roles", response_model=list[RoleOut])
 def list_roles(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Every role this office can assign.
-
-    Readable by anyone signed in: the frontend renders role names on team
-    screens and needs the vocabulary, which is not sensitive. Editing is gated.
-    """
     office = _office(db, current_user)
     return [_role_payload(db, role) for role in _visible_roles(db, office.id)]
 
@@ -243,8 +190,6 @@ def update_role(
     role = _editable_role(db, role_id, office.id)
 
     if data.is_internal_only is False and role.is_internal_only:
-        # Turning an internal role into an external one can only be safe if it
-        # is not carrying office-wide authority.
         _validated_permissions(
             sorted(rbac.role_permission_codes(db, role.id)), is_internal_only=False
         )
@@ -277,9 +222,6 @@ def set_role_permissions(
         data.permissions, is_internal_only=role.is_internal_only
     )
     if role.undeletable:
-        # The administrator role keeps what makes it an administrator. Resolution
-        # re-adds these anyway; refusing here means the UI shows the truth
-        # rather than accepting a change that silently does not take.
         missing = rbac.ADMIN_LOCKED - chosen
         if missing:
             raise HTTPException(
@@ -411,7 +353,6 @@ def set_user_disciplines(
     }
 
 
-
 @router.get("/disciplines", response_model=list[DisciplineOut])
 def list_disciplines(
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
@@ -468,8 +409,6 @@ def update_discipline(
     if discipline.organization_id not in (None, office.id):
         raise HTTPException(status_code=403, detail="This discipline belongs to another office")
     if discipline.organization_id is None:
-        # Same copy-on-write rule as roles: renaming a shared discipline must
-        # not rename it for every office.
         discipline = Discipline(
             organization_id=office.id, code=discipline.code,
             name_en=discipline.name_en, name_ar=discipline.name_ar,
@@ -487,7 +426,6 @@ def update_discipline(
     db.commit()
     db.refresh(discipline)
     return discipline
-
 
 
 parties_router = APIRouter(prefix="/projects", tags=["Project parties"])
@@ -508,7 +446,6 @@ def _party_payload(db: Session, party: ProjectParty) -> dict:
 
 @router.get("/party-kinds")
 def list_party_kinds():
-    """The relationships a project can record. Small and closed on purpose."""
     from app.core.role_templates import PARTY_KINDS
     return {"kinds": list(PARTY_KINDS)}
 
@@ -521,7 +458,6 @@ def list_project_parties(
 ):
     from app.core.deps import user_can_see_project_record
 
-    # Parties are part of the project record (QA-06B).
     if not user_can_see_project_record(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     parties = db.query(ProjectParty).filter(

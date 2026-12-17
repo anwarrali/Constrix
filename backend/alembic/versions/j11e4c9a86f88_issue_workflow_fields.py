@@ -1,8 +1,3 @@
-"""complete issue workflow fields
-
-Revision ID: j11e4c9a86f88
-Revises: i10d3b8f75e77
-"""
 from alembic import op
 import sqlalchemy as sa
 

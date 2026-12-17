@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The task form's discipline list comes from the office catalogue, not a
- * hard-coded four. Create and edit read the same hook.
- */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";

@@ -1,47 +1,3 @@
-"""Analysis that starts because something happened, not because someone asked.
-
-This is the handler Phase 7 built the architecture for. A committed event is
-materialized as a versioned `automatic_project_agents` delivery and executed by
-the durable domain-event worker in a fresh session. Analysis therefore cannot
-commit, roll back or delay the upload/task transaction that emitted the event.
-The worker owns retry and dead-letter behavior.
-
-## Whose authority does an automatic run use?
-
-The question Phase 7 left open, and the one that decides whether this feature is
-safe. A run started by a person borrows that person's permissions. A run started
-by an event has no person.
-
-Three answers were considered:
-
-  * **The actor who caused the event.** Rejected. A worker filing site evidence
-    has worker-level visibility, so the Site Report Agent would see almost
-    nothing and report "analysed, nothing found" — under-detection presented as
-    a clean bill of health, which is the exact false confidence this system
-    exists to avoid.
-
-  * **A new system superuser.** Rejected. It would be the only principal in the
-    platform whose reach nobody had granted, and every finding would carry
-    authority no real person holds.
-
-  * **The project's assigned Project Manager.** Chosen. That person is
-    accountable for the project, is who the findings are addressed to, and
-    already holds the visibility the agents need. Crucially it is a *real*
-    authority that a real administrator granted, so an automatic run can never
-    read anything a person could not.
-
-A project with no assigned manager is skipped, explicitly. There is no fallback
-to anything broader — the absence of an accountable person is a reason not to
-analyse, not a reason to analyse with more power.
-
-Attribution stays honest: the run is recorded as `EVENT`-triggered with the
-event id, so the log says the system started it on that person's authority
-rather than implying they asked.
-
-The whole path is **off by default** (`AGENT_AUTO_ANALYSIS_ENABLED`). Turning
-proactive analysis on is a deliberate operator decision.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -62,14 +18,10 @@ from app.services.notification_service import notify_users
 
 logger = logging.getLogger(__name__)
 
-#: Statuses that mean a person has already dealt with a finding. Re-analysis
-#: must never notify about one of these again — being told twice about
-#: something you dismissed is how people learn to ignore the channel.
 SETTLED_STATUSES = frozenset({"RESOLVED", "DISMISSED", "FALSE_POSITIVE", "ACTIONED"})
 
 
 def _analysis_principal(db: Session, project_id) -> User | None:
-    """The accountable person whose authority an automatic run uses."""
     project = db.get(Project, project_id)
     if not project or not project.project_manager_id:
         return None
@@ -80,11 +32,6 @@ def _analysis_principal(db: Session, project_id) -> User | None:
 
 
 def handle_event(db: Session, event: DomainEvent) -> dict:
-    """Run the agents that subscribe to this event, and notify where warranted.
-
-    Returns a summary. The durable handler converts failed agent runs into a
-    retryable delivery failure; permission/cooldown skips remain safe outcomes.
-    """
     if not settings.AGENT_AUTO_ANALYSIS_ENABLED:
         return {"ran": False, "reason": "AGENT_AUTO_ANALYSIS_ENABLED is off"}
 
@@ -94,7 +41,6 @@ def handle_event(db: Session, event: DomainEvent) -> dict:
 
     principal = _analysis_principal(db, event.project_id)
     if principal is None:
-        # Deliberately not a fallback. See the module docstring.
         return {
             "ran": False,
             "reason": (
@@ -103,8 +49,6 @@ def handle_event(db: Session, event: DomainEvent) -> dict:
             ),
         }
 
-    # A durable retry of the *same event* must bypass cooldown. A new event
-    # during cooldown is deferred, never acknowledged as completed work.
     from app.models.agent_run import AgentRun as AgentRunRecord
     from app.services.agents.subscriptions import EVENT_COOLDOWN
     from app.services.jobs.deferred import RetryLater
@@ -145,12 +89,6 @@ def handle_event(db: Session, event: DomainEvent) -> dict:
 
 
 def notify_for_findings(db: Session, *, project_id, report, recipient: User) -> int:
-    """Notify about the findings a pass produced, where policy says to.
-
-    Reads the stored insight rather than the in-memory finding, because the
-    stored row is what carries the review status — and a finding that already
-    existed and was dismissed must not produce a fresh notification.
-    """
     sent = 0
     for run in report.ran:
         for insight_id in run.get("storedInsightIds", []):
@@ -167,12 +105,6 @@ def notify_for_findings(db: Session, *, project_id, report, recipient: User) -> 
                 continue
             claims = evidence.get("claims") or []
             location = (insight.affected_json or {}).get("storey") or None
-            # Who hears about it. Was the analysis principal alone, which is
-            # safe and nearly useless: a finding about the electrical model
-            # reached the project manager and nobody who could act on it.
-            # `finding_routing` resolves the people whose permissions,
-            # disciplines and project responsibility make the finding theirs —
-            # and always includes the principal, so nothing goes unowned.
             recipients = finding_routing.resolve(
                 db, project_id=project_id, insight=insight, principal=recipient,
             )
@@ -198,21 +130,23 @@ def notify_for_findings(db: Session, *, project_id, report, recipient: User) -> 
                 entity_id=insight.id,
                 requires_action=decision.requires_action,
                 action_url=f"/projects/{project_id}/ai-intelligence?insight={insight.id}",
-                # One notification per finding, ever. Re-analysis refreshes the
-                # finding in place; it does not re-announce it.
                 dedupe_key=f"agent-finding:{insight.id}",
+                message_key="AI_FINDING",
+                message_params={
+                    **(insight.message_params_json or {}),
+                    "insightKey": insight.message_key,
+                    "agent": evidence.get("agent"),
+                    "severity": insight.severity or "LOW",
+                    "confidence": int(round((insight.confidence or 0.0) * 100)),
+                    "evidenceCount": len(claims),
+                    "ar": (insight.affected_json or {}).get("ar") or None,
+                },
             )
             sent += len(created or [])
     return sent
 
 
 def safe_handle_event(db: Session, event: DomainEvent) -> None:
-    """Defensive compatibility wrapper for direct/manual callers.
-
-    Durable execution calls `handle_event` directly so failures are recorded
-    and retried. This wrapper remains for callers that explicitly want a
-    best-effort preview without delivery semantics.
-    """
     try:
         handle_event(db, event)
     except Exception:

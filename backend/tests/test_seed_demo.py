@@ -65,7 +65,6 @@ def _demo_user(password="OriginalDemoPass123"):
         must_change_password=False,
         invitation_accepted=True,
         company_id=company.id,
-        # The role the seed writes this account under; the rerun check compares it.
         org_role=Role(id=uuid.uuid4(), code="archived_field_staff", name_en="Field Staff (archived)",
                       scope="ORG", is_internal_only=True, is_archived=True),
     )

@@ -1,8 +1,3 @@
-"""Run only against an explicitly designated disposable database.
-
-Usage: PHASE2A_EVAL_ISOLATED=1 DATABASE_URL=... SECRET_KEY=... python
-scripts/evaluate_phase2a.py --output /tmp/phase2a-evaluation.json
-"""
 import argparse
 import json
 import os

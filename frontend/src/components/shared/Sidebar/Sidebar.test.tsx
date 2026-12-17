@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The rail as drawn: it shows what the person's permissions allow, marks the
- * current destination, and keeps every entry named when narrowed to icons.
- */
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -55,7 +51,6 @@ describe("Sidebar", () => {
     at(`/projects/${PROJECT}/tasks`);
     expect(screen.getByRole("link", { name: "nav.tasks" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "nav.documents" })).toBeInTheDocument();
-    // Guarded by task.review, schedule.view and project.manage_members.
     expect(screen.queryByRole("link", { name: "nav.pendingReviews" })).toBeNull();
     expect(screen.queryByRole("link", { name: "nav.schedule" })).toBeNull();
     expect(screen.queryByRole("link", { name: "nav.team" })).toBeNull();

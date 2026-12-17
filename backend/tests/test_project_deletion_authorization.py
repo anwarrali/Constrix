@@ -1,21 +1,3 @@
-"""Who may destroy a project, and who must not.
-
-`DELETE /projects/{id}` had no test of any kind. That is a poor thing for the
-single most destructive endpoint in the platform to be missing: 42 columns carry
-a foreign key to `projects.id` and 39 of them cascade, so this removes every
-task, document, attachment, model revision, site report, finding and event
-recorded against the project along with the row.
-
-It was gated on `is_admin(user.role)` — the retired enum. It is now gated on
-`project.delete`, a permission added specifically for it rather than borrowed
-from a code that merely resolved the same way. `project.edit` measures zero
-differences against `is_admin` on this database and would have been the
-convenient reuse; the reason it was refused is the first test below.
-
-The tests are written against the *behaviour*, not the code path, so they keep
-their meaning if the implementation moves again.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -98,7 +80,6 @@ def world(db):
     try:
         yield people
     finally:
-        # `delete_project` commits, so a rollback is not enough.
         db.rollback()
         params = {"projects": project_ids, "users": user_ids}
         for statement in (
@@ -111,53 +92,28 @@ def world(db):
         db.commit()
 
 
-
 def test_deletion_is_not_implied_by_permission_to_edit(db):
-    """The reuse that was available, and refused.
-
-    `project.edit` resolves identically to the retired `is_admin` check on this
-    database, so swapping it in would have passed every gate. It is a different
-    capability: an office granting a role the ability to correct a project's
-    start date must not thereby grant it the ability to delete the project and
-    everything recorded against it.
-    """
     assert CODE in BY_CODE, "project.delete must exist in the catalogue"
     assert CODE != "project.edit"
     assert BY_CODE[CODE].label.lower() != BY_CODE["project.edit"].label.lower()
 
 
 def test_the_permission_says_what_it_does(db):
-    """A destructive capability has to be legible in the Access Control list."""
     permission = BY_CODE[CODE]
     assert "delete" in permission.label.lower()
     assert "permanently" in permission.description.lower()
 
 
 def test_deletion_is_project_scoped_office_only_and_never_external(db):
-    """Three properties `is_admin` never had.
-
-    `project_scoped` is the substantive one: `has_permission` also requires
-    project access for a project-scoped code, so the grant cannot reach a
-    project the holder is not on. The old check was a bare role comparison and
-    had no such bound.
-    """
     permission = BY_CODE[CODE]
     assert permission.project_scoped is True
     assert permission.office_only is True
     assert permission.never_external is True
 
 
-
 def test_only_the_office_administration_templates_hold_it(db):
-    """Deleting a project belongs to office administration, by name.
-
-    `technical_director` starts from office administration and declines
-    `project.delete` explicitly; no account holding it could ever delete a
-    project, and a template edit must not quietly hand it that power.
-    """
     granting = {t.code for t in TEMPLATES if CODE in t.permissions()}
     assert granting == {"org_admin", "office_director"}
-
 
 
 def test_an_administrator_can_delete_a_project(world):
@@ -172,12 +128,6 @@ def test_an_administrator_can_delete_a_project(world):
 
 @pytest.mark.parametrize("who", ["manager", "engineer", "contractor", "owner"])
 def test_nobody_else_can_delete_a_project(world, who):
-    """Including the project's own manager and its owner.
-
-    The manager is the interesting case: they manage this project, and
-    `get_manageable_project_or_403` — which still guards milestone editing —
-    would admit them. Deleting the project is not managing it.
-    """
     db = world["db"]
     project_id = world["project"].id
 
@@ -189,20 +139,12 @@ def test_nobody_else_can_delete_a_project(world, who):
 
 
 def test_a_missing_project_is_not_found_rather_than_forbidden(world):
-    """Order matters: an administrator asking for a project that does not exist
-    should be told so, not refused."""
     with pytest.raises(HTTPException) as refusal:
         delete_project(project_id=uuid4(), db=world["db"], current_user=world["admin"])
     assert refusal.value.status_code == 404
 
 
 def test_a_grant_cannot_reach_a_project_the_holder_is_not_on(world):
-    """The bound `is_admin` did not have.
-
-    Granting `project.delete` to one person globally must not let them delete a
-    project they have no part in: `has_permission` re-checks project access for
-    every project-scoped code.
-    """
     db = world["db"]
     engineer = world["engineer"]
     db.add(UserPermissionOverride(
@@ -210,7 +152,6 @@ def test_a_grant_cannot_reach_a_project_the_holder_is_not_on(world):
     ))
     db.flush()
 
-    # `keep` is a project this engineer is not a member of.
     assert has_permission(db, engineer, CODE, world["keep"].id) is False
     with pytest.raises(HTTPException) as refusal:
         delete_project(project_id=world["keep"].id, db=db, current_user=engineer)
@@ -219,8 +160,6 @@ def test_a_grant_cannot_reach_a_project_the_holder_is_not_on(world):
 
 
 def test_an_external_participant_can_never_hold_it(world):
-    """`never_external` re-applies after overrides, so a mistake in Access
-    Control cannot hand a contractor the ability to delete the office's project."""
     db = world["db"]
     contractor = world["contractor"]
     db.add(UserPermissionOverride(

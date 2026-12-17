@@ -1,15 +1,3 @@
-"""What the pipeline reports when the isolated parser worker dies.
-
-IfcOpenShell is a native library and does not always raise. A truncated IFC —
-the shape an interrupted export or transfer leaves behind — segfaults it, so
-the worker vanishes without putting anything on the result queue.
-
-Waiting on the queue alone cannot tell that apart from a model that is simply
-slow, so the failure surfaced as `IFC_PARSE_TIMEOUT` only after the whole
-window had elapsed: ten minutes of a held worker, followed by advice to upload
-a smaller model, for a file that was never readable in the first place.
-"""
-
 import os
 import signal
 import sys
@@ -27,8 +15,6 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 class _DeadProcess:
-    """A worker that has already exited without reporting anything."""
-
     def __init__(self, exitcode: int):
         self.exitcode = exitcode
         self.terminated = False
@@ -47,8 +33,6 @@ class _DeadProcess:
 
 
 class _SilentQueue:
-    """A result queue nothing was ever written to."""
-
     def __init__(self):
         self.closed = False
 
@@ -73,7 +57,7 @@ def _with_dead_worker(monkeypatch, exitcode: int):
 
 
 def test_a_crashed_parser_worker_is_reported_as_a_bad_file(monkeypatch):
-    _with_dead_worker(monkeypatch, exitcode=-11)  # SIGSEGV
+    _with_dead_worker(monkeypatch, exitcode=-11)
     monkeypatch.setattr(settings, "IFC_PARSE_TIMEOUT_SECONDS", 600)
     with pytest.raises(IFCParseError) as failure:
         service.parse_with_timeout("ifc/whatever.ifc")
@@ -88,7 +72,6 @@ def test_a_crashed_worker_does_not_wait_out_the_timeout_window(monkeypatch):
     started = perf_counter()
     with pytest.raises(IFCParseError):
         service.parse_with_timeout("ifc/whatever.ifc")
-    # The grace drain is the only wait; the 600-second window is never entered.
     assert perf_counter() - started < service.PARSE_EXIT_GRACE_SECONDS + 5
 
 
@@ -127,8 +110,6 @@ def test_a_worker_still_running_at_the_deadline_is_still_a_timeout(monkeypatch):
      "IFC_GEOMETRY_FAILED", "IFC_DUPLICATE", "IFC_COMPARISON_GROUP_MISMATCH"],
 )
 def test_every_code_the_pipeline_emits_has_user_facing_text(code):
-    # A code without an entry falls back to "IFC operation failed", which tells
-    # the user nothing and gives them nothing to do.
     assert code in ERRORS
     friendly = friendly_ifc_error(code, "support-1")
     assert friendly["title"] and friendly["description"] and friendly["suggestedAction"]
@@ -136,8 +117,6 @@ def test_every_code_the_pipeline_emits_has_user_facing_text(code):
 
 
 def test_out_of_memory_advice_differs_from_corrupt_file_advice():
-    # The two crash causes need opposite next steps; identical copy would make
-    # distinguishing them pointless.
     assert (friendly_ifc_error("IFC_PARSER_OUT_OF_MEMORY")["suggestedAction"]
             != friendly_ifc_error("IFC_FILE_CORRUPTED")["suggestedAction"])
 
@@ -155,7 +134,6 @@ def test_exit_code_mapping_matches_real_signals():
     reason="spawns a real IfcOpenShell worker that segfaults; opt in explicitly",
 )
 def test_a_real_truncated_ifc_is_reported_as_corrupt_not_as_a_timeout(tmp_path, monkeypatch):
-    """The end-to-end proof, kept opt-in because it crashes a child process."""
     pytest.importorskip("ifcopenshell")
     source = (FIXTURES / "multi_discipline_ifc4.ifc").read_bytes()
     root = tmp_path / "private"

@@ -2,18 +2,6 @@ import { Toaster } from "react-hot-toast";
 
 import { useTheme } from "../../hooks/useTheme";
 
-/**
- * Application-wide host for `react-hot-toast`.
- *
- * Every feature page already called `toast.success` / `toast.error`, but no
- * `<Toaster />` was ever mounted, so none of those messages reached the screen.
- * That is why actions such as scheduling a site visit looked like they did
- * nothing: the request ran, and both the success and the failure were silent.
- *
- * Positioning follows the document direction so the toasts stay on the reading
- * side in Arabic, and the colours are taken from the theme tokens so the host
- * works in light and dark without a second definition.
- */
 export const ToastHost = () => {
   const { isRTL } = useTheme();
 
@@ -23,7 +11,6 @@ export const ToastHost = () => {
       gutter={10}
       toastOptions={{
         duration: 4000,
-        // Errors are the ones users need time to read and act on.
         error: { duration: 6000 },
         style: {
           background: "hsl(var(--card))",

@@ -1,24 +1,3 @@
-"""The unified file endpoint: one way in, per project, for every file type.
-
-Five routes and no more. The temptation with a "unified" layer is a generic
-file endpoint that any subsystem can call with any parameters, which is exactly
-the shape that ends up bypassing the checks the specific endpoints make. So:
-
-  * this router is **project-scoped in its prefix**, which makes project
-    isolation structural rather than remembered;
-  * it reuses the platform's existing permission codes — `document.upload` and
-    `document.view` — rather than inventing a parallel authorization
-    vocabulary that an administrator would have to configure twice;
-  * an IFC file uploaded here additionally requires the IFC upload verb, so
-    this endpoint can never be the cheap way around `can_ifc`;
-  * it does **not** replace `/documents/upload` or the IFC version endpoint.
-    Those carry domain meaning — a library entry, a model revision — that this
-    layer deliberately does not have.
-
-Nothing here returns a storage key, and every 4xx says only what the caller
-already knows or needs. See `schemas/ingestion.py`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -49,9 +28,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects/{project_id}/files", tags=["File Ingestion"])
 
-#: Downloads are streamed as an opaque octet stream regardless of what the file
-#: turned out to be. Serving a caller-influenced content type is how a stored
-#: HTML or SVG file becomes stored XSS on the API's own origin.
 DOWNLOAD_MEDIA_TYPE = "application/octet-stream"
 
 MAX_PAGE_SIZE = 200
@@ -63,22 +39,11 @@ def _feature_enabled() -> None:
 
 
 def _project_access(db: Session, user: User, project_id: uuid.UUID) -> None:
-    """Project isolation, checked before anything else and on every route.
-
-    Deliberately first: a permission check that runs before project access has
-    already told the caller whether the project exists.
-    """
     if not user_has_project_access(db, user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
 
 
 def _file_or_404(db: Session, project_id: uuid.UUID, file_id: uuid.UUID) -> IngestedFile:
-    """A file, scoped to the project in the URL.
-
-    The `project_id` filter is not redundant with the access check above: it is
-    what stops a file id from one project being read through another project's
-    route by somebody who is a member of both.
-    """
     item = (
         db.query(IngestedFile)
         .filter(IngestedFile.id == file_id, IngestedFile.project_id == project_id)
@@ -123,12 +88,6 @@ async def ingest_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Upload one file into the pipeline.
-
-    202 rather than 201: with background processing on, the response describes
-    a file that has been accepted and stored, not one that has been processed.
-    The client watches `status`.
-    """
     _feature_enabled()
     _project_access(db, current_user, project_id)
     require(db, current_user, "document.upload", project_id)
@@ -137,10 +96,6 @@ async def ingest_file(
         db, project_id=project_id, uploader_id=current_user.id, upload=file,
     )
 
-    # The IFC gate is applied *after* classification, because "is this an IFC"
-    # is a question about the bytes and not about the filename. The object is
-    # removed on refusal, so a caller without the IFC permission cannot use
-    # this endpoint to park a model in storage.
     if item.file_category == FileCategory.IFC.value and not can_ifc(
         db, current_user, project_id, "UPLOAD"
     ):
@@ -159,7 +114,6 @@ async def ingest_file(
                  "filename": item.original_filename},
     )
     if settings.INGESTION_BACKGROUND_PROCESSING_ENABLED:
-        # Queued in this transaction: the job exists only if the upload does.
         pipeline.submit(db, item)
     db.commit()
     db.refresh(item)
@@ -172,10 +126,6 @@ def list_files(
     category: str | None = None,
     status: str | None = None,
     parent_id: uuid.UUID | None = None,
-    #: Absent means "top-level files only" is *not* implied — a project's file
-    #: list shows everything by default, because a drawing that arrived inside
-    #: a package is still a drawing somebody is looking for. `rootOnly` asks
-    #: for the package view instead.
     root_only: bool = False,
     limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE),
     offset: int = Query(default=0, ge=0),
@@ -226,13 +176,6 @@ def download_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Stream the stored object back.
-
-    Downloading is reading, so it checks what reading checks and nothing less —
-    the mistake the IFC and document download endpoints were both corrected for.
-    An IFC file additionally requires the IFC download verb: the unified
-    endpoint must not be a way around a permission the IFC workspace enforces.
-    """
     _feature_enabled()
     _project_access(db, current_user, project_id)
     require(db, current_user, "document.view", project_id)
@@ -263,12 +206,6 @@ def retry_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Re-run processing on a file that failed or was only partly processed.
-
-    `document.upload` rather than `document.view`: retrying consumes processing
-    capacity on a shared bounded pool, which is a write-shaped action even
-    though it changes no content.
-    """
     _feature_enabled()
     _project_access(db, current_user, project_id)
     require(db, current_user, "document.upload", project_id)

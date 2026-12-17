@@ -26,9 +26,6 @@ ELEMENT_TERMS = {
     "BEAM": ({"beam", "beams", "كمرة", "كمرات"}, {"IfcBeam"}),
 }
 
-# A discipline is "present in the model" only when the IFC exposes one of its
-# characteristic classes. Absence of the class next to real scheduled work in
-# that discipline is the strongest deterministic mismatch signal available.
 DISCIPLINE_TERMS: dict[str, tuple[set[str], set[str], str]] = {
     "ELECTRICAL": (
         {"electrical", "electric", "wiring", "cable", "cabling", "socket", "sockets", "outlet",
@@ -72,7 +69,6 @@ DISCIPLINE_TERMS: dict[str, tuple[set[str], set[str], str]] = {
     ),
 }
 
-# Values stored in Task.discipline mapped onto the discipline checks above.
 DISCIPLINE_FIELD_MAP: dict[str, str] = {
     "electrical": "ELECTRICAL",
     "mechanical": "MECHANICAL_HVAC",
@@ -84,8 +80,6 @@ DISCIPLINE_FIELD_MAP: dict[str, str] = {
     "structural": "STRUCTURAL",
 }
 
-# Storey-count bands implied by a project type, used only to warn about a model
-# that is obviously a different kind of asset than the project describes.
 SCALE_EXPECTATIONS: dict[str, tuple[int, int]] = {
     "villa": (1, 4), "residential villa": (1, 4), "house": (1, 4), "bungalow": (1, 2),
     "tower": (6, 200), "high rise": (8, 200), "highrise": (8, 200), "skyscraper": (15, 200),
@@ -104,11 +98,7 @@ class CompatibilityFinding:
     recommended_action: str
     evidence: dict
     affected: dict
-    #: Family name for translation. Defaults to the code, which is already
-    #: stable for findings whose subject does not vary.
     message_key: str | None = None
-    #: The varying facts, so the same statement can be composed in any
-    #: language. Defaults to the evidence, which already holds them.
     params: dict | None = None
 
 
@@ -117,7 +107,6 @@ def _normalize(value: str | None) -> str:
 
 
 def _contains_phrase(normalized_text: str, phrase: str) -> bool:
-    """Whole-phrase match on already-normalized text, so 'cable' never matches 'cables tray x'."""
     if not normalized_text or not phrase:
         return False
     return bool(re.search(rf"(?<![\w]){re.escape(phrase)}(?![\w])", normalized_text, flags=re.UNICODE))
@@ -273,10 +262,7 @@ def evaluate_ifc_compatibility(
                         "expectedClasses": ", ".join(sorted(expected_classes))},
             ))
 
-    # Scheduled work in a discipline that the model does not represent at all is
-    # the mismatch that a plain element count never surfaces.
     normalized_tasks = [(task_id, _normalize(text)) for task_id, text in task_texts]
-    # An explicitly recorded task discipline is stronger evidence than wording.
     declared: dict[str, list[str]] = {}
     for item in (scheduled_tasks or []):
         key = DISCIPLINE_FIELD_MAP.get(_normalize(item.get("discipline")))

@@ -1,22 +1,3 @@
-"""One question, routed to whichever source actually holds the answer.
-
-This is the entry point Phase 4 calls RAG 2.0, and it is mostly *not* new code.
-Structured project questions go to `voice_query_service.answer_query`, which
-already answers them for the voice assistant. Document questions go to
-`rag.retrieve`, which already retrieves them. IFC questions go to
-`ifc_knowledge`, which is the one source that had no query path. Routing is the
-part that was missing, not the answering.
-
-Reusing the voice answering path is deliberate beyond saving code: a typed
-question and a spoken one now reach the same facts through the same function,
-so the two interfaces cannot drift into disagreeing about the project.
-
-Authorization is unchanged and is never widened here. Structured answers are
-built from the caller's already-authorized task list, document retrieval is
-scoped to the document ids they may read, and IFC needs the same `VIEW`
-permission the IFC workspace requires.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -53,12 +34,6 @@ router = APIRouter(prefix="/projects/{project_id}/knowledge", tags=["Project Kno
 
 
 def _availability(db: Session, project_id: uuid.UUID, user: User) -> SourceAvailability:
-    """What this project holds *and* this caller may see.
-
-    Availability is per-caller, not just per-project: routing a question to the
-    model for someone who cannot open the model would produce a refusal where a
-    document answer was available.
-    """
     return SourceAvailability(
         documents=True,
         ifc=can_ifc(db, user, project_id, "VIEW") and db.query(IFCModelVersion.id).filter(
@@ -77,7 +52,6 @@ def query_project_knowledge(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Answer a project question from the source that holds the answer."""
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
 
@@ -102,12 +76,6 @@ def _response(routing, *, answer: str, found: bool, citations=None, **extra) -> 
 
 
 def _answer_structured(db, project_id, user, payload, routing) -> KnowledgeQueryResponse:
-    """Delegate to the answering the voice assistant already uses.
-
-    `authorized_voice_tasks` is the same scoping the voice pipeline applies, so
-    a typed question can never see work a spoken one could not — and
-    `answer_query` never widens the list it is handed.
-    """
     tasks = authorized_voice_tasks(db, user, project_id)
     answer = answer_query(
         db, user=user, project_id=project_id,
@@ -138,8 +106,6 @@ def _answer_ifc(db, project_id, user, payload, routing) -> KnowledgeQueryRespons
         raise HTTPException(status_code=403, detail="IFC view permission required")
     result = answer_ifc_question(db, project_id=project_id, question=payload.query)
     if not result.found:
-        # "No conflicts" and "no model to look in" are different answers, and
-        # the reason says which one this is.
         return _response(routing, answer=result.unavailable_reason or "No model facts matched.", found=False)
     return _response(
         routing,
@@ -154,13 +120,6 @@ def _answer_ifc(db, project_id, user, payload, routing) -> KnowledgeQueryRespons
 
 
 def _answer_documents(db, project_id, user, payload, routing) -> KnowledgeQueryResponse:
-    """Both indexed sources, each scoped by its own authorization rule.
-
-    `KnowledgeCitation` was already polymorphic — `source_type` plus
-    `source_id` — so an ingested file needed no schema change here. Leaving
-    this route documents-only would have meant the same question answered
-    through `/knowledge/query` and `/rag/query` giving two different answers.
-    """
     readable = readable_document_ids(db, user, project_id)
     allowed = [
         row[0] for row in db.query(Document.id).filter(

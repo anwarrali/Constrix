@@ -20,37 +20,6 @@ import type {
 import { AgentCard } from "../components/AgentCard";
 import { AgentRunHistory } from "../components/AgentRunHistory";
 
-/**
- * The five project agents, as a place a person can actually go.
- *
- * The backend has had a complete agent layer — a registry, a tool-gated
- * runtime, an orchestrator, a run log and six endpoints — with no client of any
- * kind. This page is that client and nothing more: it adds no analysis, no
- * second review queue, and no notion of an agent the server does not already
- * declare.
- *
- * ## Three decisions worth stating
- *
- * **Findings are not shown here.** An agent stores its findings as `AIInsight`,
- * which is the same record the AI Intelligence page already lists, filters and
- * promotes into issues and tasks — with the human confirmation step that keeps
- * "no agent silently changes project data" true. Rendering findings again here
- * would split that queue in two and give a reviewer two places to resolve the
- * same row. A run reports how many it produced and links to where they live.
- *
- * **Running is offered per agent and once for all.** The orchestrated pass is
- * the one that matches how the backend actually governs a run: it decides which
- * agents should run, isolates each from the others, and reports ran / skipped /
- * failed separately. Skips are surfaced as their own outcome rather than folded
- * into failures, because "you do not hold this permission" and "the agent
- * broke" are different answers and the API is careful to distinguish them.
- *
- * **The automatic-analysis state is read from the server, not assumed.** Every
- * agent declares the events that would wake it, but whether those events
- * actually trigger anything is one operator switch. A page that showed the
- * subscription map without saying which of the two worlds it is describing
- * would be actively misleading.
- */
 export const AgentsPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -63,7 +32,6 @@ export const AgentsPage = () => {
   const [subscriptions, setSubscriptions] = useState<AgentSubscriptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  /** Which agent is mid-run; "*" while an orchestrated pass is in flight. */
   const [busy, setBusy] = useState("");
   const [lastResults, setLastResults] = useState<Record<string, AgentRunResult>>({});
 
@@ -72,8 +40,6 @@ export const AgentsPage = () => {
     setLoading(true);
     setLoadError("");
     try {
-      // The run log and the subscription map are secondary: a failure in either
-      // must not cost the page its primary job, which is offering the agents.
       const [catalogueData, runsData, subscriptionData] = await Promise.all([
         api.agents.list(projectId),
         api.agents.runs(projectId).catch(() => [] as AgentRunRecord[]),
@@ -147,8 +113,6 @@ export const AgentsPage = () => {
       if (report.agentsFailed) toast.error(summary);
       else if (report.ran.some((run) => run.completeness === "PARTIAL")) toast(summary, { icon: "⚠️" });
       else toast.success(summary);
-      // Skips are a normal outcome, but a silent one would leave somebody
-      // wondering why an agent they can see did not run.
       for (const skip of report.skipped) {
         toast(`${agentTitles[skip.agent] ?? skip.agent}: ${skip.reason}`, { icon: "⏭️" });
       }
@@ -160,8 +124,6 @@ export const AgentsPage = () => {
     }
   };
 
-  // Same as every other project-scoped page: this route only exists inside a
-  // workspace, so there is nothing to pick between here.
   if (!projectId) return <Card>{t("empty.selectProject")}</Card>;
   if (loading) return <LoadingState label={t("agents.loading")} />;
   if (loadError) return <ErrorState message={loadError} onRetry={() => void load()} />;

@@ -1,16 +1,3 @@
-"""The dedicated background worker: `python -m app.worker`.
-
-Runs the job runner in its own process, so IFC parsing, file ingestion, RAG
-indexing and agent analysis stop competing with request serving. The API
-container runs migrations; this process only waits until the database is at
-the head revision its code expects, then starts claiming — a worker that
-started first would otherwise run new code against an old schema.
-
-SIGTERM (what `docker stop` sends) stops claiming and gives running jobs the
-grace period to finish; anything still running after that is handed back by
-the reaper once its heartbeat goes stale.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -30,8 +17,6 @@ from app.services.jobs.runner import JobRunner
 
 logger = logging.getLogger("worker")
 
-#: How long to wait for running jobs on shutdown. Docker's default stop grace
-#: is 10s; compose gives the worker longer (`stop_grace_period`).
 SHUTDOWN_GRACE_SECONDS = 50
 
 
@@ -43,13 +28,12 @@ def _expected_head() -> str:
 
 
 def wait_for_schema(stop: threading.Event, poll_seconds: float = 5) -> bool:
-    """Block until the database is at head. False if asked to stop first."""
     expected = _expected_head()
     while not stop.is_set():
         db = SessionLocal()
         try:
             current = db.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        except Exception as exc:  # table missing before the first migration
+        except Exception as exc:
             current = f"unavailable ({type(exc).__name__})"
         finally:
             db.close()

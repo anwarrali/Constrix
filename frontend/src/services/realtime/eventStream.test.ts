@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The SSE transport: connection lifecycle, reconnection, and cleanup.
- *
- * `EventSource` does not exist in jsdom, so it is replaced with a fake that
- * records every instance. That is what lets us assert the property most likely
- * to regress in a hurry: **exactly one connection per session**. A stream
- * opened per component would exhaust the browser's per-origin connection
- * budget and starve ordinary REST calls, and nothing in the UI would look
- * wrong until it did.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,7 +34,6 @@ class FakeEventSource {
     this.closed = true;
   }
 
-  /** Drive the fake from a test. */
   emit(type: string, data: unknown) {
     const event = { data: JSON.stringify(data) } as MessageEvent;
     (this.listeners.get(type) || []).forEach((handler) => handler(event));
@@ -57,12 +46,10 @@ class FakeEventSource {
 
 vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
 
-// Imported after the stub so the module closes over the fake.
 const { eventStream, RECONNECTED } = await import("./eventStream");
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** jsdom's navigator is read-only; redefine just the one property. */
 const setOnLine = (value: boolean) =>
   Object.defineProperty(window.navigator, "onLine", {
     value,
@@ -84,7 +71,7 @@ describe("event stream", () => {
 
   it("opens exactly one connection for the session", async () => {
     eventStream.start();
-    eventStream.start(); // repeated calls must be harmless
+    eventStream.start();
     eventStream.start();
     await flush();
 
@@ -103,7 +90,6 @@ describe("event stream", () => {
   it("reports connected only once the server acknowledges", async () => {
     eventStream.start();
     await flush();
-    // Socket constructed, but the handshake frame has not arrived.
     expect(eventStream.getState()).toBe("connecting");
 
     FakeEventSource.instances[0].emit("connected", { userId: "u1" });
@@ -138,8 +124,6 @@ describe("event stream", () => {
   });
 
   it("reconnects with a freshly minted ticket after an error", async () => {
-    // The reason native EventSource retry is not used: the old ticket has
-    // expired, so retrying the same URL can only ever produce a 401.
     vi.useFakeTimers();
     eventStream.start();
     await vi.advanceTimersByTimeAsync(0);
@@ -195,7 +179,6 @@ describe("event stream", () => {
     eventStream.start();
     await vi.advanceTimersByTimeAsync(0);
 
-    // No socket yet — the ticket never arrived.
     expect(FakeEventSource.instances.length).toBe(0);
     expect(eventStream.getState()).toBe("reconnecting");
 

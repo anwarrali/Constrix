@@ -1,22 +1,3 @@
-"""A deployment's RBAC data, from nothing and from the retired model.
-
-**Fresh.** Migrations create schema only. `bootstrap_admin` seeds the role
-templates (`rbac.seed_fresh_database`) and gives the first administrator
-`org_admin` before writing it, with no manual step in between.
-
-**Legacy.** A database still describing people by the retired `users.role` /
-`engineer_affiliation` columns is carried across by `app.db.rbac_backfill`, run
-at the last revision that has those columns; the migration that removes them
-refuses until every account holds an office role.
-
-These tests run against **genuinely fresh databases**: throwaway databases on
-the same server, migrated with Alembic exactly as a deployment is, and dropped
-afterwards. The shared development database is never written to.
-
-The databases come from `tests/isolated_databases.py` through the `fresh_db`
-and `legacy_db` fixtures in `conftest.py`.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -36,8 +17,6 @@ from tests.isolated_databases import alembic_upgrade, insert_legacy_account
 ADMIN = BootstrapConfig(
     email="first.admin@example.com", password="FreshDeploy!2345", full_name="First Administrator",
 )
-#: Every role a fresh database should hold: the templates, plus the one kept
-#: for pre-redesign CONSULTANT accounts, which `seed_roles` seeds unconditionally.
 EXPECTED_ROLE_CODES = {template.code for template in TEMPLATES} | {LEGACY_CONSULTANT_TEMPLATE.code}
 
 
@@ -49,17 +28,9 @@ def _administrator(db):
     return db.query(User).filter(User.email == ADMIN.email).one()
 
 
-
 def test_migrations_alone_leave_a_fresh_database_with_no_roles(fresh_db):
-    """The root cause, pinned: no migration seeds the role templates.
-
-    Deliberately so — a migration must not import application constants
-    (see `a92d4e1f70b3`) — which is why seeding belongs to the first-account
-    path rather than to Alembic.
-    """
     assert _count(fresh_db, Role) == 0
     assert _count(fresh_db, User) == 0
-
 
 
 def test_bootstrap_seeds_every_role_template_before_creating_the_administrator(fresh_db):
@@ -77,7 +48,6 @@ def test_bootstrap_seeds_every_role_template_before_creating_the_administrator(f
 
 
 def test_bootstrap_gives_the_administrator_org_admin_before_writing_it(fresh_db):
-    """Nothing fills the role during the flush, so it can only have come from bootstrap."""
     bootstrap_admin(fresh_db, ADMIN)
 
     admin = _administrator(fresh_db)
@@ -87,16 +57,10 @@ def test_bootstrap_gives_the_administrator_org_admin_before_writing_it(fresh_db)
 
 
 def test_the_bootstrapped_administrator_can_actually_be_authorized(fresh_db):
-    """The symptom the gap produced: an account permission resolution refuses.
-
-    Bootstrap creates the account PENDING, and a non-active account holds no
-    permissions by design; the first login activates it (`app/api/auth.py`),
-    which is the step taken here before asking what it may do.
-    """
     bootstrap_admin(fresh_db, ADMIN)
     admin = _administrator(fresh_db)
     assert admin.status == UserStatus.PENDING
-    admin.status = UserStatus.ACTIVE  # what the first successful login does
+    admin.status = UserStatus.ACTIVE
 
     granted = effective_permissions(fresh_db, admin)
     assert {"platform.manage_users", "platform.view_all_projects"} <= granted
@@ -110,9 +74,7 @@ def test_archived_role_semantics_are_seeded_unchanged(fresh_db):
     assert archived == {"archived_field_staff"}
 
 
-
 def test_the_start_sequence_seeds_roles_with_no_administrator_configured(fresh_db):
-    """`bootstrap_admin --if-configured` with nothing configured: roles, no account."""
     from app.db.bootstrap_admin import initialize_rbac
 
     assert "Seeded" in initialize_rbac(fresh_db)
@@ -125,7 +87,6 @@ def test_the_start_sequence_seeds_roles_with_no_administrator_configured(fresh_d
 
 
 def test_an_administrator_configured_later_still_gets_org_admin(fresh_db):
-    """Roles seeded first, the administrator on a later deploy: the normal order."""
     from app.db.bootstrap_admin import initialize_rbac
 
     initialize_rbac(fresh_db)
@@ -146,15 +107,7 @@ def test_initialization_is_idempotent(fresh_db):
     assert _count(fresh_db, User) == 1
 
 
-
 def test_an_initialized_database_keeps_its_role_customizations(fresh_db):
-    """Roles that already exist are never re-seeded, so nothing is re-granted.
-
-    `seed_roles` refreshes an existing role's template permissions. The older
-    An office's edits to a role would be switched back on by calling it on an
-    initialized database; bootstrap must not, even though it runs with the
-    roles already there.
-    """
     roles = rbac.seed_roles(fresh_db)
     engineer = roles["engineer"]
     denied, removed = sorted(rbac.role_permission_codes(fresh_db, engineer.id))[:2]
@@ -178,7 +131,6 @@ def test_an_initialized_database_keeps_its_role_customizations(fresh_db):
 
 
 def test_no_account_can_exist_without_an_office_role(fresh_db):
-    """`users.org_role_id` is NOT NULL: the invariant belongs to the schema."""
     from sqlalchemy.exc import IntegrityError
 
     fresh_db.add(User(
@@ -216,7 +168,6 @@ def test_the_legacy_backfill_refuses_a_fresh_database(fresh_db):
 
 
 def test_bootstrap_refuses_rather_than_create_an_administrator_without_a_role(fresh_db):
-    """A database with roles but no `org_admin` cannot be repaired by guessing."""
     roles = rbac.seed_roles(fresh_db)
     fresh_db.query(RolePermission).filter(RolePermission.role_id == roles["org_admin"].id).delete()
     fresh_db.delete(roles["org_admin"])
@@ -229,7 +180,6 @@ def test_bootstrap_refuses_rather_than_create_an_administrator_without_a_role(fr
 
 
 def test_the_shared_development_database_is_already_initialized():
-    """And so, like every existing deployment, is left exactly as it is."""
     db = SessionLocal()
     try:
         db.execute(text("SELECT 1"))
@@ -244,8 +194,6 @@ def test_the_shared_development_database_is_already_initialized():
         db.close()
 
 
-
-#: (email, users.role, engineer_affiliation, the office role it must land on)
 LEGACY_PEOPLE = (
     ("admin@legacy.test", "ADMIN", None, "org_admin"),
     ("pm@legacy.test", "PROJECT_MANAGER", None, "project_manager"),
@@ -269,16 +217,12 @@ def test_a_legacy_database_reaches_head_only_through_the_backfill(legacy_db):
         _insert_legacy_account(db, email, role, affiliation)
     db.commit()
 
-    # The contract migration refuses while the legacy columns are the only
-    # record of what these people may do.
     refused = alembic_upgrade(url, "head")
     assert refused.returncode != 0
     assert "have no office role" in refused.stderr
 
     run(db)
     assert run_again_is_harmless(db)
-    # End the session's transaction: the contract migration alters `roles`
-    # and `users`, and an open read would hold the locks it waits for.
     db.rollback()
 
     upgraded = alembic_upgrade(url, "head")
@@ -302,7 +246,6 @@ def run_again_is_harmless(db):
 
 
 def test_an_unknown_affiliation_fails_the_backfill_and_changes_nothing(legacy_db):
-    """Fail closed: no guessed role, and the whole run rolls back."""
     from app.db.legacy_rbac import UnknownAffiliation
     from app.db.rbac_backfill import run
 

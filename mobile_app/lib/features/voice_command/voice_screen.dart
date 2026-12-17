@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -8,11 +11,9 @@ import '../../app/dependency_injection.dart';
 import '../../core/auth/voice_access.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/async_views.dart';
-import '../../core/l10n/l10n_formats.dart';
 import '../../core/l10n/l10n_labels.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/widgets/record_update_control.dart';
 import '../../models/voice_draft.dart';
 import '../../models/task.dart';
 import '../../services/voice_service.dart';
@@ -32,6 +33,10 @@ class VoiceScreen extends ConsumerStatefulWidget {
 class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   VoiceViewModel? _viewModel;
   final _manual = TextEditingController();
+  final _composer = TextEditingController();
+  final _scroll = ScrollController();
+  final List<_ChatEntry> _thread = [];
+  bool _lastInputWasVoice = true;
   Timer? _uiTimer;
   VoiceAnalysis? _analysis;
   String? _error;
@@ -39,6 +44,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   List<ProjectTask> _tasks = const [];
   String? _selectedTaskId;
   bool _loadingTasks = false;
+  String? _savedReportId;
+  bool _savingReport = false;
+  bool _downloadingWord = false;
 
   @override
   void didChangeDependencies() {
@@ -59,14 +67,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     _uiTimer?.cancel();
     _viewModel?.dispose();
     _manual.dispose();
+    _composer.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Voice is available to every normal system user and not to Admin. The
-    // screen states that rather than 404-ing, because a route can be reached
-    // by a deep link as well as by the navigation bar.
     if (!canUseVoice(capabilitiesOf(ref))) {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.voiceTitle)),
@@ -89,330 +96,273 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       );
     }
     final viewModel = _viewModel!;
+    final lastAssistant = _thread.lastIndexWhere(
+      (entry) => entry.kind == _EntryKind.assistant,
+    );
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            expandedHeight: 176,
-            backgroundColor: AppColors.primary,
-            title: Text(context.l10n.voiceTitle),
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
-                fit: StackFit.expand,
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            const CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.white24,
+              child: Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 19),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const ColoredBox(color: AppColors.primary),
-                  SafeArea(
-                    child: Padding(
-                      // Directional: the 54 clears the back button, which is
-                      // on the leading edge — the right-hand side in Arabic.
-                      // A physical `fromLTRB` put the gap on the wrong side
-                      // and let the project name run under the button.
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        54,
-                        72,
-                        20,
-                        18,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            project.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            context.l10n.voiceSpeakNaturally,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  Text(
+                    context.l10n.voiceTitle,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    _analyzing ? context.l10n.chatTyping : project.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: context.l10n.chatNewConversation,
+            onPressed: _analyzing || _savingReport ? null : _cancelTranscript,
+            icon: const Icon(Icons.add_comment_outlined),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.page,
-              AppSpacing.lg,
-              AppSpacing.page,
-              40,
-            ),
-            sliver: SliverList.list(
-              children: [
-                if (widget.taskId == null) ...[
-                  DropdownButtonFormField<String?>(
-                    value: _selectedTaskId,
-                    // Without `isExpanded` the selected task's code and name
-                    // size the field to their own width, which overflowed by
-                    // 6.1px once the Arabic label widened the decoration.
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.voiceTaskContext,
-                      prefixIcon: const Icon(Icons.task_alt_outlined),
-                    ),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(
-                          context.l10n.voiceLetAiSuggest,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ..._tasks.map(
-                        (task) => DropdownMenuItem<String?>(
-                          value: task.id,
-                          child: Text(
-                            '${task.code} · ${task.name}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: _loadingTasks
-                        ? null
-                        : (value) => setState(() => _selectedTaskId = value),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                Align(
-                  alignment: Alignment.center,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: _RecorderPanel(
-                      status: viewModel.status,
-                      duration: viewModel.duration,
-                      samples: viewModel.amplitudeSamples,
-                      isPlaying: viewModel.isPlaying,
-                      playbackPosition: viewModel.playbackPosition,
-                      playbackDuration: viewModel.playbackDuration,
-                      onPrimary: _primaryRecordAction,
-                      // Hold-to-talk on phones only. The web build keeps
-                      // tap-to-start/stop: a browser can lose a pointer-up to a
-                      // tab switch or dropped pointer capture, and a recording
-                      // that never stops is worse than one that takes two taps.
-                      onHoldStart: kIsWeb ? null : _holdStart,
-                      onHoldEnd: kIsWeb ? null : _holdEnd,
-                      onSeek: viewModel.seek,
-                      onPause: viewModel.status == VoiceDraftStatus.recording
-                          ? () => _run(viewModel.pause)
-                          : null,
-                      // Deliberately available while processing as well: an
-                      // upload that hangs must not trap the engineer.
-                      onDelete:
-                          viewModel.status == VoiceDraftStatus.recorded ||
-                              viewModel.status == VoiceDraftStatus.ready ||
-                              viewModel.status == VoiceDraftStatus.error ||
-                              viewModel.status == VoiceDraftStatus.uploading ||
-                              viewModel.status == VoiceDraftStatus.transcribing
-                          ? () => _run(viewModel.abandon)
-                          : null,
-                      onRetry:
-                          viewModel.status == VoiceDraftStatus.recorded ||
-                              viewModel.status == VoiceDraftStatus.ready ||
-                              viewModel.status == VoiceDraftStatus.error
-                          ? _retry
-                          : null,
-                    ),
-                  ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (widget.taskId == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.page, 10, AppSpacing.page, 4),
+              child: DropdownButtonFormField<String?>(
+                value: _selectedTaskId,
+                isExpanded: true,
+                isDense: true,
+                decoration: InputDecoration(
+                  labelText: context.l10n.voiceTaskContext,
+                  prefixIcon: const Icon(Icons.task_alt_outlined, size: 20),
                 ),
-                if (viewModel.status == VoiceDraftStatus.recorded) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  FilledButton.icon(
-                    onPressed: _analyzing ? null : _analyzeRecording,
-                    icon: const Icon(Icons.auto_awesome_rounded),
-                    label: Text(context.l10n.voiceSubmitForAnalysis),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(54),
-                    ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(context.l10n.voiceLetAiSuggest, overflow: TextOverflow.ellipsis),
                   ),
-                  const SizedBox(height: 7),
-                  Text(
-                    context.l10n.voicePrivacyNote,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.mutedForeground,
+                  ..._tasks.map(
+                    (task) => DropdownMenuItem<String?>(
+                      value: task.id,
+                      child: Text('${task.code} · ${task.name}', overflow: TextOverflow.ellipsis),
                     ),
                   ),
                 ],
-                if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Container(
-                    padding: const EdgeInsets.all(13),
-                    decoration: BoxDecoration(
-                      color: AppColors.stateOverdueWash,
-                      borderRadius: BorderRadius.circular(AppRadius.panel),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.error_outline_rounded,
-                          color: AppColors.destructive,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(
-                              color: AppColors.destructive,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                onChanged: _loadingTasks ? null : (value) => setState(() => _selectedTaskId = value),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(AppSpacing.page, 12, AppSpacing.page, 16),
+              children: [
+                _AssistantBubble(text: context.l10n.chatWelcome),
+                if (_thread.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  const _SafetyNotice(),
                 ],
-                // An answered question shows a sentence and nothing else:
-                // no proposal, no task picker, nothing to confirm.
-                //
-                // Suppressed only while a question is actually *on screen* —
-                // the clarification card carries that question along with the
-                // way to answer it, and showing the same sentence twice reads
-                // as the assistant repeating itself. It used to be suppressed
-                // on the command's status instead, which stays
-                // NEEDS_CLARIFICATION after the question has been answered:
-                // the card was gone, the sentence was hidden, and the screen
-                // showed nothing at all.
-                if (_analysis?.answered == true &&
-                    _analysis?.isAsking != true) ...[
-                  const SizedBox(height: AppSpacing.xl),
-                  _AnswerCard(
-                    answer: _analysis!.answer!,
-                    language: _analysis!.replyLanguage,
-                    onDone: _cancelTranscript,
-                  ),
+                for (var i = 0; i < _thread.length; i++) ...[
+                  const SizedBox(height: 10),
+                  _entry(context, _thread[i], interactive: i == lastAssistant && !_analyzing),
                 ],
-                // Rendered from the presence of a *proposal*, not from the
-                // command's status. The review card used to appear whenever the
-                // command reached a terminal state, which is how a question
-                // ended up showing "Select a task / No safe executable action
-                // was suggested". It is one possible result, not the universal
-                // voice result screen.
-                if (_analysis?.hasCompleteProposal == true &&
-                    _analysis?.isAsking != true) ...[
-                  const SizedBox(height: AppSpacing.xl),
-                  _AnalysisReviewCard(
-                    analysis: _analysis!,
-                    onCancel: _cancelTranscript,
-                    onConfirm: _confirm,
-                  ),
+                if (_analyzing) ...[
+                  const SizedBox(height: 10),
+                  _TypingBubble(label: context.l10n.chatTyping),
                 ],
-                // The last resort. The backend guarantees a question, a
-                // proposal or a sentence, so this should never appear — but a
-                // screen that renders nothing after somebody has spoken is
-                // indistinguishable from a broken app, and saying so is always
-                // better than saying nothing.
-                if (_analysis != null && _analysis!.hasNothingToShow) ...[
-                  const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    context.l10n.voiceNoResponse,
-                    style: const TextStyle(fontSize: 15, height: 1.5),
-                  ),
-                ],
-                if (_analysis?.isAsking == true) ...[
-                  const SizedBox(height: AppSpacing.xl),
-                  _ClarificationCard(
-                    clarification: _analysis!.clarifications.first,
-                    language: _analysis!.replyLanguage,
-                    busy: _analyzing,
-                    onAnswer: _answerClarification,
-                    onCancel: _cancelTranscript,
-                  ),
-                ],
-                if (_analysis?.failed == true) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  OutlinedButton.icon(
-                    onPressed: _retryAnalysis,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(context.l10n.voiceRetryAudio),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-                const _SafetyNotice(),
               ],
             ),
+          ),
+          if (_error != null)
+            Container(
+              width: double.infinity,
+              color: AppColors.stateOverdueWash,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded, color: AppColors.destructive, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_error!, style: const TextStyle(color: AppColors.destructive, fontSize: 13)),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _error = null),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          _Composer(
+            controller: _composer,
+            recording: viewModel.status == VoiceDraftStatus.recording,
+            recordingDuration: viewModel.duration,
+            busy: _analyzing,
+            hint: context.l10n.chatTypeHint,
+            recordingLabel: context.l10n.chatRecording,
+            onChanged: () => setState(() {}),
+            onSendText: _sendText,
+            onMicTap: _startRecording,
+            onHoldStart: kIsWeb ? null : _holdStart,
+            onHoldEnd: kIsWeb ? null : _holdEnd,
+            onStopAndSend: _stopAndSend,
+            onCancelRecording: () async {
+              await _run(viewModel.abandon);
+              _uiTimer?.cancel();
+            },
           ),
         ],
       ),
     );
   }
 
-
-
-  Future<void> _primaryRecordAction() async {
-    final viewModel = _viewModel!;
-    switch (viewModel.status) {
-      case VoiceDraftStatus.idle:
-        await _run(viewModel.start);
-        if (viewModel.status == VoiceDraftStatus.recording) {
-          _startUiUpdates();
+  Widget _entry(BuildContext context, _ChatEntry entry, {required bool interactive}) {
+    switch (entry.kind) {
+      case _EntryKind.userVoice:
+        return _VoiceNoteBubble(
+          duration: entry.duration,
+          transcript: entry.text,
+          seed: entry.seed,
+        );
+      case _EntryKind.userText:
+        return _UserTextBubble(text: entry.text);
+      case _EntryKind.assistant:
+        final analysis = interactive ? (_analysis ?? entry.analysis!) : entry.analysis!;
+        final spoken = analysis.replyLanguage.isNotEmpty
+            ? analysis.replyLanguage
+            : Localizations.localeOf(context).languageCode;
+        if (!interactive) {
+          final title = analysis.hasReportDraft
+              ? '📄 ${analysis.reportDocument!['title'] ?? context.l10n.voiceReportDraftTitle}'
+              : analysis.failed
+              ? (analysis.errorDetail ?? context.l10n.voiceNoResponse)
+              : analysis.answer?.textFor(spoken) ?? context.l10n.voiceNoResponse;
+          return _AssistantBubble(text: title);
         }
-      case VoiceDraftStatus.error:
-        if (viewModel.path == null) {
-          await _run(viewModel.start);
-          if (viewModel.status == VoiceDraftStatus.recording) {
-            _startUiUpdates();
-          }
-        } else {
-          await _run(viewModel.play);
+        if (analysis.hasReportDraft && !analysis.isAsking) {
+          return _ReportDraftCard(
+            document: analysis.reportDocument!,
+            savedReportId: _savedReportId,
+            saving: _savingReport,
+            downloading: _downloadingWord,
+            onSave: _saveReport,
+            onDownloadWord: _downloadWord,
+            onDone: _cancelTranscript,
+          );
         }
-      case VoiceDraftStatus.recording:
-        await _run(viewModel.stop);
-        _uiTimer?.cancel();
-      case VoiceDraftStatus.paused:
-        await _run(viewModel.resume);
-        _startUiUpdates();
-      case VoiceDraftStatus.recorded:
-        await _run(viewModel.play);
-        _startUiUpdates();
-      case VoiceDraftStatus.ready:
-        await _run(viewModel.play);
-        _startUiUpdates();
-      case VoiceDraftStatus.uploading:
-      case VoiceDraftStatus.transcribing:
-        // Processing used to be a dead end: no primary action, no delete, no
-        // retry. A request that never returned left the engineer with zero
-        // controls and reloading the page as the only way out — the reported
-        // "voice stopped responding entirely". Abandoning the in-flight
-        // interpretation and returning to idle is always safe, because nothing
-        // has been confirmed and therefore nothing has been written.
-        await _run(_viewModel!.abandon);
-        _uiTimer?.cancel();
+        if (analysis.isAsking) {
+          return _ClarificationCard(
+            clarification: analysis.clarifications.first,
+            language: analysis.replyLanguage,
+            busy: _analyzing,
+            onAnswer: _answerClarification,
+            onCancel: _cancelTranscript,
+          );
+        }
+        if (analysis.hasCompleteProposal) {
+          return _AnalysisReviewCard(
+            analysis: analysis,
+            onCancel: _cancelTranscript,
+            onConfirm: _confirm,
+          );
+        }
+        if (analysis.failed) {
+          return _AssistantBubble(
+            text: analysis.errorDetail ?? context.l10n.voiceNoResponse,
+            error: true,
+            action: _lastInputWasVoice
+                ? TextButton.icon(
+                    onPressed: _retryAnalysis,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(context.l10n.voiceRetryAudio),
+                  )
+                : null,
+          );
+        }
+        if (analysis.answered) {
+          return _AssistantBubble(text: analysis.answer!.textFor(spoken));
+        }
+        return _AssistantBubble(text: context.l10n.voiceNoResponse);
     }
   }
 
-  /// Minimum hold before a recording counts.
-  ///
-  /// Below this the engineer brushed the button rather than spoke, and sending
-  /// a fifth of a second of silence for transcription wastes a round trip and
-  /// returns a confusing empty result.
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent + 200,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _startRecording() async {
+    final viewModel = _viewModel!;
+    if (_analyzing || viewModel.status == VoiceDraftStatus.recording) return;
+    await _run(viewModel.start);
+    if (viewModel.status == VoiceDraftStatus.recording) _startUiUpdates();
+  }
+
+  Future<void> _stopAndSend() async {
+    final viewModel = _viewModel!;
+    if (viewModel.status != VoiceDraftStatus.recording) return;
+    await _run(viewModel.stop);
+    _uiTimer?.cancel();
+    if (viewModel.status == VoiceDraftStatus.recorded) await _analyzeRecording();
+  }
+
+  Future<void> _sendText() async {
+    final text = _composer.text.trim();
+    if (text.length < 2 || _analyzing) return;
+    final l10n = context.l10n;
+    _viewModel!.outputLanguage =
+        _reportLanguage(context);
+    _composer.clear();
+    setState(() {
+      _thread.add(_ChatEntry.userText(text));
+      _analyzing = true;
+      _error = null;
+      _lastInputWasVoice = false;
+    });
+    _scrollToEnd();
+    try {
+      final result = await _viewModel!.sendText(text, taskId: _selectedTaskId);
+      _analysis = result;
+      _thread.add(_ChatEntry.assistant(result));
+    } catch (error) {
+      _error = l10n.describeError(error);
+      if (_composer.text.isEmpty) _composer.text = text;
+    } finally {
+      _analyzing = false;
+      if (mounted) setState(() {});
+      _scrollToEnd();
+    }
+  }
+
   static const _minimumHold = Duration(milliseconds: 400);
 
   DateTime? _holdStartedAt;
 
   Future<void> _holdStart() async {
     final viewModel = _viewModel!;
-    // Ignore a press while something is already in flight; the processing
-    // states have their own escape hatch.
     if (viewModel.status == VoiceDraftStatus.uploading ||
         viewModel.status == VoiceDraftStatus.transcribing ||
         viewModel.status == VoiceDraftStatus.recording) {
@@ -431,8 +381,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
     if (startedAt != null &&
         DateTime.now().difference(startedAt) < _minimumHold) {
-      // Too short to be speech. Throw it away and say why, rather than
-      // sending silence and reporting that nothing could be transcribed.
       await _run(viewModel.abandon);
       _uiTimer?.cancel();
       if (mounted) {
@@ -443,8 +391,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
     await _run(viewModel.stop);
     _uiTimer?.cancel();
-    // Release sends: no separate stop-then-send step, which is the whole
-    // point of hold-to-talk.
     if (viewModel.status == VoiceDraftStatus.recorded) {
       await _analyzeRecording();
     }
@@ -452,12 +398,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
   Future<void> _analyzeRecording() async {
     final viewModel = _viewModel!;
+    viewModel.outputLanguage =
+        _reportLanguage(context);
+    final voiceEntry = _ChatEntry.userVoice(viewModel.duration);
     setState(() {
+      _thread.add(voiceEntry);
       _analyzing = true;
+      _lastInputWasVoice = true;
       _error = null;
     });
-    // Captured before the await: the error handler must not touch
-    // `context` across an async gap.
+    _scrollToEnd();
     final l10n = context.l10n;
     try {
       final result = await viewModel.analyze(
@@ -468,13 +418,15 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       );
       _manual.text = result.rawTranscript ?? '';
       _analysis = result;
-      _error = result.errorDetail;
+      voiceEntry.text = result.failed ? '' : (result.lastUserMessage ?? '');
+      _thread.add(_ChatEntry.assistant(result));
     } catch (error) {
       _error = l10n.describeError(error);
     } finally {
       _analyzing = false;
     }
     if (mounted) setState(() {});
+    _scrollToEnd();
   }
 
   Future<void> _loadTasks(String projectId) async {
@@ -505,15 +457,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     });
   }
 
-  Future<void> _retry() async {
-    await _viewModel!.delete();
-    if (mounted) setState(() {});
-    await _primaryRecordAction();
-  }
-
   Future<void> _retryAnalysis() async {
-    // Captured before the await: the error handler must not touch
-    // `context` across an async gap.
     final l10n = context.l10n;
     setState(() {
       _analyzing = true;
@@ -525,7 +469,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       });
       _analysis = result;
       _manual.text = result.rawTranscript ?? '';
-      _error = result.errorDetail;
+      if (_thread.isNotEmpty && _thread.last.kind == _EntryKind.assistant) {
+        _thread.last.analysis = result;
+      } else {
+        _thread.add(_ChatEntry.assistant(result));
+      }
     } catch (error) {
       _error = l10n.describeError(error);
     } finally {
@@ -535,8 +483,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    // Captured before the await: the error handler must not touch `context`
-    // across an async gap.
     final l10n = context.l10n;
     try {
       await action();
@@ -547,24 +493,69 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _saveReport() async {
+    final l10n = context.l10n;
+    setState(() {
+      _savingReport = true;
+      _error = null;
+    });
+    try {
+      _savedReportId = await _viewModel!.saveReport();
+    } catch (error) {
+      _error = l10n.describeError(error);
+    } finally {
+      _savingReport = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _downloadWord() async {
+    final reportId = _savedReportId;
+    if (reportId == null) return;
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _downloadingWord = true;
+      _error = null;
+    });
+    try {
+      final Uint8List bytes = await _viewModel!.reportWord(reportId);
+      final day = DateTime.now().toIso8601String().substring(0, 10);
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: l10n.voiceReportDownloadWord,
+        fileName: 'site-report-$day.docx',
+        type: FileType.custom,
+        allowedExtensions: const ['docx'],
+        bytes: bytes,
+      );
+      if (saved != null || kIsWeb) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.voiceReportWordSaved)));
+      }
+    } catch (error) {
+      _error = l10n.describeError(error);
+    } finally {
+      _downloadingWord = false;
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _cancelTranscript() async {
     await _viewModel!.delete();
     _manual.clear();
     _analysis = null;
+    _savedReportId = null;
+    _thread.clear();
+    _composer.clear();
     _error = null;
     if (mounted) setState(() {});
   }
 
   Future<void> _confirm(List<VoiceDraftConfirmation> actions) async {
-    // Captured before the await: the error handler must not touch
-    // `context` across an async gap.
     final l10n = context.l10n;
     setState(() => _analyzing = true);
     try {
       final raw = await _viewModel!.confirm(actions);
       if (!mounted) return;
-      // The backend's own per-action success flags are the only evidence of
-      // execution. Nothing is inferred from the request having completed.
       final results = raw.map(VoiceActionOutcome.fromJson).toList();
       await showDialog<void>(
         context: context,
@@ -582,8 +573,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     String clarificationId,
     String answer,
   ) async {
-    // Captured before the await: the error handler must not touch
-    // `context` across an async gap.
     final l10n = context.l10n;
     setState(() => _analyzing = true);
     try {
@@ -602,293 +591,74 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   }
 }
 
-class _RecorderPanel extends StatelessWidget {
-  const _RecorderPanel({
-    required this.status,
-    required this.duration,
-    required this.samples,
-    required this.isPlaying,
-    required this.playbackPosition,
-    required this.playbackDuration,
-    required this.onPrimary,
-    required this.onSeek,
-    this.onPause,
-    this.onDelete,
-    this.onRetry,
-    this.onHoldStart,
-    this.onHoldEnd,
-  });
-  final VoiceDraftStatus status;
-  final Duration duration;
-  final List<double> samples;
-  final bool isPlaying;
-  final Duration playbackPosition;
-  final Duration playbackDuration;
-  final VoidCallback onPrimary;
-  final ValueChanged<Duration> onSeek;
-  final VoidCallback? onPause;
-  final VoidCallback? onDelete;
-  final VoidCallback? onRetry;
-  final VoidCallback? onHoldStart;
-  final VoidCallback? onHoldEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final controlState = switch (status) {
-      VoiceDraftStatus.recording => RecordControlState.recording,
-      VoiceDraftStatus.paused => RecordControlState.paused,
-      VoiceDraftStatus.uploading ||
-      VoiceDraftStatus.transcribing => RecordControlState.processing,
-      VoiceDraftStatus.recorded || VoiceDraftStatus.ready =>
-        isPlaying ? RecordControlState.playing : RecordControlState.completed,
-      VoiceDraftStatus.error => RecordControlState.error,
-      _ => RecordControlState.idle,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          if (status == VoiceDraftStatus.uploading ||
-              status == VoiceDraftStatus.transcribing) ...[
-            _PipelineState(status: status),
-            const SizedBox(height: 18),
-          ],
-          if (status == VoiceDraftStatus.recording ||
-              status == VoiceDraftStatus.paused ||
-              status == VoiceDraftStatus.recorded ||
-              status == VoiceDraftStatus.ready ||
-              status == VoiceDraftStatus.error) ...[
-            _AudioWaveform(
-              samples: samples,
-              active: status == VoiceDraftStatus.recording,
-            ),
-            const SizedBox(height: 22),
-          ],
-          RecordUpdateControl(
-            state: controlState,
-            duration: duration,
-            onPressed: onPrimary,
-            onHoldStart: onHoldStart,
-            onHoldEnd: onHoldEnd,
-          ),
-          if (status == VoiceDraftStatus.recorded ||
-              status == VoiceDraftStatus.ready ||
-              status == VoiceDraftStatus.error) ...[
-            const SizedBox(height: 18),
-            _PlaybackProgress(
-              position: playbackPosition,
-              duration: playbackDuration,
-              onSeek: onSeek,
-            ),
-          ],
-          if (onPause != null || onDelete != null || onRetry != null) ...[
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                if (onPause != null)
-                  _SmallAction(
-                    icon: Icons.pause_rounded,
-                    label: context.l10n.voicePause,
-                    onTap: onPause!,
-                  ),
-                if (onDelete != null)
-                  _SmallAction(
-                    icon: Icons.delete_outline_rounded,
-                    label: context.l10n.voiceDelete,
-                    onTap: onDelete!,
-                  ),
-                if (onRetry != null)
-                  _SmallAction(
-                    icon: Icons.replay_rounded,
-                    label: context.l10n.voiceRecordAgain,
-                    onTap: onRetry!,
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PipelineState extends StatelessWidget {
-  const _PipelineState({required this.status});
-  final VoiceDraftStatus status;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(13),
-    decoration: BoxDecoration(
-      color: AppColors.stateProgressWash,
-      borderRadius: BorderRadius.circular(AppRadius.panel),
-    ),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2.5),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          status == VoiceDraftStatus.uploading
-              ? context.l10n.voiceUploading
-              : context.l10n.voiceTranscribing,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ],
-    ),
-  );
-}
-
-class _AudioWaveform extends StatelessWidget {
-  const _AudioWaveform({required this.samples, required this.active});
-  final List<double> samples;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: active
-        ? context.l10n.voiceLiveWaveform
-        : context.l10n.voiceRecordedWaveform,
-    child: Container(
-      width: double.infinity,
-      height: 78,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: active ? AppColors.stateOverdueWash : AppColors.muted,
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-      ),
-      child: CustomPaint(
-        painter: _WaveformPainter(samples: samples, active: active),
-      ),
-    ),
-  );
-}
-
-class _WaveformPainter extends CustomPainter {
-  const _WaveformPainter({required this.samples, required this.active});
-  final List<double> samples;
-  final bool active;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final barCount = (size.width / 6).floor().clamp(12, 72);
-    final values = samples.length > barCount
-        ? samples.sublist(samples.length - barCount)
-        : samples;
-    final paint = Paint()
-      ..color = active ? AppColors.destructive : AppColors.primary
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    final gap = size.width / barCount;
-    final missing = barCount - values.length;
-    for (var index = 0; index < barCount; index++) {
-      final value = index < missing ? .04 : values[index - missing];
-      final height = (8 + (size.height - 12) * value).clamp(8.0, size.height);
-      final x = gap * index + gap / 2;
-      canvas.drawLine(
-        Offset(x, (size.height - height) / 2),
-        Offset(x, (size.height + height) / 2),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _WaveformPainter oldDelegate) => true;
-}
-
-class _PlaybackProgress extends StatelessWidget {
-  const _PlaybackProgress({
-    required this.position,
-    required this.duration,
-    required this.onSeek,
-  });
-  final Duration position;
-  final Duration duration;
-  final ValueChanged<Duration> onSeek;
-
-  @override
-  Widget build(BuildContext context) {
-    final maximum = duration.inMilliseconds <= 0
-        ? 1.0
-        : duration.inMilliseconds.toDouble();
-    final current = position.inMilliseconds.toDouble().clamp(0.0, maximum);
-    return Column(
-      children: [
-        Slider(
-          value: current,
-          max: maximum,
-          onChanged: (value) => onSeek(Duration(milliseconds: value.round())),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(context.formatClock(position)),
-              Text(context.formatClock(duration)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SmallAction extends StatelessWidget {
-  const _SmallAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => ActionChip(
-    avatar: Icon(icon, size: 17),
-    label: Text(label),
-    onPressed: onTap,
-  );
-}
-
-/// The reply to a question: a sentence, and a way back to recording.
-///
-/// Deliberately has no confirm button and no task picker. A question changed
-/// nothing, so offering either would invite the engineer to approve something
-/// that does not exist — the confusion this whole change exists to remove.
-class _AnswerCard extends StatelessWidget {
-  const _AnswerCard({
-    required this.answer,
+class _ReportDraftCard extends StatelessWidget {
+  const _ReportDraftCard({
+    required this.document,
+    required this.savedReportId,
+    required this.saving,
+    required this.downloading,
+    required this.onSave,
+    required this.onDownloadWord,
     required this.onDone,
-    this.language = '',
   });
 
-  final VoiceAnswer answer;
-
-  /// The language the backend answered in. Empty falls back to the interface
-  /// language, which is what an older backend leaves us with.
-  final String language;
+  final Map<String, dynamic> document;
+  final String? savedReportId;
+  final bool saving;
+  final bool downloading;
+  final VoidCallback onSave;
+  final VoidCallback onDownloadWord;
   final VoidCallback onDone;
 
+  List<Widget> _block(Map<String, dynamic> block) {
+    const body = TextStyle(fontSize: 14, height: 1.5);
+    final type = '${block['type'] ?? 'paragraph'}';
+    final text = '${block['text'] ?? ''}'.trim();
+    final items = (block['items'] as List? ?? const []).map((e) => '$e').toList();
+    final headers = (block['headers'] as List? ?? const []).map((e) => '$e').toList();
+    final rows = (block['rows'] as List? ?? const [])
+        .map((row) => (row as List).map((e) => '$e').toList())
+        .toList();
+    return [
+      if (text.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            text,
+            style: type == 'note'
+                ? body.copyWith(fontStyle: FontStyle.italic, color: AppColors.mutedForeground)
+                : body,
+          ),
+        ),
+      for (var i = 0; i < items.length; i++)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 6, bottom: 3),
+          child: Text(
+            '${type == 'numbered_list' ? '${i + 1}.' : '•'} ${items[i]}',
+            style: body,
+          ),
+        ),
+      if (rows.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            [
+              if (headers.isNotEmpty) headers.join(' | '),
+              ...rows.map((row) => row.join(' | ')),
+            ].join('\n'),
+            style: body,
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final spoken = language.isNotEmpty
-        ? language
-        : Localizations.localeOf(context).languageCode;
+    final rtl = '${document['direction']}' == 'rtl' || '${document['language']}' == 'ar';
+    final sections = (document['sections'] as List? ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final saved = savedReportId != null;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -898,35 +668,88 @@ class _AnswerCard extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.info_outline_rounded, size: 20),
+              const Icon(Icons.description_outlined, size: 20, color: AppColors.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  context.l10n.voiceAnswerTitle,
+                  context.l10n.voiceReportDraftTitle,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            answer.textFor(spoken),
-            textDirection: spoken.startsWith('ar')
-                ? TextDirection.rtl
-                : TextDirection.ltr,
-            style: const TextStyle(fontSize: 15, height: 1.5),
-          ),
-          const SizedBox(height: 16),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton(
-              onPressed: onDone,
-              child: Text(context.l10n.voiceAskSomethingElse),
+          Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${document['title'] ?? ''}',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                if ('${document['subtitle'] ?? ''}'.trim().isNotEmpty &&
+                    document['subtitle'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '${document['subtitle']}',
+                      style: const TextStyle(color: AppColors.mutedForeground),
+                    ),
+                  ),
+                for (final section in sections) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '${section['heading'] ?? ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final block in (section['blocks'] as List? ?? const []))
+                    ..._block(Map<String, dynamic>.from(block as Map)),
+                ],
+              ],
             ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            saved ? context.l10n.voiceReportSavedHint : context.l10n.voiceReportAddMoreHint,
+            style: const TextStyle(fontSize: 12, color: AppColors.mutedForeground),
+          ),
+          const SizedBox(height: 12),
+          if (!saved)
+            FilledButton.icon(
+              onPressed: saving ? null : onSave,
+              icon: saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.save_alt_rounded),
+              label: Text(context.l10n.voiceReportSave),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            )
+          else
+            FilledButton.icon(
+              onPressed: downloading ? null : onDownloadWord,
+              icon: downloading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.download_rounded),
+              label: Text(context.l10n.voiceReportDownloadWord),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            ),
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: saving || downloading ? null : onDone,
+            child: Text(saved ? context.l10n.voiceReportNewUpdate : context.l10n.voiceReportDiscard),
           ),
         ],
       ),
@@ -945,12 +768,8 @@ class _ClarificationCard extends StatefulWidget {
 
   final VoiceClarificationItem clarification;
 
-  /// The language the question was asked in — the speaker's, not the app's.
   final String language;
 
-  /// True while the answer is being interpreted. An answer to "ما فهمت قصدك"
-  /// is re-read together with the original request, which takes a moment; with
-  /// no indication of that the screen looks like it swallowed the answer.
   final bool busy;
   final Future<void> Function(String, String) onAnswer;
   final VoidCallback onCancel;
@@ -979,10 +798,6 @@ class _ClarificationCardState extends State<_ClarificationCard> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The heading and controls come from the catalogue; the *question* is
-        // content the server produced, and it is shown once, in the language
-        // that was spoken. Both halves used to be stacked one above the other,
-        // which turned a single spoken question into a bilingual form.
         Text(
           context.l10n.voiceClarificationTitle,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -1020,8 +835,6 @@ class _ClarificationCardState extends State<_ClarificationCard> {
         const SizedBox(height: 12),
         TextField(
           controller: _controller,
-          // No forced direction: the person answers in whichever language
-          // they are working in, and the field follows the keyboard.
           keyboardType: widget.clarification.expectedAnswerType == 'NUMBER'
               ? TextInputType.number
               : TextInputType.text,
@@ -1080,23 +893,6 @@ class _AnalysisReviewCard extends StatefulWidget {
   State<_AnalysisReviewCard> createState() => _AnalysisReviewCardState();
 }
 
-/// The review list, keyed by draft id throughout.
-///
-/// Selection and edits used to be parallel `List`s indexed by position in
-/// `result.suggestedActions`, built once in `initState` with `late final`.
-/// Two consequences, both real:
-///
-///   * the state outlived the analysis it was built from — a retry or a
-///     clarification answer replaces `widget.analysis`, but `initState` does
-///     not run again for a reused `State`, so the lists described the *old*
-///     analysis while the build method read the new one;
-///   * positions were then handed to the confirm call, which used them to
-///     subscript a *different* list (the server's drafts).
-///
-/// Maps keyed by `draft.id` remove both failure modes: an entry either
-/// belongs to a draft that still exists or it is dropped, and nothing is ever
-/// addressed by where it happens to sit. `didUpdateWidget` reconciles the
-/// maps when the analysis is replaced.
 class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
   final Map<String, bool> _selected = {};
   final Map<String, TextEditingController> _editors = {};
@@ -1116,8 +912,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
     if (!identical(oldWidget.analysis, widget.analysis)) _sync();
   }
 
-  /// Brings the maps in line with the current drafts: new drafts default to
-  /// selected, drafts that disappeared release their controller.
   void _sync() {
     final live = {for (final draft in _drafts) draft.id};
     for (final id in _editors.keys.toList()) {
@@ -1143,13 +937,10 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
     return value?.toString() ?? '';
   }
 
-  /// The model's stated reason for a draft, matched by the server-supplied
-  /// sequence rather than by list position.
   String? _reasonFor(VoiceActionDraftItem draft) {
     final suggestions = widget.analysis.result?.suggestedActions ?? const [];
     if (draft.sequence < 0 || draft.sequence >= suggestions.length) return null;
     final suggestion = suggestions[draft.sequence];
-    // Only trust the pairing when the two agree on what the action is.
     return suggestion.type == draft.actionType ? suggestion.reason : null;
   }
 
@@ -1198,8 +989,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          // The transcript and the summary are content, shown exactly as
-          // produced; only the section labels around them are translated.
           _section(context.l10n.voiceTranscript, analysis.rawTranscript ?? ''),
           _section(context.l10n.voiceAiSummary, result.summary),
           _section(
@@ -1239,9 +1028,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
             ),
           ),
           const SizedBox(height: 8),
-          // Rendered from the *drafts*, because a draft is the thing that
-          // actually executes. The model's suggestion list is used only for
-          // the human-readable reason, paired by sequence.
           if (_drafts.isEmpty)
             Text(context.l10n.voiceNoSafeAction)
           else
@@ -1249,8 +1035,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
               final selected = _selected[draft.id] ?? false;
               final reason = _reasonFor(draft);
               return Card(
-                // Keyed by draft id so Flutter never recycles one action's
-                // field state onto another when the list changes.
                 key: ValueKey(draft.id),
                 margin: const EdgeInsets.only(bottom: 10),
                 child: Padding(
@@ -1355,7 +1139,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
     ),
   );
 
-  /// Which selected drafts exist, in the server's own order.
   List<VoiceActionDraftItem> get _selectedDrafts =>
       [for (final draft in _drafts) if (_selected[draft.id] ?? false) draft];
 
@@ -1370,8 +1153,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
         payload.containsKey('summaryText');
   }
 
-  /// The confirmation request: one entry per selected draft, addressed by
-  /// draft id. No positions cross this boundary.
   List<VoiceDraftConfirmation> _confirmedActions() => [
     for (final draft in _selectedDrafts)
       VoiceDraftConfirmation(
@@ -1381,10 +1162,6 @@ class _AnalysisReviewCardState extends State<_AnalysisReviewCard> {
       ),
   ];
 
-  /// The draft's payload with the one user-editable value applied.
-  ///
-  /// Starts from the draft's own payload — never from another action's — so
-  /// an edit cannot carry fields across actions.
   Map<String, dynamic> _editedPayload(
     VoiceActionDraftItem draft,
     String value,
@@ -1430,13 +1207,6 @@ class _SafetyNotice extends StatelessWidget {
   );
 }
 
-/// The result of a confirmation, stated honestly.
-///
-/// The affirmative treatment — verified shield, verdant tone — is bound to
-/// [VoiceOutcome.isAffirmative], which is true only when every confirmed
-/// action actually executed. A partial run is amber and a total failure is
-/// red, and both list what did not happen and why. The previous dialog used
-/// the green shield unconditionally.
 class _OutcomeDialog extends StatelessWidget {
   const _OutcomeDialog({required this.results});
 
@@ -1501,7 +1271,6 @@ class _OutcomeDialog extends StatelessWidget {
   }
 }
 
-/// One action and what became of it.
 class _OutcomeRow extends StatelessWidget {
   const _OutcomeRow({required this.result});
 
@@ -1539,9 +1308,6 @@ class _OutcomeRow extends StatelessWidget {
                     : l10n.voiceOutcomeNotExecuted,
                 style: TextStyle(color: tone, fontSize: 12),
               ),
-              // What actually happened, in the language it was asked in. Sent
-              // by the server only after the operation returned, so it can
-              // never claim something that did not happen.
               if (result.outcomeText != null) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -1563,3 +1329,384 @@ class _OutcomeRow extends StatelessWidget {
     );
   }
 }
+
+enum _EntryKind { userVoice, userText, assistant }
+
+class _ChatEntry {
+  _ChatEntry.userVoice(this.duration)
+      : kind = _EntryKind.userVoice,
+        text = '',
+        seed = DateTime.now().millisecond;
+  _ChatEntry.userText(this.text)
+      : kind = _EntryKind.userText,
+        duration = Duration.zero,
+        seed = 0;
+  _ChatEntry.assistant(VoiceAnalysis this.analysis)
+      : kind = _EntryKind.assistant,
+        text = '',
+        duration = Duration.zero,
+        seed = 0;
+
+  final _EntryKind kind;
+  final Duration duration;
+  final int seed;
+
+  String text;
+  VoiceAnalysis? analysis;
+}
+
+const _bubbleRadius = 16.0;
+
+class _AssistantBubble extends StatelessWidget {
+  const _AssistantBubble({required this.text, this.error = false, this.action});
+  final String text;
+  final bool error;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: error ? AppColors.stateOverdueWash : Colors.white,
+          border: Border.all(color: AppColors.border),
+          borderRadius: const BorderRadiusDirectional.only(
+            topStart: Radius.circular(4),
+            topEnd: Radius.circular(_bubbleRadius),
+            bottomStart: Radius.circular(_bubbleRadius),
+            bottomEnd: Radius.circular(_bubbleRadius),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              textDirection: _directionOf(text),
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.45,
+                color: error ? AppColors.destructive : AppColors.foreground,
+              ),
+            ),
+            if (action != null) action!,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _UserTextBubble extends StatelessWidget {
+  const _UserTextBubble({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerEnd,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: const BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: Radius.circular(_bubbleRadius),
+            topEnd: Radius.circular(4),
+            bottomStart: Radius.circular(_bubbleRadius),
+            bottomEnd: Radius.circular(_bubbleRadius),
+          ),
+        ),
+        child: Text(
+          text,
+          textDirection: _directionOf(text),
+          style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45),
+        ),
+      ),
+    ),
+  );
+}
+
+class _VoiceNoteBubble extends StatelessWidget {
+  const _VoiceNoteBubble({
+    required this.duration,
+    required this.transcript,
+    required this.seed,
+  });
+  final Duration duration;
+  final String transcript;
+  final int seed;
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = duration.inSeconds < 1 ? 1 : duration.inSeconds;
+    final label = '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          decoration: const BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadiusDirectional.only(
+              topStart: Radius.circular(_bubbleRadius),
+              topEnd: Radius.circular(4),
+              bottomStart: Radius.circular(_bubbleRadius),
+              bottomEnd: Radius.circular(_bubbleRadius),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Colors.white24,
+                    child: Icon(Icons.mic_rounded, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 8),
+                  for (var i = 0; i < 26; i++)
+                    Container(
+                      width: 3,
+                      height: 6.0 + ((i * 7 + seed) % 13) * 1.6,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.white70,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ],
+              ),
+              if (transcript.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  transcript,
+                  textDirection: _directionOf(transcript),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TypingBubble extends StatefulWidget {
+  const _TypingBubble({required this.label});
+  final String label;
+
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(_bubbleRadius),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (_, __) => Row(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.mutedForeground.withValues(
+                        alpha: .3 + .7 * (((_controller.value * 3 - i) % 3) < 1 ? 1 : 0),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            widget.label,
+            style: const TextStyle(fontSize: 13, color: AppColors.mutedForeground),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.controller,
+    required this.recording,
+    required this.recordingDuration,
+    required this.busy,
+    required this.hint,
+    required this.recordingLabel,
+    required this.onChanged,
+    required this.onSendText,
+    required this.onMicTap,
+    required this.onStopAndSend,
+    required this.onCancelRecording,
+    this.onHoldStart,
+    this.onHoldEnd,
+  });
+
+  final TextEditingController controller;
+  final bool recording;
+  final Duration recordingDuration;
+  final bool busy;
+  final String hint;
+  final String recordingLabel;
+  final VoidCallback onChanged;
+  final VoidCallback onSendText;
+  final VoidCallback onMicTap;
+  final VoidCallback onStopAndSend;
+  final VoidCallback onCancelRecording;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasText = controller.text.trim().isNotEmpty;
+    final seconds = recordingDuration.inSeconds;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: recording
+              ? Row(
+                  children: [
+                    IconButton(
+                      onPressed: onCancelRecording,
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.destructive),
+                    ),
+                    const Icon(Icons.fiber_manual_record, color: AppColors.destructive, size: 14),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        recordingLabel,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.mutedForeground, fontSize: 13),
+                      ),
+                    ),
+                    _RoundButton(icon: Icons.send_rounded, onTap: onStopAndSend),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        enabled: !busy,
+                        minLines: 1,
+                        maxLines: 5,
+                        textInputAction: TextInputAction.newline,
+                        onChanged: (_) => onChanged(),
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          filled: true,
+                          fillColor: AppColors.well,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: const BorderSide(color: AppColors.ring),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (hasText)
+                      _RoundButton(icon: Icons.send_rounded, onTap: busy ? null : onSendText)
+                    else
+                      GestureDetector(
+                        onLongPressStart: busy || onHoldStart == null ? null : (_) => onHoldStart!(),
+                        onLongPressEnd: busy || onHoldEnd == null ? null : (_) => onHoldEnd!(),
+                        child: _RoundButton(icon: Icons.mic_rounded, onTap: busy ? null : onMicTap),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({required this.icon, required this.onTap});
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: onTap == null ? AppColors.borderStrong : AppColors.primary,
+    shape: const CircleBorder(),
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Icon(icon, color: Colors.white, size: 22),
+      ),
+    ),
+  );
+}
+
+TextDirection _directionOf(String text) =>
+    RegExp(r'[؀-ۿ]').hasMatch(text) ? TextDirection.rtl : TextDirection.ltr;
+
+String _reportLanguage(BuildContext context) =>
+    Localizations.localeOf(context).languageCode.startsWith('ar') ? 'ar' : 'en';

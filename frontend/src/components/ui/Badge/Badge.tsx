@@ -17,9 +17,6 @@ interface BadgeProps {
   className?: string;
 }
 
-/* Every variant is a status chip from the shared vocabulary: square, edged in
-   its own colour, with a leading square so the state does not rest on hue
-   alone. `primary` is the one non-status tag — a solid steel label. */
 const variantClasses: Record<BadgeVariant, string> = {
   success: "badge-success",
   warning: "badge-warning",

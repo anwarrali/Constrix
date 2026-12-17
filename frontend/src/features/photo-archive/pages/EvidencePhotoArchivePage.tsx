@@ -1,3 +1,5 @@
+import { localizeServerText } from "../../../i18n/serverText";
+import i18next from "i18next";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { useCallback, useEffect, useState } from "react";
 import { formatDate, formatDateTime } from "../../../utils/dates";
@@ -25,14 +27,17 @@ import { AuthedImage } from "../../../components/shared/AuthedImage";
 const directions = ["FRONT", "BACK", "LEFT", "RIGHT", "TOP", "DETAIL", "OTHER"];
 const statuses = ["SUBMITTED", "VERIFIED", "REJECTED"];
 
+const categoryLabel = (category: { code?: string; name: string; isSystem?: boolean }) =>
+  category.isSystem && category.code
+    ? i18next.t(`evidenceArchive.category.${category.code}`, { defaultValue: category.name })
+    : category.name;
+
 export const EvidencePhotoArchivePage = () => {
   const { t } = useTranslation();
   const params = useParams<{ projectId?: string; id?: string }>();
   const workspace = useProjectWorkspace();
   const projectId = params.projectId || params.id || workspace.projectId;
   const { hasCapability } = useRole();
-  // Managing evidence categories is project setup; the server asks for
-  // `project.manage_members` on the project.
   const canManage = hasCapability("project.manage_members");
   const [categories, setCategories] = useState<PhotoCategory[]>([]);
   const [items, setItems] = useState<EvidencePhotoArchiveItem[]>([]);
@@ -133,7 +138,7 @@ export const EvidencePhotoArchivePage = () => {
       </div>
     </Card>
 
-    {error && <Card className="border-destructive/30 text-destructive">{error}</Card>}
+    {error && <Card className="border-destructive/30 text-destructive">{localizeServerText(error, i18next.language)}</Card>}
     <div className="flex justify-between text-sm text-muted-foreground">
       <span>{total} evidence photo{total === 1 ? "" : "s"}</span>
       {loading && <span>{t("photoArchive.loading")}</span>}
@@ -152,7 +157,7 @@ export const EvidencePhotoArchivePage = () => {
             </Badge>
           </div>
           <div className="flex flex-wrap gap-1">
-            {photo.categories.map((category) => <Badge key={category.id} size="sm" variant="info">{category.name}</Badge>)}
+            {photo.categories.map((category) => <Badge key={category.id} size="sm" variant="info">{categoryLabel(category)}</Badge>)}
             {!photo.categories.length && <span className="text-xs text-muted-foreground">{t("photoArchive.uncategorized")}</span>}
           </div>
           <p className="text-xs text-muted-foreground">
@@ -194,11 +199,11 @@ export const EvidencePhotoArchivePage = () => {
     <Modal isOpen={showManage} onClose={() => setShowManage(false)} title={t("photoArchive.project_photo_categories")} size="lg">
       <div className="flex gap-2">
         <Input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder={t("photoArchive.new_project_category_e_g_waterproofing")} />
-        <Button disabled={categoryName.trim().length < 2} onClick={createCategory}>Add</Button>
+        <Button disabled={categoryName.trim().length < 2} onClick={createCategory}>{t("common.add")}</Button>
       </div>
       <div className="mt-4 max-h-96 space-y-2 overflow-y-auto">
         {categories.map((category) => <div key={category.id} className="flex items-center justify-between rounded border p-3">
-          <div><p className="font-medium">{category.name}</p><p className="text-xs text-muted-foreground">{category.isSystem ? "System category" : "Project category"} · {category.active ? "Active" : "Inactive"}</p></div>
+          <div><p className="font-medium">{categoryLabel(category)}</p><p className="text-xs text-muted-foreground">{category.isSystem ? i18next.t("evidenceArchive.systemCategory") : i18next.t("evidenceArchive.projectCategory")} · {category.active ? i18next.t("userStatus.active") : i18next.t("userStatus.inactive")}</p></div>
           {!category.isSystem && category.active && <Button size="sm" variant="outline" onClick={() => deactivate(category)}>{t("photoArchive.deactivate")}</Button>}
         </div>)}
       </div>

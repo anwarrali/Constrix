@@ -1,9 +1,3 @@
-"""Regression tests for the QA pass of 2026-10-17.
-
-Each section names the defect it covers and the evidence it was reproduced
-from (database rows and request logs of the live QA project).
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -30,10 +24,6 @@ from tests.test_task_update_reliability import (  # noqa: F401 - pytest fixtures
 )
 
 
-# `GET /tasks/project/{id}` accepted no query parameters, so the project Tasks
-# page's filters were dropped and every task came back whatever was selected.
-
-
 def _seed_tasks(client, db, site):
     headers = _auth(client, site["manager"])
     plan = [
@@ -49,8 +39,6 @@ def _seed_tasks(client, db, site):
         assert created.status_code == 200, created.text
         ids[name] = created.json()["id"]
         db.query(Task).filter(Task.id == ids[name]).update({Task.status: TaskStatus(status)}, synchronize_session=False)
-        # Committed before the next API call: an open row lock here would make
-        # the API's critical-path refresh wait on this session forever.
         db.commit()
     return headers, ids
 
@@ -94,10 +82,6 @@ def test_filtered_results_follow_a_data_change(client, db, site):
     db.commit()
     assert "Excavation" in _listed(client, headers, site["project"].id, status="under_review")
     assert _listed(client, headers, site["project"].id, status="todo") == set()
-
-
-# Re-saving an issue draft validated its target against the *task* list and
-# failed with "Selected task is outside the allowed task list".
 
 
 def _voice_command(db, site, *, status=VoiceAnalysisStatus.READY_FOR_CONFIRMATION):
@@ -146,7 +130,7 @@ def test_a_standalone_issue_draft_can_be_resaved_without_a_task(db, site, voice_
     ))
     assert updated.target_entity_type == "ISSUE"
     assert updated.target_entity_id == issue.id
-    assert db.get(Issue, issue.id).task_id is None  # nobody invented a task link
+    assert db.get(Issue, issue.id).task_id is None
 
 
 def test_an_issue_draft_cannot_be_pointed_at_a_task(db, client, site, voice_cleanup):
@@ -170,10 +154,6 @@ def test_another_projects_issue_cannot_be_targeted(db, site, voice_cleanup):
             target_id=uuid.uuid4(), payload={}, row_version=command.row_version,
         ))
     assert refused.value.status_code == 422
-
-
-# Seen live: START_TASK rejected for the manager, UPDATE_TASK_PROGRESS then
-# committed — a task at 30% its engineer had never started.
 
 
 def test_a_refused_step_stops_the_later_steps_on_the_same_record(db, site, monkeypatch, voice_cleanup):
@@ -209,12 +189,9 @@ def test_a_refused_step_stops_the_later_steps_on_the_same_record(db, site, monke
     results = voice_rules_engine.VoiceRulesEngine().execute(db, command=command, actor=site["manager"])
     statuses = [item.get("status") for item in results]
     assert "REJECTED" in statuses and "SKIPPED" in statuses
-    # The progress on the refused task never ran; the unrelated one did.
     assert executed == [("UPDATE_TASK_PROGRESS", other)]
     db.expire_all()
     assert db.get(VoiceAnalysis, command.id).status == VoiceAnalysisStatus.PARTIALLY_EXECUTED
-
-
 
 
 def _agents(client, user, project_id):
@@ -232,9 +209,6 @@ def test_an_engineer_without_the_permission_cannot_reach_the_agents_api(client, 
 
 
 def test_the_project_manager_holds_the_agents_page_by_role(client, db, site):
-    # Changed 2026-12-02: agent findings are addressed to the project manager,
-    # so the role carries `agents.view`. It is still an ordinary grant: a
-    # per-person denial closes the page again.
     assert _agents(client, site["manager"], site["project"].id).status_code == 200
     deny = UserPermissionOverride(user_id=site["manager"].id, project_id=None,
                                   permission_code="agents.view", allowed=False)
@@ -268,12 +242,8 @@ def test_the_permission_is_in_the_catalogue_and_on_the_administrator_template():
 
     assert "agents.view" in BY_CODE
     holders = {template.code for template in TEMPLATES if "agents.view" in template.permissions()}
-    # Project managers since 2026-12-02: findings are addressed to them.
     assert holders == {"org_admin", "project_manager"}
 
-
-# The server transcribes and interprets without a locale hint; these pin that,
-# and the reply-language rule, with deterministic transcripts.
 
 MIXED = "حلينا مشكلة في الـ structure elements، وبدي أعدل عليها."
 
@@ -302,7 +272,7 @@ def test_transcription_sends_no_language_hint():
     m4a = b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 64
     result = TranscriptionService(client=client).transcribe(filename="voice.m4a", content_type="audio/mp4", content=m4a)
     assert result.transcript == MIXED
-    assert "language" not in captured  # never pinned to the UI's language
+    assert "language" not in captured
     assert "mixed Arabic-English" in captured["prompt"]
 
 
@@ -311,13 +281,6 @@ def test_the_interpretation_prompt_keeps_english_terms_and_identifiers():
     assert "MIXED LANGUAGE" in prompt
     assert "do NOT translate" in prompt
     assert "TSK-001" in prompt
-
-
-# The Office Administrator held `platform.view_all_projects`, which opened every
-# project's work, plus every execution permission. It now opens the registry —
-# list, details, team, parties — and the work only on projects they are on.
-# Office leadership keeps working everywhere through
-# `platform.work_in_all_projects`.
 
 
 @pytest.fixture()
@@ -371,7 +334,6 @@ def test_the_interface_is_told_only_the_registry_side_on_such_a_project(client, 
                        params={"project_id": str(site["project"].id)}).json()
     assert "project.manage_members" in codes and "project.manage_parties" in codes
     assert "task.view" not in codes and "document.view" not in codes and "ifc.view" not in codes
-    # Office-wide administration is untouched.
     assert "platform.manage_users" in codes
 
 

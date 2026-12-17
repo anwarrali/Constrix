@@ -16,20 +16,12 @@ class StepUpRequest(CamelModel):
 
 
 class StepUpChallengeOut(CamelModel):
-    """Everything the client needs to render the dialog — and nothing secret.
-
-    There is no field here that reveals the code, the delivery address, or
-    whether the account exists; the caller is already authenticated, so the
-    challenge is always for themselves.
-    """
     purpose: str
     label: str
     expires_at: datetime
     max_attempts: int
     resend_after_seconds: int
     delivered: bool
-    #: Present only when OTP_DEV_ECHO_ENABLED is explicitly turned on, which
-    #: it must never be outside local development.
     dev_code: Optional[str] = None
 
 

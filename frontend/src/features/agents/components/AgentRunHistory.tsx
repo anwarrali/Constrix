@@ -6,20 +6,6 @@ import { Card } from "../../../components/ui/Card";
 import { timeAgo } from "../../../utils/date";
 import type { AgentRunRecord } from "../../../types/agent";
 
-/**
- * The run log: what ran, why, what it looked at, and what it produced.
- *
- * The tool calls are shown, collapsed, because they are the whole basis on
- * which a finding can be judged. An agent that reports "nothing found" having
- * been refused every tool it asked for has not found nothing — it could not
- * look, and only the call list distinguishes the two.
- *
- * Trigger is rendered as a distinct thing from status for the same reason the
- * backend records them separately: a run the system started on a project
- * manager's authority is a different claim from one that person asked for, and
- * a log that blurred them would misattribute every automatic finding.
- */
-
 const STATUS_VARIANT: Record<string, "success" | "danger" | "neutral"> = {
   SUCCEEDED: "success",
   FAILED: "danger",

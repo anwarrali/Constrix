@@ -1,8 +1,3 @@
-"""finalize supported roles and project team assignments
-
-Revision ID: n15c8a3eb7d20
-Revises: m14b7f2da9c01
-"""
 from alembic import op
 import sqlalchemy as sa
 
@@ -17,15 +12,12 @@ def upgrade() -> None:
     op.add_column("project_members", sa.Column("project_discipline", sa.String(30), nullable=True))
     op.add_column("project_members", sa.Column("project_notes", sa.Text(), nullable=True))
 
-    # Replace the discipline enum so ARCHITECTURAL is terminology, not a role.
     op.execute("ALTER TABLE engineer_profiles ALTER COLUMN discipline TYPE VARCHAR(30) USING discipline::text")
     op.execute("UPDATE engineer_profiles SET discipline = 'ARCHITECTURAL' WHERE discipline = 'ARCHITECT'")
     op.execute("DROP TYPE engineer_discipline")
     op.execute("CREATE TYPE engineer_discipline AS ENUM ('ARCHITECTURAL','CIVIL','ELECTRICAL','MECHANICAL')")
     op.execute("ALTER TABLE engineer_profiles ALTER COLUMN discipline TYPE engineer_discipline USING discipline::engineer_discipline")
 
-    # Convert both role columns to text while legacy values are mapped.  No
-    # users, memberships, tasks, or legacy company-profile rows are deleted.
     op.execute("ALTER TABLE users ALTER COLUMN role TYPE VARCHAR(40) USING role::text")
     op.execute("ALTER TABLE project_members ALTER COLUMN role_on_project TYPE VARCHAR(40) USING role_on_project::text")
 

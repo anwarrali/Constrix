@@ -1,10 +1,3 @@
-"""add immutable site report template language
-
-Revision ID: l9c6d1f4a803
-Revises: k8b5c0e3f792
-Create Date: 2026-11-13
-"""
-
 from alembic import op
 import sqlalchemy as sa
 

@@ -1,26 +1,3 @@
-"""`company_id` is directory scoping (which company a person belongs to, used
-by app.api.users to scope the user list and by app.api.company for
-`/company/settings`), not a project-visibility boundary — and it must not be
-used as one, because cross-company collaboration on one project is how this
-app is actually modelled, not an edge case.
-
-Evidence, not invention: app.db.seed_demo seeds a single project owned by one
-company ("Al-Nour Developments") whose Main Contractor engineers belong to a
-second company ("Al-Nour General Contracting") and whose reviewing
-consultants belong to a third ("Horizon Design Consultants") — joined to the
-project only through `ProjectMember`, with different `company_id` values
-throughout. `app.core.deps.accessible_project_ids` / `user_has_project_access`
-and `app.api.dashboard.get_dashboard_stats` already grant these members
-access with no `company_id` filter anywhere in the chain; only
-`app.api.projects._scoped_projects_query` additionally AND-filtered on
-`Project.company_id == current_user.company_id`, which — for every one of
-those contractor/consultant members, whose own `company_id` differs from the
-project's owning company — silently removed the project from their own
-project list even though every other endpoint already let them into it.
-This pins the fix: no `company_id` filter in `_scoped_projects_query` either,
-bringing all three access paths into agreement.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -84,16 +61,9 @@ def world(db):
     people = {
         "admin": user("CoAdmin", "org_admin", owner_co),
         "owner": user("CoOwner", "client_representative", owner_co),
-        # Same-company contractor engineer: the case that already worked.
         "same_company_engineer": user("CoSameEngineer", "contractor_representative", owner_co),
-        # Cross-company contractor engineer, exactly the seeded-demo shape:
-        # project member, but a different company than the project's owner.
         "cross_company_engineer": user("CoCrossEngineer", "contractor_representative", contractor_co),
-        # No company at all — company_id is nullable; must not crash or be
-        # treated as "belongs to every company".
         "no_company_engineer": user("CoNoCompanyEngineer", "contractor_representative", None),
-        # A different company's engineer who is NOT a member of this project —
-        # must still be excluded, by membership, same as before this fix.
         "unrelated_outsider": user("CoOutsider", "contractor_representative", unrelated_co),
     }
     db.flush()
@@ -125,8 +95,6 @@ def test_a_same_company_member_sees_the_project(db, world):
 
 
 def test_a_cross_company_member_still_sees_the_project(db, world):
-    """The bug this fix closes: membership used to lose to a company_id
-    mismatch even though the person is genuinely assigned to the project."""
     assert world["project"].id in _visible_ids(db, world["cross_company_engineer"])
 
 
@@ -135,8 +103,6 @@ def test_a_member_with_no_company_sees_the_project(db, world):
 
 
 def test_a_non_member_from_an_unrelated_company_does_not_see_it(db, world):
-    """Membership, not company, is still the boundary — this must not have
-    become a blanket cross-company opt-in."""
     assert world["project"].id not in _visible_ids(db, world["unrelated_outsider"])
 
 
@@ -145,9 +111,6 @@ def test_an_administrator_sees_it_regardless_of_company(db, world):
 
 
 def test_project_list_agrees_with_direct_project_access(db, world):
-    """No divergence between the list endpoint and the direct-access check
-    for the same person/project — the inconsistency this whole fix exists to
-    remove."""
     from app.core.deps import user_has_project_access
 
     for key in ("same_company_engineer", "cross_company_engineer", "no_company_engineer"):

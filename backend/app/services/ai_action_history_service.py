@@ -31,9 +31,6 @@ TASK_ACTIONS = {
     SuggestedActionType.SUBMIT_TASK_FOR_REVIEW,
     SuggestedActionType.PREPARE_CONSULTANT_REVIEW,
     SuggestedActionType.ADD_TASK_NOTE,
-    # The v3 task capabilities. They belong here for the same reason the
-    # others do: the history is only useful if it recorded the task's state on
-    # both sides of the change.
     SuggestedActionType.UPDATE_TASK_SCHEDULE,
     SuggestedActionType.UPDATE_TASK_ASSIGNMENT,
     SuggestedActionType.UPDATE_TASK_PRIORITY,
@@ -191,12 +188,7 @@ def revert_action(
     if not user_has_project_access(db, actor, action.project_id):
         raise HTTPException(status_code=403, detail="Project access is required")
     project = db.get(Project, action.project_id)
-    # The id comparison already implies the role — see `project_manager_id`
-    # validation in app.api.projects.
     is_pm = bool(project and project.project_manager_id == actor.id)
-    # Reverting somebody else's AI-assisted action is acting on an AI finding,
-    # which `ai.review_insight` names — and which is `office_only`, so no
-    # external participant reverts the office's work.
     if actor.id != action.actor_user_id and not is_pm and not has_permission(
         db, actor, "ai.review_insight", action.project_id
     ):

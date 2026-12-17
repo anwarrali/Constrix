@@ -1,15 +1,3 @@
-"""The pipeline end to end, through the real endpoints and the real database.
-
-`test_ingestion_classification.py` and `test_ingestion_archives.py` pin the
-rules in isolation. This checks the wiring: that a file uploaded the way the
-application actually uploads one is stored, classified, processed, settled and
-readable, and that every refusal reaches the caller as the right status code.
-
-Storage is redirected to a temporary directory, and background processing is
-switched off so an upload settles before the call returns — the assertions are
-about *what* the pipeline produces, not about when.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -45,7 +33,6 @@ IFC_SOURCE = (
 )
 
 
-
 @pytest.fixture()
 def db():
     session = SessionLocal()
@@ -66,8 +53,6 @@ def world(db, tmp_path, monkeypatch):
     suffix = uuid4().hex[:10]
     private = tmp_path / "private"
     private.mkdir()
-    # `monkeypatch.setenv` as well as `setattr`: a spawned child re-imports
-    # `app.core.config` and would otherwise look in the default directory.
     monkeypatch.setattr(settings, "PRIVATE_UPLOAD_DIR", str(private))
     monkeypatch.setenv("PRIVATE_UPLOAD_DIR", str(private))
     monkeypatch.setattr(settings, "INGESTION_ENABLED", True)
@@ -136,13 +121,6 @@ def upload(db, world, *, filename, content, mime, project=None, user=None):
 
 
 def _drain(response) -> bytes:
-    """Collect a StreamingResponse's body.
-
-    Starlette wraps a sync generator in `iterate_in_threadpool`, so
-    `body_iterator` is an *async* iterator even though the endpoint yields
-    synchronously.
-    """
-
     async def collect():
         return b"".join([chunk async for chunk in response.body_iterator])
 
@@ -182,7 +160,6 @@ def xlsx_bytes(sheets):
         archive.writestr("xl/workbook.xml",
                          f'<?xml version="1.0"?><workbook><sheets>{entries}</sheets></workbook>')
     return buffer.getvalue()
-
 
 
 def test_a_pdf_is_stored_classified_and_processed_to_ready(db, world):
@@ -231,7 +208,6 @@ def real_xlsx_bytes():
 
 
 def test_a_workbook_gives_up_its_sheet_names_and_cell_values(db, world):
-    # XLSX gained a read-only cell reader for RAG (formulas are not evaluated).
     result = upload(db, world, filename="boq.xlsx", content=real_xlsx_bytes(),
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     assert result.status == state.READY
@@ -242,7 +218,6 @@ def test_a_workbook_gives_up_its_sheet_names_and_cell_values(db, world):
 
 
 def test_a_workbook_with_no_readable_cells_is_partial_not_ready(db, world):
-    # The bare skeleton has sheet names but no worksheet parts to read.
     result = upload(db, world, filename="boq.xlsx", content=xlsx_bytes(["Summary", "Concrete"]),
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     assert result.status != state.READY
@@ -279,7 +254,6 @@ def test_a_standalone_ifc_reads_its_header_and_points_at_the_ifc_workspace(db, w
     assert result.metadata_json["details"]["authoringApplication"] == "Revit 2025"
     assert result.status == state.PARTIAL
     assert "IFC" in result.metadata_json["details"]["nextStep"]
-
 
 
 def test_an_unsupported_type_is_refused_with_415_and_stores_nothing(db, world):
@@ -321,8 +295,6 @@ def test_the_feature_flag_closes_the_endpoint(db, world, monkeypatch):
     assert refusal.value.status_code == 503
 
 
-# --- Project isolation ------------------------------------------------------
-
 def test_a_stranger_cannot_upload_into_a_project(db, world):
     with pytest.raises(HTTPException) as refusal:
         upload(db, world, filename="a.pdf", content=pdf_bytes(world, ["a"]),
@@ -340,8 +312,6 @@ def test_a_stranger_cannot_list_a_projects_files(db, world):
 
 
 def test_a_file_cannot_be_read_through_another_projects_route(db, world):
-    """Membership of both projects must not make one project's file readable
-    through the other's URL — the check is the row's project, not the caller's."""
     mine = upload(db, world, filename="mine.pdf", content=pdf_bytes(world, ["mine"]),
                   mime="application/pdf")
     db.add(ProjectMember(project_id=world["other_project"].id, user_id=world["manager"].id, is_active=True))
@@ -363,7 +333,6 @@ def test_listing_returns_only_this_projects_files(db, world):
     )
     assert [item.original_filename for item in page.items] == ["ours.pdf"]
     assert page.total == 1
-
 
 
 def test_a_design_package_becomes_one_registered_file_per_member(db, world):
@@ -431,7 +400,6 @@ def test_an_archive_inside_a_package_is_stored_but_not_expanded(db, world):
     assert child.file_category == FileCategory.ZIP_PACKAGE.value
     assert child.status == state.PARTIAL
     assert child.error_code == "ARCHIVE_NESTING_LIMIT"
-    # The grandchild was never registered: nothing has `child` as a parent.
     assert db.query(IngestedFile).filter(IngestedFile.parent_file_id == child.id).count() == 0
 
 
@@ -443,7 +411,6 @@ def test_a_zip_bomb_fails_the_package(db, world, monkeypatch):
     assert package.error["code"] == "ARCHIVE_EXPANSION_LIMIT"
 
 
-
 def test_identical_bytes_are_recorded_as_a_duplicate_rather_than_refused(db, world):
     content = pdf_bytes(world, ["DRAWING REGISTER"])
     first = upload(db, world, filename="register.pdf", content=content, mime="application/pdf")
@@ -451,8 +418,6 @@ def test_identical_bytes_are_recorded_as_a_duplicate_rather_than_refused(db, wor
                     mime="application/pdf")
     assert second.duplicate_of_id == first.id
     assert first.duplicate_of_id is None
-    # Both are real files with their own storage, because a package
-    # legitimately ships the same sheet twice.
     assert second.id != first.id
     assert second.status == state.READY
 
@@ -508,7 +473,6 @@ def test_a_stranger_cannot_retry(db, world):
     assert refusal.value.status_code == 403
 
 
-
 def test_a_processor_that_raises_leaves_the_file_failed_and_not_stuck(db, world, monkeypatch):
     from app.services.ingestion import pipeline
 
@@ -523,19 +487,12 @@ def test_a_processor_that_raises_leaves_the_file_failed_and_not_stuck(db, world,
                     mime="application/pdf")
     assert result.status == state.FAILED
     assert result.error["code"] == "PROCESSING_FAILED"
-    # The internal detail is kept on the row for operators and never published.
     row = db.get(IngestedFile, result.id)
     assert "/srv/private/uploads/x" in row.error_message
     assert "/srv/private" not in str(result.error)
 
 
 def test_a_failed_file_can_be_retried_back_to_ready(db, world, monkeypatch):
-    """A transient failure is recoverable, and the retry clears the error.
-
-    The processor fails once and then behaves, rather than being unpatched
-    half-way: `monkeypatch.undo()` would also revert the fixture's storage
-    redirection, and the test would then pass or fail for the wrong reason.
-    """
     from app.services.ingestion import pipeline
 
     real_select = pipeline.registry.select
@@ -565,7 +522,6 @@ def test_a_failed_file_can_be_retried_back_to_ready(db, world, monkeypatch):
     assert retried.file.error is None
 
 
-
 def test_upload_constraints_tell_a_client_what_the_server_will_enforce(db, world):
     constraints = ingestion_api.upload_constraints(
         project_id=world["project"].id, db=db, current_user=world["manager"],
@@ -583,16 +539,11 @@ def test_a_download_streams_the_bytes_back_without_revealing_where_they_live(db,
         db=db, current_user=world["manager"],
     )
     assert response.headers["content-disposition"] == 'attachment; filename="plan.pdf"'
-    # Always octet-stream, never the file's own type: serving a caller-supplied
-    # content type is how a stored HTML or SVG file becomes stored XSS on the
-    # API's own origin.
     assert response.media_type == "application/octet-stream"
     assert _drain(response) == content
 
 
 def test_a_download_filename_cannot_inject_a_header(db, world):
-    """A carriage return in a filename would otherwise let an uploader append
-    headers of their choosing to every download of that file."""
     result = upload(db, world, filename='ev"il\r\nX-Injected: yes.pdf',
                     content=pdf_bytes(world, ["x"]), mime="application/pdf")
     response = ingestion_api.download_file(

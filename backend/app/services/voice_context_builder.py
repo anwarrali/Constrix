@@ -1,4 +1,3 @@
-"""Build the small, project-isolated context supplied to voice analysis."""
 from __future__ import annotations
 
 from datetime import date
@@ -19,15 +18,6 @@ class VoiceContextBuilder:
         self, db: Session, *, user: User, project_id, task_id=None, pending=None,
         pending_open_question: bool = False,
     ) -> dict:
-        """Assemble one analysis's context.
-
-        `pending` is the engineer's own unfinished request, when they have one.
-        It is included so the model can read a two-word utterance as the answer
-        to the question just asked — without it, "المهمة السادسة" is a fragment
-        that classifies as nothing. It carries only what was asked for and what
-        was already understood; never another user's work, and never anything
-        `authorized_voice_tasks` did not already allow.
-        """
         project = db.get(Project, project_id)
         tasks = authorized_voice_tasks(db, user, project_id)
         if task_id:
@@ -67,11 +57,6 @@ class VoiceContextBuilder:
             "assignmentTitle": item.assignment_title,
         } for item in members if item.user_id != user.id]
         milestones = db.query(Milestone).filter(Milestone.project_id == project_id).all()
-        # What this speaker may actually ask for, and the issues they might be
-        # talking about. Both are read from the platform rather than assumed:
-        # the capability list is permission-filtered, so the model is never
-        # shown an operation this person could not perform, and the issue list
-        # is what makes "المشكلة تبعت المواد" resolvable at all.
         capabilities = available_capabilities(db, user=user, project_id=project_id)
         issues = [
             {
@@ -106,15 +91,9 @@ class VoiceContextBuilder:
                     else None
                 ),
             },
-            # Permission-filtered, so proposing something outside it is the
-            # model contradicting its own instructions rather than the backend
-            # having to refuse an engineer who was never eligible.
             "allowedActionHandlers": [item.action.value for item in capabilities],
             "capabilityCatalogue": render_catalogue(capabilities),
             "issues": issues,
-            #: Today, so relative dates in the *prompt* ("الأسبوع الجاي") are
-            #: understood as relative to the right day. The arithmetic itself
-            #: is still done by `app.services.voice_dates`, never by the model.
             "today": date.today().isoformat(),
             "tasks": task_context,
             "milestones": [{

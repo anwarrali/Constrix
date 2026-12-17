@@ -1,27 +1,3 @@
-"""Accounts are created under the office's own roles, not a fixed enum.
-
-The redesign's claim is that an office can describe its own staff — General
-Manager, Senior Structural Engineer, Surveyor, Site Engineer, or whatever it
-decided to call them — without a code change. That claim is only worth
-something if *provisioning* speaks the same vocabulary, which is what this
-suite checks:
-
-  * an account is created under a configured role, and holds that role's
-    permissions from its first request;
-  * disciplines are many-to-many, so an office that combines Mechanical and
-    Electrical is representable;
-  * the role decides internal vs external, and the office-authority ceiling
-    still holds for an account created as external;
-  * a role the office invented provisions an account holding exactly that
-    role's permissions — nothing borrowed from a retired role;
-  * no account can be provisioned under an archived role, and none can exist
-    without an office role at all.
-
-Everything runs in one transaction against the real database and is rolled
-back. `create_provisioned_user` commits internally, so the two tests that call
-it clean up the row they created explicitly.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -73,15 +49,10 @@ def office(db):
     }
     yield {"roles": roles, "organization": organization, "admin": admin,
            "disciplines": disciplines}
-    # `create_provisioned_user` commits, which commits this fixture's own admin
-    # along with it — so the rollback in the `db` fixture cannot take it back.
-    # Removing it explicitly is what keeps the shared development database at
-    # the same row count a run started with.
     _purge(db, admin.email)
 
 
 def _purge(db, email: str) -> None:
-    """Remove a row `create_provisioned_user` committed out from under the fixture."""
     db.rollback()
     for statement in (
         "DELETE FROM user_disciplines WHERE user_id IN (SELECT id FROM users WHERE email = :email)",
@@ -93,17 +64,12 @@ def _purge(db, email: str) -> None:
     db.commit()
 
 
-
 def test_only_the_archive_template_is_archived():
-    """One template refuses provisioning, and it is the right one."""
     archived = {template.code for template in TEMPLATES if template.is_archived}
     assert archived == {"archived_field_staff"}
 
 
 def test_technical_director_withholds_administration_explicitly():
-    """It starts from office administration and declines account and permission
-    administration, and project deletion, by naming them — not by being written
-    as some other kind of account."""
     template = BY_CODE_TEMPLATE["technical_director"]
     assert template.base is OFFICE_ADMINISTRATION
     granted = template.permissions()
@@ -111,9 +77,7 @@ def test_technical_director_withholds_administration_explicitly():
         assert code not in granted, code
 
 
-
 def test_an_account_is_created_under_a_configured_role(db, office):
-    """The role is the input; everything the retired fields carried follows."""
     email = f"surveyor-{uuid4().hex[:8]}@example.com"
     try:
         person, _ = create_provisioned_user(
@@ -129,8 +93,6 @@ def test_an_account_is_created_under_a_configured_role(db, office):
 
         assert person.org_role_id == office["roles"]["surveyor"].id
         assert person.is_internal is True
-        # One engineer, two disciplines — the case `EngineerProfile.discipline`
-        # could not express and the brief names explicitly.
         assert {item.code for item in person.disciplines} == {"mechanical", "electrical"}
 
         granted = effective_permissions(db, person)
@@ -138,8 +100,6 @@ def test_an_account_is_created_under_a_configured_role(db, office):
         assert "task.review" not in granted, "the template withholds review authority"
         assert "platform.manage_users" not in granted
 
-        # The office role is the whole of the account's authority: there is no
-        # retired role column left to write.
         assert "role" not in User.__table__.columns
         assert "engineer_affiliation" not in User.__table__.columns
     finally:
@@ -147,7 +107,6 @@ def test_an_account_is_created_under_a_configured_role(db, office):
 
 
 def test_an_external_role_creates_an_external_account(db, office):
-    """A contractor's representative is not office staff, and cannot become it."""
     email = f"contractor-{uuid4().hex[:8]}@example.com"
     try:
         person, _ = create_provisioned_user(
@@ -160,8 +119,6 @@ def test_an_external_role_creates_an_external_account(db, office):
         assert rbac.is_external_participant(db, person, None) is True
 
         granted = effective_permissions(db, person)
-        # The office-authority ceiling, applied at resolution rather than at
-        # the endpoint, so no role configuration can lift it.
         for code in ("task.review", "design_change.approve", "field_evidence.verify",
                      "project.manage_members", "platform.manage_users"):
             assert code not in granted, f"{code} is the office's own authority"
@@ -169,9 +126,7 @@ def test_an_external_role_creates_an_external_account(db, office):
         _purge(db, email)
 
 
-
 def test_no_account_can_be_provisioned_under_the_archived_role(db, office):
-    """The archive template refuses, loudly."""
     with pytest.raises(ValueError, match="cannot be used to create accounts"):
         create_provisioned_user(
             db, creator=office["admin"],
@@ -181,14 +136,7 @@ def test_no_account_can_be_provisioned_under_the_archived_role(db, office):
         )
 
 
-
 def test_a_role_the_office_invented_provisions_exactly_its_own_permissions(db, office):
-    """The point of the whole exercise: a role that is in no template.
-
-    "Resident Engineer" matches no retired role. An account created under it
-    holds what the office gave the role — no more, nothing inherited from a
-    legacy value — and only that role decides it.
-    """
     code = f"resident_engineer_{uuid4().hex[:6]}"
     email = f"resident-{uuid4().hex[:8]}@example.com"
     role = Role(
@@ -211,7 +159,6 @@ def test_a_role_the_office_invented_provisions_exactly_its_own_permissions(db, o
         assert person.org_role_id == role_id
         assert person.is_internal is True
         assert effective_permissions(db, person) == granted_to_role
-        # And changing the role changes the account, with nothing else involved.
         rbac.set_role_permission(db, role=db.get(Role, role_id), code="issue.create", allowed=True)
         db.flush()
         assert "issue.create" in effective_permissions(db, person)
@@ -221,8 +168,6 @@ def test_a_role_the_office_invented_provisions_exactly_its_own_permissions(db, o
         db.execute(text("DELETE FROM roles WHERE id = :id"), {"id": role_id})
         db.commit()
 
-
-# --- no account exists without an office role ---------------------------------
 
 def test_provisioning_requires_an_office_role(db, office):
     with pytest.raises(ValueError, match="office role is required"):
@@ -234,7 +179,6 @@ def test_provisioning_requires_an_office_role(db, office):
 
 
 def test_the_database_refuses_an_account_without_an_office_role(db):
-    """`users.org_role_id` is NOT NULL: the invariant is the schema's, not a convention."""
     nullable = db.execute(text(
         "SELECT is_nullable FROM information_schema.columns "
         "WHERE table_name = 'users' AND column_name = 'org_role_id'"

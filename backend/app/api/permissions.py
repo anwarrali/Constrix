@@ -1,10 +1,3 @@
-"""Administrator-facing access control.
-
-Every endpoint here is itself gated on `platform.manage_permissions`, which only
-an administrator holds and which cannot be revoked from an administrator, so the
-access-control surface cannot be used to lock the platform out of itself.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -49,7 +42,6 @@ def _permission(code: str):
 
 @router.get("/permissions", response_model=list[PermissionOut])
 def list_permissions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """The catalogue itself, so the administrator sees real capabilities."""
     _gate(db, current_user)
     return [{
         "code": item.code, "group": item.group, "label": item.label,
@@ -61,16 +53,9 @@ def list_permissions(db: Session = Depends(get_db), current_user: User = Depends
     } for item in CATALOGUE]
 
 
-# `GET` / `PUT /access-control/roles` stood here: a matrix of the retired
-# six-value enum against the catalogue, stored in `role_permission_overrides`.
-# What a role may do is now edited on the role itself —
-# `PUT /organization/roles/{id}/permissions` — and that table is gone.
-
-
 @router.get("/users/{user_id}", response_model=UserPermissionSummary)
 def user_permissions(user_id: uuid.UUID, project_id: uuid.UUID | None = Query(default=None),
                      db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """What one person can actually do, optionally within one project."""
     _gate(db, current_user)
     target = db.get(User, user_id)
     if not target:
@@ -108,11 +93,6 @@ def set_user_permission(user_id: uuid.UUID, payload: UserPermissionUpdate,
         if not db.get(Project, payload.project_id):
             raise HTTPException(status_code=404, detail="Project not found")
 
-    # The wall, enforced where the mistake would be made rather than only where
-    # it would take effect. `effective_permissions` strips these again at
-    # resolution, so refusing here is a second line — but it is the line that
-    # tells the administrator *why*, instead of silently accepting a grant that
-    # will never do anything.
     if (
         payload.allowed
         and item.never_external
@@ -128,16 +108,12 @@ def set_user_permission(user_id: uuid.UUID, payload: UserPermissionUpdate,
             ),
         )
 
-    # The office administrator is whoever holds the undeletable office role —
-    # the same test `effective_permissions` uses to restore these codes, so
-    # refusing here only tells the administrator what would happen anyway.
     if item.admin_locked and payload.allowed is False and rbac.holds_office_admin_role(db, target):
         raise HTTPException(
             status_code=409,
             detail="This permission keeps the platform administrable and cannot be removed from an administrator",
         )
 
-    # See `set_role_permission`: validate first, challenge second.
     require_step_up(db, current_user, "admin.change_permissions")
 
     row = db.query(UserPermissionOverride).filter(
@@ -170,11 +146,6 @@ def set_user_permission(user_id: uuid.UUID, payload: UserPermissionUpdate,
 
 
 def _project_reviewer_ids(db: Session, project_id: uuid.UUID) -> list[uuid.UUID]:
-    """The office's reviewers on this project: active members holding `task.review`.
-
-    Was `role_on_project == CONSULTANT`. Reviewing work is a permission the
-    office's own roles hold, so the question is asked of the permission.
-    """
     members = db.query(ProjectMember).join(User, User.id == ProjectMember.user_id).filter(
         ProjectMember.project_id == project_id,
         ProjectMember.is_active == True,  # noqa: E712
@@ -188,11 +159,6 @@ def _project_reviewer_ids(db: Session, project_id: uuid.UUID) -> list[uuid.UUID]
 @router.get("/projects/{project_id}/consultants", response_model=list[ConsultantScopeOut])
 def project_consultants(project_id: uuid.UUID, db: Session = Depends(get_db),
                         current_user: User = Depends(get_current_user)):
-    """Each consultant on the project with their discipline and engineer scope.
-
-    A project may legitimately have several consultants with different remits;
-    nothing here assumes there is only one.
-    """
     _gate(db, current_user)
     project = db.get(Project, project_id)
     if not project:
@@ -219,7 +185,6 @@ def project_consultants(project_id: uuid.UUID, db: Session = Depends(get_db),
 def set_consultant_engineer_scope(project_id: uuid.UUID, payload: ConsultantScopeUpdate,
                                   db: Session = Depends(get_db),
                                   current_user: User = Depends(get_current_user)):
-    """Replace the set of engineers a consultant reviews on this project."""
     _gate(db, current_user)
     if payload.project_id != project_id:
         raise HTTPException(status_code=400, detail="Project mismatch")
@@ -271,9 +236,4 @@ def set_consultant_engineer_scope(project_id: uuid.UUID, payload: ConsultantScop
 @router.get("/me", response_model=list[str])
 def my_permissions(project_id: uuid.UUID | None = Query(default=None),
                    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """What the caller can do. Used by the UI to hide what it should not offer.
-
-    This is a convenience for presentation only — every protected operation is
-    checked again on the server when it is actually attempted.
-    """
     return sorted(effective_permissions(db, current_user, project_id))

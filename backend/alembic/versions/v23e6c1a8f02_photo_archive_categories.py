@@ -1,9 +1,3 @@
-"""smart evidence photo archive and normalized categories
-
-Revision ID: v23e6c1a8f02
-Revises: u22d5b0f7e91
-"""
-
 import re
 import uuid
 

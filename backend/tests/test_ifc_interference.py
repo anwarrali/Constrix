@@ -1,11 +1,3 @@
-"""Structural/service interference detection, and the limits it must respect.
-
-The rule exists to answer "does this duct run through that beam?" from measured
-geometry. It must be equally reliable about what it does *not* know: a bounding
-box is not the element, touching is not interference, and a model whose length
-unit is unstated cannot be measured at all.
-"""
-
 import pytest
 
 from app.services.ifc_interference import (
@@ -36,7 +28,6 @@ def duct(name="D1", low=(0, 0, 3.1), high=(4.0, 0.5, 3.6), **kwargs):
     return element(name, "MECHANICAL", low, high, "IfcDuctSegment", **kwargs)
 
 
-
 def test_a_duct_through_a_beam_is_reported():
     findings, report = detect_interferences([beam(), duct()], units=METRES)
     assert len(findings) == 1
@@ -44,7 +35,6 @@ def test_a_duct_through_a_beam_is_reported():
     finding = findings[0]
     assert finding.structural.name == "B1"
     assert finding.service.name == "D1"
-    # x overlaps 0.3, y overlaps 0.5, z overlaps 0.3 -> shallowest axis is 0.3
     assert finding.penetration_metres == pytest.approx(0.3)
     assert finding.severity == "HIGH"
 
@@ -54,7 +44,6 @@ def test_the_finding_carries_evidence_that_can_be_traced_back():
     evidence = findings[0].evidence
     assert evidence["structural"]["globalId"] == "gid-B1"
     assert evidence["service"]["globalId"] == "gid-D1"
-    # Both source boxes are kept, so the arithmetic can be re-checked later.
     assert evidence["structural"]["boundingBox"]["min"] == [0, 0, 3.0]
     assert evidence["overlapBox"]["min"] == [0, 0, 3.1]
     assert evidence["overlapBox"]["max"] == [0.3, 0.5, 3.4]
@@ -68,12 +57,10 @@ def test_the_claim_is_a_candidate_and_says_how_to_verify_it():
     assert finding.evidence["claim"] == "potential-interference"
     assert "not the elements" in finding.description or "not prove" in finding.evidence["verification"]
     assert "Potential interference" in finding.title
-    # Never worded as a settled clash.
     assert "clash detected" not in finding.title.casefold()
 
 
 def test_confidence_never_reaches_certainty_however_deep_the_overlap():
-    # A service buried entirely inside a very large structural element.
     massive = beam(low=(-50, -50, -50), high=(50, 50, 50))
     findings, _ = detect_interferences([massive, duct()], units=METRES)
     assert findings[0].confidence <= MAXIMUM_CONFIDENCE
@@ -81,17 +68,14 @@ def test_confidence_never_reaches_certainty_however_deep_the_overlap():
 
 
 def test_a_shallow_overlap_is_less_confident_than_a_deep_one():
-    shallow = duct(low=(0, 0, 3.38), high=(4.0, 0.5, 3.6))  # 0.02 m into the beam
+    shallow = duct(low=(0, 0, 3.38), high=(4.0, 0.5, 3.6))
     deep, _ = detect_interferences([beam(), duct()], units=METRES)
     thin, _ = detect_interferences([beam(), shallow], units=METRES)
     assert thin[0].confidence == BASE_CONFIDENCE
     assert deep[0].confidence > thin[0].confidence
 
 
-# --- What it must refuse to report -----------------------------------------
-
 def test_elements_that_only_touch_are_not_interfering():
-    # A tray resting exactly on the beam's top face: overlap is zero.
     tray = element("CT1", "ELECTRICAL", (0, 0, 3.4), (4.0, 0.3, 3.9), "IfcCableCarrierSegment")
     findings, report = detect_interferences([beam(), tray], units=METRES)
     assert findings == []
@@ -99,7 +83,7 @@ def test_elements_that_only_touch_are_not_interfering():
 
 
 def test_a_sub_millimetre_overlap_is_treated_as_modelling_noise():
-    grazing = duct(low=(0, 0, 3.3995), high=(4.0, 0.5, 3.9))  # 0.5 mm
+    grazing = duct(low=(0, 0, 3.3995), high=(4.0, 0.5, 3.9))
     assert detect_interferences([beam(), grazing], units=METRES)[0] == []
 
 
@@ -109,7 +93,6 @@ def test_separated_elements_produce_nothing():
 
 
 def test_two_structural_elements_are_not_paired_with_each_other():
-    # Structure meeting structure is how a frame is built, not a finding.
     findings, report = detect_interferences([beam("B1"), beam("B2")], units=METRES)
     assert findings == []
     assert report["skippedReason"] == "NO_STRUCTURAL_AND_SERVICE_PAIR_AVAILABLE"
@@ -121,16 +104,11 @@ def test_services_overlapping_each_other_are_not_reported_by_this_rule():
 
 
 def test_architectural_elements_are_not_paired_with_services():
-    # Services pass through walls and slabs by design, through sleeves and
-    # openings. Pairing them would bury the structural signal in routine work.
     wall = element("W1", "ARCHITECTURAL", (0, 0, 3.0), (0.3, 4.0, 3.4), "IfcWall")
     assert detect_interferences([wall, duct()], units=METRES)[0] == []
 
 
 def test_a_model_with_no_geometry_at_all_says_so_rather_than_reporting_clean():
-    # Geometry disabled or tessellation failed. Reporting this the same way as
-    # "no services in this model" would let a model look checked when nothing
-    # about it could be measured.
     blind = [element("B1", "STRUCTURAL", None, None), element("D1", "MECHANICAL", None, None)]
     findings, report = detect_interferences(blind, units=METRES)
     assert findings == []
@@ -147,23 +125,19 @@ def test_elements_without_geometry_are_counted_not_guessed():
     assert report["elementsWithoutGeometry"] == 1
 
 
-
 def test_a_millimetre_model_uses_millimetre_thresholds():
-    # The same geometry as the metre case, expressed in millimetres.
     findings, report = detect_interferences(
         [beam(low=(0, 0, 3000), high=(300, 4000, 3400)),
          duct(low=(0, 0, 3100), high=(4000, 500, 3600))],
         units={"LENGTHUNIT": "mm"},
     )
     assert len(findings) == 1
-    # Still 0.3 real metres, not 300.
     assert findings[0].penetration_metres == pytest.approx(0.3)
     assert findings[0].severity == "HIGH"
     assert report["lengthUnit"] == "mm"
 
 
 def test_a_millimetre_model_still_discards_noise():
-    # 0.5 mm of overlap, which in metres would have looked like half a kilometre.
     findings, _ = detect_interferences(
         [beam(low=(0, 0, 3000), high=(300, 4000, 3400)),
          duct(low=(0, 0, 3399.5), high=(4000, 500, 3600))],
@@ -193,7 +167,6 @@ def test_known_units_scale_to_metres(label, expected):
 
 def test_an_unrecognised_unit_is_not_guessed():
     assert unit_scale({"LENGTHUNIT": "furlong"}) is None
-
 
 
 @pytest.mark.parametrize("depth, expected", [(0.30, "HIGH"), (0.10, "HIGH"), (0.05, "MEDIUM"), (0.02, "LOW")])
@@ -230,8 +203,6 @@ def test_the_queue_is_capped_so_a_bad_model_stays_reviewable():
 
 
 def test_a_large_model_does_not_compare_every_pair():
-    # 300 beams spread along a line, 300 ducts elsewhere: the broad-phase grid
-    # must keep this far below the 90,000 comparisons of a naive double loop.
     beams = [beam(f"B{i}", low=(i * 10, 0, 3.0), high=(i * 10 + 0.3, 4.0, 3.4)) for i in range(300)]
     ducts = [duct(f"D{i}", low=(i * 10, 0, 3.1), high=(i * 10 + 1, 0.5, 3.6)) for i in range(300)]
     findings, report = detect_interferences([*beams, *ducts], units=METRES)

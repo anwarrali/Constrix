@@ -2119,4 +2119,99 @@ class AppL10nAr extends AppL10n {
 
   @override
   String get voiceOutcomeGenericFailure => 'تعذّر تنفيذ هذا الإجراء.';
+
+  @override
+  String get reminderTargetOwnerRequest => 'طلب المالك';
+
+  @override
+  String get reminderTargetMessage => 'الرسالة';
+
+  @override
+  String get reminderTargetSiteReport => 'التقرير الميداني';
+
+  @override
+  String get reminderTargetConsultation => 'الاستشارة';
+
+  @override
+  String get reminderTargetIssue => 'المشكلة';
+
+  @override
+  String get reminderTargetTask => 'المهمة';
+
+  @override
+  String get reminderTargetDesignChange => 'تغيير التصميم';
+
+  @override
+  String get reminderTargetDocument => 'المستند';
+
+  @override
+  String get stepUpPurposeSecurityChangePassword => 'تغيير كلمة المرور';
+
+  @override
+  String get stepUpPurposeAdminChangeUserRole => 'تغيير دور مستخدم';
+
+  @override
+  String get stepUpPurposeAdminDeactivateUser => 'تعطيل مستخدم';
+
+  @override
+  String get stepUpPurposeAdminDeleteUser => 'حذف مستخدم نهائيًا';
+
+  @override
+  String get stepUpPurposeAdminResetUserPassword =>
+      'إعادة تعيين كلمة مرور مستخدم آخر';
+
+  @override
+  String get stepUpPurposeAdminChangePermissions => 'تغيير الأدوار والصلاحيات';
+
+  @override
+  String reminderLabelSiteReport(String date) {
+    return 'التقرير الميداني $date';
+  }
+
+  @override
+  String reminderLabelShared(String item) {
+    return '$item تمت مشاركته معك';
+  }
+
+  @override
+  String get voiceReportDraftTitle => 'مسودة تقرير الموقع';
+
+  @override
+  String get voiceReportSave => 'حفظ كتقرير موقع';
+
+  @override
+  String get voiceReportDownloadWord => 'تنزيل كملف وورد';
+
+  @override
+  String get voiceReportWordSaved => 'تم حفظ ملف الوورد.';
+
+  @override
+  String get voiceReportSavedHint =>
+      'حُفظ في تقارير الموقع كمسودة. نزّله كوورد لتعديله، أو أرسله من صفحة تقارير الموقع.';
+
+  @override
+  String get voiceReportAddMoreHint =>
+      'سجّل مرة أخرى لإضافة تفاصيل أو تصحيحها قبل الحفظ.';
+
+  @override
+  String get voiceReportNewUpdate => 'تحديث جديد';
+
+  @override
+  String get voiceReportDiscard => 'تجاهل';
+
+  @override
+  String get chatWelcome =>
+      'أهلاً! احكيلي شو صار في الموقع اليوم — ابعت رسالة صوتية أو اكتبها. بقدر أسجّل التحديثات، أفتح مشكلة، أو أكتبلك تقرير الموقع.';
+
+  @override
+  String get chatTypeHint => 'اكتب رسالة…';
+
+  @override
+  String get chatTyping => 'يكتب…';
+
+  @override
+  String get chatRecording => 'جارٍ التسجيل… اضغط إرسال لما تخلص';
+
+  @override
+  String get chatNewConversation => 'محادثة جديدة';
 }

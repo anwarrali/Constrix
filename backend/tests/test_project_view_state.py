@@ -1,9 +1,3 @@
-"""The owner's "what changed since I was last here" boundary.
-
-A fixed recent-period window answers a different question than the one the
-owner is asking, so the boundary must come from that owner's previous visit.
-"""
-
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -83,7 +77,6 @@ def test_a_later_visit_moves_the_old_timestamp_into_the_boundary():
 
 
 def test_reloading_the_dashboard_does_not_collapse_the_window_to_nothing():
-    """A refresh must still show what changed since the visit before it."""
     first_open = NOW - timedelta(days=5)
     existing = SimpleNamespace(last_viewed_at=first_open, previous_viewed_at=None, view_count=1)
     session = FakeSession(existing=existing)
@@ -93,7 +86,6 @@ def test_reloading_the_dashboard_does_not_collapse_the_window_to_nothing():
     assert first is False
     assert since == first_open
 
-    # Immediately reloading moves the boundary to this session, not to "now-0".
     record_visit(session, user_id=uuid4(), project_id=uuid4(), now=NOW + timedelta(seconds=5))
     since_after_reload, _ = visit_boundary(existing, now=NOW + timedelta(seconds=5))
     assert since_after_reload == NOW

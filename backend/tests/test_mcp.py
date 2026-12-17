@@ -1,21 +1,3 @@
-"""The MCP surface: the protocol, and what it may reach.
-
-MCP is the first way the tool layer becomes reachable from outside this
-application, so the assertions that matter most are the ones about what it
-does **not** expose:
-
-* a tool the caller may not use is not listed, and calling it anyway is
-  refused — by the same runtime the agent layer goes through, not by a second
-  check written here;
-* a project the caller cannot reach is not reachable, whatever the URL says;
-* a PROPOSE tool changes nothing, and says so loudly enough that a model
-  cannot report a proposal as a completed action.
-
-The protocol tests are separate from the transport tests on purpose:
-`services/mcp/protocol.py` is pure, so JSON-RPC correctness is testable with a
-session and a dict, and only the HTTP-specific behaviour needs a client.
-"""
-
 from __future__ import annotations
 
 import json
@@ -61,8 +43,6 @@ def db():
 
 @pytest.fixture()
 def world(db, monkeypatch):
-    """Two projects and three people: a member, an outsider, and a suspended
-    account. Flush-only — the `db` fixture's rollback is the whole teardown."""
     monkeypatch.setattr(settings, "MCP_ENABLED", True)
     suffix = uuid4().hex[:10]
 
@@ -111,7 +91,6 @@ def rpc(method, params=None, request_id=1):
     return body
 
 
-
 def test_initialize_advertises_tools_and_identifies_the_server(db, world):
     reply = call(db, world, rpc("initialize", {
         "protocolVersion": protocol.PROTOCOL_VERSION,
@@ -128,8 +107,6 @@ def test_initialize_advertises_tools_and_identifies_the_server(db, world):
 
 @pytest.mark.parametrize("requested", protocol.SUPPORTED_PROTOCOL_VERSIONS)
 def test_a_pinned_client_is_answered_in_its_own_version(db, world, requested):
-    """Refusing over a revision difference that does not affect `tools/*`
-    would break clients for no benefit."""
     reply = call(db, world, rpc("initialize", {"protocolVersion": requested}))
     assert reply["result"]["protocolVersion"] == requested
 
@@ -148,13 +125,11 @@ def test_ping_answers_with_an_empty_object(db, world):
 
 
 def test_a_notification_produces_no_response(db, world):
-    """A JSON-RPC notification must be answered by silence."""
     assert call(db, world, {"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
 
 
 def test_a_request_without_an_id_is_treated_as_a_notification(db, world):
     assert call(db, world, {"jsonrpc": "2.0", "method": "ping"}) is None
-
 
 
 def test_a_wrong_jsonrpc_version_is_refused(db, world):
@@ -194,10 +169,8 @@ def test_non_object_tool_arguments_are_refused(db, world):
 
 
 def test_absent_arguments_default_to_empty(db, world):
-    """A no-argument tool should be callable without an `arguments` key."""
     reply = call(db, world, rpc("tools/call", {"name": "get_project"}))
     assert reply["result"]["isError"] is False
-
 
 
 def test_the_tool_list_is_in_mcp_shape(db, world):
@@ -210,8 +183,6 @@ def test_the_tool_list_is_in_mcp_shape(db, world):
 
 
 def test_the_published_schema_is_the_one_the_runtime_validates_against(db, world):
-    """What a client is told and what the server enforces cannot drift,
-    because they are the same object."""
     tools = {t["name"]: t for t in call(db, world, rpc("tools/list"))["result"]["tools"]}
     for name, published in tools.items():
         assert published["inputSchema"] == BY_NAME[name].json_schema()
@@ -225,8 +196,6 @@ def test_a_read_tool_is_marked_read_only_and_a_proposal_is_not(db, world):
 
 
 def test_a_proposal_tool_says_it_changes_nothing(db, world):
-    """The single most damaging failure this surface could enable is a model
-    reporting a proposal as a completed action."""
     for definition in (t.as_definition() for t in TOOLS if t.kind is ToolKind.PROPOSE):
         described = protocol.tool_descriptor(definition)["description"]
         assert "PROPOSAL ONLY" in described
@@ -239,12 +208,7 @@ def test_no_tool_is_marked_destructive_because_none_writes(db, world):
         assert tool["annotations"]["destructiveHint"] is False
 
 
-# --- Authorization ----------------------------------------------------------
-
 def test_the_list_is_filtered_to_what_this_caller_may_use(db, world, monkeypatch):
-    """Listing a tool the caller cannot use would teach a model to attempt
-    something that will be refused — and would disclose that the capability
-    exists behind a permission they do not hold."""
     import app.services.ai_tools.runtime as runtime
 
     monkeypatch.setattr(
@@ -258,7 +222,6 @@ def test_the_list_is_filtered_to_what_this_caller_may_use(db, world, monkeypatch
 
 
 def test_a_tool_the_caller_may_not_use_is_refused_when_called_anyway(db, world, monkeypatch):
-    """Filtering the list is a courtesy. This is the boundary."""
     import app.services.ai_tools.runtime as runtime
 
     monkeypatch.setattr(
@@ -285,7 +248,6 @@ def test_an_outsider_calling_a_tool_is_refused(db, world):
 
 
 def test_a_suspended_account_is_refused_even_as_a_project_member(db, world):
-    """Membership is not enough; the account must be active."""
     reply = call(db, world, rpc("tools/call", {"name": "get_project"}),
                  user=world["suspended"])
     assert reply["result"]["isError"] is True
@@ -293,8 +255,6 @@ def test_a_suspended_account_is_refused_even_as_a_project_member(db, world):
 
 
 def test_a_caller_cannot_reach_another_project_through_the_protocol(db, world):
-    """Project isolation at the data boundary: the manager of A gets nothing
-    for B, even though the message itself is identical."""
     reply = call(db, world, rpc("tools/call", {"name": "get_project"}),
                  user=world["manager"], project=world["b"])
     assert reply["result"]["isError"] is True
@@ -302,8 +262,6 @@ def test_a_caller_cannot_reach_another_project_through_the_protocol(db, world):
 
 
 def test_the_protocol_adds_no_authorization_of_its_own(db, world, monkeypatch):
-    """Every listed tool comes from `available_tools`, so there is exactly one
-    place the decision is made."""
     called = {}
     import app.services.ai_tools as tools_module
 
@@ -318,21 +276,16 @@ def test_the_protocol_adds_no_authorization_of_its_own(db, world, monkeypatch):
     assert called["args"] == (world["manager"].id, world["a"].id)
 
 
-
 def test_a_successful_call_returns_content_and_structured_content(db, world):
     result = call(db, world, rpc("tools/call", {"name": "get_project"}))["result"]
     assert result["isError"] is False
     assert result["content"][0]["type"] == "text"
-    # The text block is the same payload, so a client that reads only content
-    # loses nothing.
     assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
     assert result["structuredContent"]["ok"] is True
     assert result["structuredContent"]["data"]["name"].startswith("Mcp A")
 
 
 def test_an_unknown_tool_is_a_result_not_a_protocol_error(db, world):
-    """"There is no such tool" is the platform answering, not the client
-    being malformed."""
     reply = call(db, world, rpc("tools/call", {"name": "delete_everything"}))
     assert "error" not in reply
     assert reply["result"]["isError"] is True
@@ -353,10 +306,7 @@ def test_a_read_tool_returns_data_scoped_to_the_project(db, world):
     assert "Pour the slab" in names
 
 
-# --- Proposals change nothing ----------------------------------------------
-
 def test_a_proposal_persists_nothing(db, world):
-    """The guarantee that makes exposing PROPOSE tools safe at all."""
     before_tasks = db.query(Task).filter(Task.project_id == world["a"].id).count()
     before_issues = db.query(Issue).filter(Issue.project_id == world["a"].id).count()
 
@@ -372,8 +322,6 @@ def test_a_proposal_persists_nothing(db, world):
     if payload["ok"]:
         assert payload["requiresConfirmation"] is True
         assert "not been performed" in payload["proposal"]["confirmation"]
-
-
 
 
 @pytest.fixture()
@@ -393,7 +341,6 @@ def auth(client, user) -> dict:
 
 @pytest.fixture()
 def committed(db, world):
-    """The HTTP tests need rows a second connection can see."""
     db.commit()
     try:
         yield world
@@ -401,9 +348,6 @@ def committed(db, world):
         db.rollback()
         users = [world["manager"].id, world["outsider"].id, world["suspended"].id]
         params = {"projects": [world["a"].id, world["b"].id], "users": users,
-                  # `tools/call` is charged against the caller since MCP gained
-                  # a rate limit, so these tests now leave counter rows behind
-                  # as well as content rows.
                   "keys": [f"user:{user_id}" for user_id in users]}
         for statement in (
             "DELETE FROM rate_limit_hits WHERE key = ANY(:keys)",
@@ -536,7 +480,6 @@ def test_an_unknown_project_is_refused_rather_than_answered(client, committed):
     assert response.status_code == 403
 
 
-
 def test_a_proposal_is_recorded_in_the_audit_trail(client, committed):
     headers = auth(client, committed["manager"])
     client.post(url(committed["a"]), headers=headers, json=rpc("tools/call", {
@@ -551,11 +494,8 @@ def test_a_proposal_is_recorded_in_the_audit_trail(client, committed):
             AuditLog.action == "mcp_tool_proposed",
         ).all()
         assert entries
-        # `AuditLog.details` is a JSON-serialised Text column, not JSONB.
         details = json.loads(entries[0].details)
         assert details["tool"] == "create_task"
-        # The arguments are project content and are deliberately absent — a
-        # proposal's text must not end up in a table people read casually.
         assert "arguments" not in details
         assert "Audited proposal" not in entries[0].details
     finally:
@@ -563,7 +503,6 @@ def test_a_proposal_is_recorded_in_the_audit_trail(client, committed):
 
 
 def test_a_read_is_not_written_to_the_audit_trail(client, committed):
-    """Thousands of reads a day would drown the entries that matter."""
     headers = auth(client, committed["manager"])
     client.post(url(committed["a"]), headers=headers,
                 json=rpc("tools/call", {"name": "get_project"}))
@@ -578,9 +517,7 @@ def test_a_read_is_not_written_to_the_audit_trail(client, committed):
         session.close()
 
 
-
 def test_every_registered_tool_can_be_described(db, world):
-    """A tool added to the table must not break the MCP listing."""
     for tool in TOOLS:
         descriptor = protocol.tool_descriptor(tool.as_definition())
         assert descriptor["name"] == tool.name
@@ -589,7 +526,6 @@ def test_every_registered_tool_can_be_described(db, world):
 
 
 def test_the_protocol_module_exposes_no_write_path():
-    """It maps and dispatches; it never reaches a model or a service directly."""
     source = (protocol.__file__ or "")
     assert source
     with open(source, encoding="utf-8") as handle:

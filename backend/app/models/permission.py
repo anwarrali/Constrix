@@ -1,11 +1,3 @@
-"""Administrator decisions about one person, and consultant review scopes.
-
-What a *role* may do lives in `roles` / `role_permissions`, edited through the
-organization API. These tables record decisions about individuals: a
-permission granted or revoked for one person (everywhere, or on one project),
-and which engineers a consultant reviews.
-"""
-
 import uuid
 
 from sqlalchemy import Boolean, ForeignKey, Index, String, Text, UniqueConstraint
@@ -17,13 +9,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class UserPermissionOverride(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Grant or revoke a permission for one person.
-
-    `project_id` NULL means the decision applies everywhere; a project id
-    narrows it to that project, which is how a consultant can be given review
-    authority on one project without gaining it on the rest.
-    """
-
     __tablename__ = "user_permission_overrides"
     __table_args__ = (
         UniqueConstraint(
@@ -50,16 +35,6 @@ class UserPermissionOverride(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class ConsultantEngineerScope(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Narrows a consultant's review authority to named engineers.
-
-    The project already supports consultants scoped by discipline, or given
-    project-wide authority. Some organisations divide the work by person
-    instead: one consultant reviews these three engineers, another reviews the
-    rest. When a consultant has no rows here they keep whatever authority their
-    discipline assignment already gives them, so this is additive and existing
-    projects are unaffected.
-    """
-
     __tablename__ = "consultant_engineer_scopes"
     __table_args__ = (
         UniqueConstraint(

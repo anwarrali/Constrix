@@ -1,55 +1,15 @@
-"""What each action still needs before anybody can be asked to confirm it.
-
-An engineer says *"بدي أرفع مشكلة عن شغل اليوم"*. That is a complete thought and
-an incomplete instruction: the intent is unmistakable, the problem itself was
-never said. The old pipeline had two ways of handling that and both were wrong.
-Either the model refused to propose anything and the utterance fell through to
-"could you say that again?", or it proposed an issue with no title, the strict
-schema rejected the whole analysis, and the engineer got *"AI analysis is
-temporarily unavailable"* — a technical error for a conversational gap.
-
-The rule this module encodes: **a missing field is a question, never an
-error.** It answers three things and nothing else, so that every caller asks
-them the same way:
-
-  * which fields an action cannot execute without (`missing_fields`),
-  * what to ask for each one, in either language, when the phrasing model is
-    unavailable (`FIELD_PROMPTS`),
-  * what is already understood, in plain words a person could hear read back
-    (`describe_understood`).
-
-Nothing here writes, validates payload *shape* — that stays in
-`app.ai.action_payload_contract`, which the rules engine enforces at execution
-— or decides whether an action is allowed. It only asks "is anything still
-unsaid?".
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from app.schemas.voice_analysis import SuggestedActionType
 
-#: The field paths used for a missing target. Kept as constants because
-#: several modules and both clients compare against these exact strings.
 TARGET_TASK = "target.taskId"
 TARGET_ISSUE = "target.issueId"
 
 
 @dataclass(frozen=True)
 class FieldPrompt:
-    """How to ask for one missing field.
-
-    `description` is what the phrasing model is told is missing. It is
-    deliberately plain language — "which task this is about" — because the
-    model may echo it, and a field path in a spoken reply is exactly the leak
-    of internals this whole change exists to prevent.
-
-    `fills` names the payload keys one spoken answer should populate. An
-    engineer describing a problem says it once; splitting that into "title" and
-    "description" is bookkeeping, and asking twice for it would be absurd.
-    """
-
     answer_type: str
     description: str
     question_en: str
@@ -57,8 +17,6 @@ class FieldPrompt:
     fills: tuple[str, ...] = ()
 
 
-#: A short title is a label, not a paragraph. Long spoken descriptions are
-#: trimmed for the title field and kept whole in the description.
 TITLE_LENGTH = 120
 
 
@@ -183,8 +141,6 @@ FIELD_PROMPTS: dict[str, FieldPrompt] = {
 }
 
 
-#: Actions that cannot execute without a task. One list, because three modules
-#: used to keep their own and drift apart.
 TASK_REQUIRED_ACTIONS: frozenset[SuggestedActionType] = frozenset({
     SuggestedActionType.START_TASK,
     SuggestedActionType.UPDATE_TASK_PROGRESS,
@@ -195,9 +151,6 @@ TASK_REQUIRED_ACTIONS: frozenset[SuggestedActionType] = frozenset({
     SuggestedActionType.PREPARE_CONSULTANT_REVIEW,
 })
 
-#: What each action *is*, said the way a person would say it. Handed to the
-#: phrasing model so it can confirm the understood half of a request without
-#: ever seeing — or repeating — an action type name.
 ACTION_PURPOSE: dict[SuggestedActionType, str] = {
     SuggestedActionType.CREATE_PROJECT: "create a new construction project",
     SuggestedActionType.CREATE_TASK: "add a new task to the project",
@@ -216,10 +169,6 @@ ACTION_PURPOSE: dict[SuggestedActionType, str] = {
 }
 
 
-#: payload key → the question that asks for it. One question may fill several
-#: keys (an engineer describes a problem once, and it becomes both the issue's
-#: title and its description), which is why this maps to a *prompt* and not to
-#: a field name.
 _PATH_BY_KEY: dict[str, str] = {
     "name": "payload.projectName",
     "progressPercentage": "payload.progressPercentage",
@@ -236,16 +185,11 @@ _PATH_BY_KEY: dict[str, str] = {
     "issueStatus": "payload.issueStatus",
 }
 
-#: Where one key means something different for one capability. An issue's
-#: "title" is the problem itself, and asking "what should it be called?" for a
-#: problem somebody just reported would be absurd.
 _PATH_OVERRIDES: dict[tuple[SuggestedActionType, str], str] = {
     (SuggestedActionType.CREATE_ISSUE, "title"): "payload.issue",
     (SuggestedActionType.CREATE_TASK, "title"): "payload.taskTitle",
 }
 
-#: Capabilities whose contract marks everything optional but which still cannot
-#: run on an empty payload: renaming a task means changing *something*.
 _NEEDS_ANY_OF: dict[SuggestedActionType, tuple[tuple[str, ...], str]] = {
     SuggestedActionType.UPDATE_TASK_DETAILS: (("title", "description"), "payload.taskTitle"),
 }
@@ -267,16 +211,6 @@ def missing_fields(
     *,
     has_target: bool,
 ) -> list[str]:
-    """Field paths this action still needs, in the order to ask for them.
-
-    Derived from the capability registry — the same table the prompt is
-    rendered from and the rules engine validates against — so a capability
-    gains a required field in exactly one place.
-
-    Ordered target-first on purpose: knowing *which* task or issue is what
-    makes every other question answerable, and it is the one an engineer can
-    answer without thinking.
-    """
     from app.ai.action_payload_contract import ACTION_CONTRACTS
     from app.services.voice_capabilities import capability_for
 
@@ -300,9 +234,6 @@ def missing_fields(
     if any_of and all(_blank(values.get(key)) for key in any_of[0]):
         found.append(any_of[1])
 
-    # A requirement that depends on the value rather than the field: the issues
-    # API refuses to resolve or close an issue without a resolution note, so
-    # asking "كيف انحلّت؟" is the difference between a conversation and a 400.
     if (
         action_type == SuggestedActionType.UPDATE_ISSUE_STATUS
         and str(values.get("issueStatus") or "") in {"resolved", "closed"}
@@ -313,31 +244,16 @@ def missing_fields(
 
 
 def prompt_for(path: str) -> FieldPrompt | None:
-    """The question for one missing field path, or None for an unknown path.
-
-    Unknown paths are possible: the model may report a `missing_fields` entry
-    of its own invention. They are carried on the draft — which keeps it out of
-    execution — but they produce no question, because inventing one from a
-    string the model made up would put that string in front of a person.
-    """
     return FIELD_PROMPTS.get(path)
 
 
 def apply_answer(path: str, payload: dict, answer: str) -> dict:
-    """Merge one spoken answer into a draft payload.
-
-    Returns a new dict; the caller decides whether to store it. Splitting a
-    single spoken sentence across `title` and `description` happens here rather
-    than at each call site, so every entry point fills an issue the same way.
-    """
     prompt = FIELD_PROMPTS.get(path)
     merged = dict(payload or {})
     clean = (answer or "").strip()
     if prompt is None or not clean:
         return merged
     for key in prompt.fills:
-        # A value the caller resolved to nothing must not overwrite one that is
-        # already there — an unrecognised answer is a question, not an erasure.
         if key == "title":
             merged[key] = clean[:TITLE_LENGTH].strip()
         elif key == "progressPercentage":
@@ -360,11 +276,6 @@ def apply_answer(path: str, payload: dict, answer: str) -> dict:
             if matched:
                 merged[key] = matched
         elif key in {"recipientIds", "assigneeIds", "dueDate"}:
-            # Deliberately nothing. A person is not a string and a date is not
-            # a phrase: both are resolved against the project — the team list,
-            # the calendar — by the caller that can read them, and a value that
-            # resolves to nothing must stay unresolved rather than being
-            # written into the payload as text.
             continue
         else:
             merged[key] = clean
@@ -386,8 +297,6 @@ def _decision(answer: str) -> str | None:
     return None
 
 
-#: Spoken priority, in both languages. "خطر" and "مستعجل" are what people
-#: actually say for critical work; neither is a literal translation.
 _PRIORITY_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("critical", ("critical", "urgent", "حرج", "حرجة", "خطر", "خطير", "مستعجل", "طارئ")),
     ("high", ("high", "عالي", "عالية", "مرتفع", "مهم", "مهمة جدا")),
@@ -397,11 +306,6 @@ _PRIORITY_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def priority_value(answer: str) -> str | None:
-    """The platform's priority value a spoken word means, or None.
-
-    Normalized first: speech-to-text emits "سكّرها" and "سكرها" for the same
-    word, and a shadda between two letters is enough to hide a substring.
-    """
     from app.services.voice_task_matcher import normalize
 
     lowered = normalize(answer) or answer.casefold()
@@ -414,15 +318,12 @@ def priority_value(answer: str) -> str | None:
 _ISSUE_STATUS_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("resolved", ("resolved", "resolve", "fixed", "انحل", "انحلت", "تم حلها", "محلول")),
     ("closed", ("closed", "close", "سكر", "سكرت", "مغلق", "مغلقة", "اقفال")),
-    # "in_progress" as well as "in progress": the value arrives verbatim when
-    # somebody taps the option chip, and as words when they say it.
     ("in_progress", ("in_progress", "in progress", "working", "شغالين", "قيد", "جاري")),
     ("open", ("open", "reopen", "افتح", "ارجع افتح", "مفتوح", "مفتوحة")),
 )
 
 
 def issue_status_value(answer: str) -> str | None:
-    """The platform's issue status a spoken word means, or None."""
     from app.services.voice_task_matcher import normalize
 
     lowered = normalize(answer) or answer.casefold()
@@ -438,12 +339,6 @@ def describe_understood(
     *,
     task_label: str | None = None,
 ) -> dict:
-    """What is already known about this request, in words rather than fields.
-
-    Handed to the phrasing model so its question can open with "تمام، فهمت إن
-    التقدم وصل لـ50%" instead of asking cold. Keys are readable because the
-    model may lift them; values are the engineer's own content.
-    """
     values = payload or {}
     understood: dict[str, object] = {
         "the engineer wants to": ACTION_PURPOSE.get(action_type, "record something"),

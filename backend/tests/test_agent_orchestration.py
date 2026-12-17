@@ -1,11 +1,3 @@
-"""Orchestration: isolation, observability, subscriptions and controlled coupling.
-
-The Phase 6 suites prove each agent. This proves the layer above them — that a
-pass runs the right agents for the right caller, that one agent failing leaves
-the others intact, that what happened is recorded, and that the only route
-between agents is the tool layer.
-"""
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -101,7 +93,6 @@ def run(db, world, actor="manager", **kwargs):
     return orchestrate(db, user=world[actor], project_id=world["project"].id, **kwargs)
 
 
-
 def test_a_pass_runs_the_agents_the_caller_may_run(db, world):
     report = run(db, world, persist=False)
     assert report.ran
@@ -109,7 +100,6 @@ def test_a_pass_runs_the_agents_the_caller_may_run(db, world):
 
 
 def test_ran_skipped_and_failed_are_reported_separately(db, world):
-    """A skip is not a failure, and a healthy pass must not look broken."""
     payload = run(db, world, persist=False).as_json()
     assert set(payload) >= {"ran", "skipped", "failed", "agentsRun", "agentsSkipped", "agentsFailed"}
     assert payload["agentsFailed"] == 0
@@ -129,7 +119,6 @@ def test_agents_the_caller_may_not_run_are_skipped_with_a_reason(db, world):
 
 
 def test_naming_an_agent_is_not_authority_to_run_it(db, world):
-    """An explicit list still goes through the same decision."""
     report = orchestrate(db, user=world["outsider"], project_id=world["project"].id,
                          agents=["schedule_risk_agent"], persist=False)
     assert report.ran == []
@@ -141,15 +130,7 @@ def test_an_unknown_agent_is_skipped_not_fatal(db, world):
     assert any(item["skipCode"] == "UNKNOWN_AGENT" for item in report.skipped)
 
 
-# --- Failure isolation ------------------------------------------------------
-
 def _break(monkeypatch, name):
-    """Replace one agent's analyzer with a failing one.
-
-    `AgentSpec` is frozen on purpose — an agent's grants must not be mutable at
-    runtime — so the substitution happens on the registry entry rather than on
-    the spec.
-    """
     from dataclasses import replace
 
     from app.services.agents import registry
@@ -170,7 +151,6 @@ def test_one_agent_failing_does_not_stop_the_others(db, world, monkeypatch):
 
 
 def test_a_persist_failure_is_contained_to_its_own_agent(db, world, monkeypatch):
-    """Storing is a separate failure domain from analysing."""
     from app.services.agents import runtime
 
     original = runtime._store
@@ -201,7 +181,6 @@ def test_a_failed_agent_records_a_failed_run(db, world, monkeypatch):
     assert record.error_code == "AGENT_FAILED"
 
 
-
 def test_a_run_is_recorded_with_what_it_did(db, world):
     run(db, world, agents=["schedule_risk_agent"], persist=True)
     record = db.query(AgentRunRecord).filter(
@@ -218,7 +197,6 @@ def test_a_run_is_recorded_with_what_it_did(db, world):
 
 
 def test_a_run_that_found_nothing_is_still_recorded(db, world):
-    """The outcome that leaves no finding behind, and would otherwise vanish."""
     run(db, world, agents=["rfi_agent"], persist=True)
     record = db.query(AgentRunRecord).filter(
         AgentRunRecord.agent_name == "rfi_agent",
@@ -245,8 +223,6 @@ def test_a_preview_pass_records_nothing(db, world):
         AgentRunRecord.project_id == world["project"].id
     ).count() == 0
 
-
-# --- Subscriptions: architecture without execution --------------------------
 
 def test_every_declared_subscription_maps_to_a_real_event():
     for event, agents in event_subscription_map().items():
@@ -281,7 +257,6 @@ def test_an_agent_is_not_run_for_an_event_it_did_not_subscribe_to(db, world):
 
 
 def test_a_burst_of_events_does_not_re_run_the_same_agent(db, world):
-    """Ten uploads in a minute is one action by a person, not ten analyses."""
     first = orchestrate_for_event(db, user=world["manager"], project_id=world["project"].id,
                                   event_type="TASK_PROGRESS_CHANGED")
     assert first.ran
@@ -292,7 +267,6 @@ def test_a_burst_of_events_does_not_re_run_the_same_agent(db, world):
 
 
 def test_a_manual_run_ignores_the_cooldown(db, world):
-    """A person asking for analysis has a reason."""
     orchestrate_for_event(db, user=world["manager"], project_id=world["project"].id,
                           event_type="TASK_PROGRESS_CHANGED")
     manual = run(db, world, agents=["schedule_risk_agent"], persist=True)
@@ -310,7 +284,6 @@ def test_the_cooldown_expires(db, world):
 
 
 def test_permission_is_checked_before_anything_that_reveals_activity(db, world):
-    """A refusal must not depend on whether the project has recent runs."""
     decision = decide(db, user=world["outsider"], project_id=world["project"].id,
                       agent_name="schedule_risk_agent", trigger_type=TriggerType.EVENT,
                       event_type="TASK_PROGRESS_CHANGED")
@@ -318,7 +291,6 @@ def test_permission_is_checked_before_anything_that_reveals_activity(db, world):
 
 
 def test_the_dispatcher_hook_is_gated_rather_than_absent():
-    """Automatic analysis is registered durably, never called by emit."""
     import inspect
 
     import app.services.domain_event_dispatcher as dispatcher
@@ -336,9 +308,7 @@ def test_the_dispatcher_hook_is_gated_rather_than_absent():
     assert Settings.model_fields["AGENT_AUTO_ANALYSIS_ENABLED"].default is False
 
 
-
 def test_cross_agent_reading_goes_through_the_tool_layer(db, world):
-    """The only sanctioned coupling: a tool call, not a direct call."""
     assert "get_findings" in BY_NAME["schedule_risk_agent"].allowed_tools
     assert "get_findings" in BY_NAME["revision_impact_agent"].allowed_tools
 
@@ -371,7 +341,6 @@ def test_the_schedule_agent_can_see_the_site_agents_conclusions(db, world):
     result = context.call("get_findings", {"sourceEngine": "SITE_REPORT_AGENT_V1"})
     assert result.ok is True
     assert "findings" in result.data
-
 
 
 def test_an_orchestrated_pass_changes_no_project_data(db, world):

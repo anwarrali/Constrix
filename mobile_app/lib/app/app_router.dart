@@ -23,6 +23,7 @@ import '../features/reviews/consultant_reviews_screen.dart';
 import '../features/shared/remote_collection_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/site_reports/create_site_report_screen.dart';
+import '../features/site_reports/site_report_detail_screen.dart';
 import '../features/tasks/task_detail_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../features/voice_command/voice_screen.dart';
@@ -78,8 +79,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           return MobileShell(
             location: state.uri.path,
             destinations: _destinationsFor(user, capabilitiesFrom(ref)),
-            // Voice is for every normal system user, not for two field roles
-            // — see `canUseVoice`.
             showVoiceAction: canUseVoice(capabilitiesFrom(ref)),
             child: child,
           );
@@ -101,7 +100,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context.l10n.siteReportsEmpty,
                 Icons.description_outlined,
                 entityType: 'SITE_REPORT',
-                // `site_report.submit` is what the endpoint checks.
+                detailRoute: (id) => '/reports/$id',
                 createRoute: capabilitiesFrom(ref).has('site_report.submit')
                     ? '/reports/new'
                     : null,
@@ -209,6 +208,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const CreateSiteReportScreen(),
       ),
       GoRoute(
+        path: '/reports/:id',
+        builder: (_, state) =>
+            SiteReportDetailScreen(reportId: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: '/notifications',
         builder: (_, __) => const NotificationsScreen(),
       ),
@@ -233,17 +237,6 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// The bottom-navigation destinations, chosen by capability.
-///
-/// Presentation only. Every destination leads to a screen that fetches from
-/// an authorized endpoint, so a role that should not see a section is stopped
-/// by the backend, not by its absence from this list.
-///
-/// **Four destinations, not five.** The fifth slot is the raised voice action
-/// in the middle of the bar, and Profile — which nobody opens while standing
-/// on a slab — moved to the dashboard header. What is left is the question
-/// "what does this person do on site all day", answered by what they may do:
-/// their work, their exceptions, and the people they need to reach.
 List<ShellDestination> _destinationsFor(User? user, Capabilities capabilities) {
   ShellDestination home() => ShellDestination(
     path: '/home',
@@ -258,9 +251,6 @@ List<ShellDestination> _destinationsFor(User? user, Capabilities capabilities) {
     label: (context) => context.l10n.navMessages,
   );
 
-  // The review queue is somebody's home tab when reviewing is what they do.
-  // `task.review` is the capability, and it is `never_external`, so no
-  // outside participant lands here however their role is configured.
   if (capabilities.has('task.review')) {
     return [
       home(),
@@ -279,7 +269,6 @@ List<ShellDestination> _destinationsFor(User? user, Capabilities capabilities) {
       messages(),
     ];
   }
-  // The client portal: somebody outside the office who holds its capability.
   if (user?.isInternal == false && capabilities.has('client_portal.view')) {
     return [
       home(),
@@ -289,8 +278,6 @@ List<ShellDestination> _destinationsFor(User? user, Capabilities capabilities) {
         selectedIcon: Icons.description_rounded,
         label: (context) => context.l10n.navReports,
       ),
-      // Not '/projects': that route lives outside the shell, so making it a
-      // destination dropped the user out of the navigation entirely.
       ShellDestination(
         path: '/actions',
         icon: Icons.checklist_outlined,
@@ -300,7 +287,6 @@ List<ShellDestination> _destinationsFor(User? user, Capabilities capabilities) {
       messages(),
     ];
   }
-  // Running projects: staffing them is what marks the people who do.
   if (capabilities.has('project.manage_members')) {
     return [
       home(),
@@ -346,12 +332,10 @@ Widget _projectCollection(
   IconData icon, {
   String? createRoute,
   String? entityType,
+  String Function(String id)? detailRoute,
 }) {
   final project = ref.read(projectContextProvider).selected;
   return project == null
-      // Was a bare sentence centred in white space; every other
-      // "nothing to show" in the app is a MessageView with an icon and a
-      // next step, and this one is reached from the navigation bar.
       ? Scaffold(
           appBar: AppBar(title: Text(title)),
           body: MessageView(
@@ -367,6 +351,7 @@ Widget _projectCollection(
           icon: icon,
           createRoute: createRoute,
           entityType: entityType,
+          detailRoute: detailRoute,
         );
 }
 

@@ -1,8 +1,3 @@
-"""message entity sharing (forward/consult on project entities)
-
-Revision ID: f54d8b7c3e15
-Revises: e43c7a6b2d04
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

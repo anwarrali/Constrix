@@ -1,34 +1,3 @@
-"""The pipeline: upload → validate → classify → register → store → process.
-
-    UPLOAD ─► VALIDATE ─► CLASSIFY ─► REGISTER ─► STORE ─► QUEUE
-                                                             │
-                                              ┌──────────────┘
-                                              ▼
-                                 EXTRACT ─► NORMALIZE ─► READY / PARTIAL / FAILED
-
-Everything above the queue happens inside the HTTP request, because all of it
-is cheap and all of it must be able to *refuse* the upload: a rejected file
-should never occupy storage or produce a row. Everything below it happens on
-the shared bounded pool, because parsing a 300-page specification inside a
-request handler is how a web server stops answering.
-
-## The three properties this module is responsible for
-
-**A failed run never looks like a successful one.** Status, error code and
-metadata are written in one commit at the end of a run. There is no window in
-which a file reads READY with no metadata, or carries an error code and a
-READY status.
-
-**A file is stored exactly once, or not at all.** If registration fails after
-the object is written, the object is deleted before the exception leaves. The
-alternative is an orphaned object nobody can find, delete or account for.
-
-**Errors are split by audience.** The row keeps the internal detail; the API
-publishes only the code and the sentence from `errors.ERRORS`. A processor that
-tried to open a path, or a library that named a temporary file, must not have
-that reach a response.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -58,15 +27,9 @@ from app.services.private_storage import private_storage
 
 logger = logging.getLogger("uvicorn.error").getChild("ingestion.pipeline")
 
-#: Built once, at import. `registry.register` refuses a duplicate claim, so a
-#: category with two handlers fails here rather than dispatching to whichever
-#: module happened to import first.
 registry = build_registry()
 
-#: Bytes read from a stored object to classify it. One megabyte is what every
-#: existing upload path already reads for signature validation.
 CLASSIFY_HEAD_BYTES = 1024 * 1024
-
 
 
 def _storage_key(filename: str) -> str:
@@ -74,12 +37,6 @@ def _storage_key(filename: str) -> str:
 
 
 def _classify_stored(file: IngestedFile) -> None:
-    """Read the head of the stored object and record what it is.
-
-    Total by construction: a classifier that cannot read a PDF must leave the
-    file classified as OTHER rather than fail an upload that has otherwise
-    succeeded — the same rule `api/documents._classify_upload` already applies.
-    """
     head = b""
     try:
         with private_storage.open(file.storage_key) as handle:
@@ -104,7 +61,6 @@ def _classify_stored(file: IngestedFile) -> None:
 
 
 def _mark_duplicate(db: Session, file: IngestedFile) -> None:
-    """Point at an earlier file with identical bytes, when there is one."""
     if not file.checksum_sha256:
         return
     earlier = (
@@ -134,17 +90,6 @@ async def register_upload(
     uploader_id: uuid.UUID,
     upload: UploadFile,
 ) -> IngestedFile:
-    """Store an uploaded file and register it, ready to be queued.
-
-    Storage goes through `private_storage.save`, which is
-    `file_storage.save_private_upload` — the platform's existing upload gate,
-    with its allowlist, its magic-byte check and its size ceiling. Nothing here
-    re-implements or relaxes any of that.
-
-    Raises `fastapi.HTTPException` from the gate (415, 413, 400) for a refused
-    upload; the caller lets those through unchanged so the unified endpoint
-    answers exactly as the document and IFC endpoints already do.
-    """
     original = (upload.filename or "file")[:255]
     storage_key, size = await private_storage.save(upload, INGEST_CATEGORY)
 
@@ -172,9 +117,6 @@ async def register_upload(
         db.flush()
         _mark_duplicate(db, file)
     except Exception:
-        # The object is already in storage and the row is not. Deleting it here
-        # is what keeps storage accountable: every object has a row, and every
-        # row has an object.
         private_storage.delete(storage_key)
         raise
     return file
@@ -191,12 +133,6 @@ def register_bytes(
     depth: int = 0,
     package_path: str | None = None,
 ) -> IngestedFile:
-    """Register bytes already in memory — a package member.
-
-    Validation happens *before* storage, unlike the upload path where the gate
-    is inside the streaming write. A member that fails the allowlist therefore
-    never occupies a byte of storage.
-    """
     safe = sanitize_filename(filename)
     validate_bytes(filename=safe, payload=payload)
 
@@ -241,15 +177,7 @@ def register_bytes(
     return file
 
 
-
 def queue(db: Session, file: IngestedFile) -> IngestionJob:
-    """Move a classified file into the queue and record the job.
-
-    The idempotency key is the checksum, matching `IFCProcessingJob`'s
-    `parse-{file_hash}`: re-submitting the same bytes reuses the same job row
-    and its attempt counter, so a double-clicked upload is visible as one job
-    that ran twice rather than as two jobs that each look like the only one.
-    """
     _transition(file, state.QUEUED)
     key = f"process-{file.checksum_sha256 or file.id}"
     job = (
@@ -279,10 +207,8 @@ def queue(db: Session, file: IngestedFile) -> IngestionJob:
     return job
 
 
-
 def _settle(db: Session, file: IngestedFile, job: IngestionJob | None,
             outcome: ProcessorOutcome, started: float) -> None:
-    """Write the whole result in one place, so no partial state can exist."""
     _transition(file, outcome.status)
     file.metadata_json = outcome.metadata or {}
     file.error_code = outcome.error_code
@@ -297,13 +223,6 @@ def _settle(db: Session, file: IngestedFile, job: IngestionJob | None,
 
 
 def run(db: Session, file: IngestedFile, *, depth: int = 0) -> IngestedFile:
-    """Process one file to a settled state. Never raises for a bad file.
-
-    A processor failure is *data* — it belongs on the row, where a person can
-    read it and retry — not an exception for a caller to interpret. The only
-    thing that escapes is a programming error in the pipeline itself, and that
-    is deliberately not caught.
-    """
     job = (
         db.query(IngestionJob)
         .filter(IngestionJob.file_id == file.id, IngestionJob.job_type == "PROCESS")
@@ -331,9 +250,6 @@ def run(db: Session, file: IngestedFile, *, depth: int = 0) -> IngestedFile:
     except IngestionRejected as exc:
         outcome = ProcessorOutcome.failed(exc.code, detail=exc.detail)
     except Exception as exc:
-        # An unexpected processor bug must not leave the file stuck in
-        # PROCESSING forever. The type and message are kept internally; the
-        # published code says only that processing did not complete.
         logger.exception("[Ingestion] processor %r failed on %s", processor.name, file.id)
         outcome = ProcessorOutcome.failed(
             PROCESSING_FAILED, detail=f"{type(exc).__name__}: {exc}",
@@ -345,16 +261,6 @@ def run(db: Session, file: IngestedFile, *, depth: int = 0) -> IngestedFile:
 
 
 def _queue_indexing(db: Session, file: IngestedFile) -> None:
-    """Hand a file that now has text to RAG indexing, in this transaction.
-
-    Called once the run is settled and before the caller commits, so the job
-    becomes visible to a worker in the same commit as the READY status it
-    depends on — never before it. A failed or text-less file queues nothing;
-    the rule is `rag.ingestion.should_auto_index`.
-
-    Deferred import: the RAG package imports the ingestion processors to read
-    text back, and a module-level import here would close that cycle.
-    """
     from app.services.rag import ingestion as rag_ingestion
 
     if rag_ingestion.should_auto_index(file):
@@ -362,22 +268,6 @@ def _queue_indexing(db: Session, file: IngestedFile) -> None:
 
 
 def process_file(file_id: uuid.UUID) -> None:
-    """The job runner's entry point (`ingestion.process_file`): its own session.
-
-    Two kinds of failure, kept apart on purpose:
-
-      * **The file is bad** — corrupt, unreadable, refused by a processor.
-        `run` records that as a FAILED file and returns normally: it is data,
-        and retrying cannot change it.
-      * **The run broke** — the database went away, a commit failed, a defect
-        in the pipeline. Nothing from the run survives the rollback, so the
-        failure is recorded on the file in a fresh transaction (FAILED,
-        PROCESSING_FAILED) and then **re-raised**: the job runner records the
-        job as failed and retries it with backoff, up to JOB_MAX_ATTEMPTS. A
-        retry finds the file FAILED, which `run` re-queues. This used to be
-        logged and swallowed, which left the file QUEUED with no error and the
-        job reading SUCCEEDED — nothing retried it and nobody could see why.
-    """
     db = SessionLocal()
     try:
         file = db.get(IngestedFile, file_id)
@@ -395,13 +285,6 @@ def process_file(file_id: uuid.UUID) -> None:
 
 
 def _record_run_failure(file_id: uuid.UUID, exc: Exception) -> None:
-    """Mark the file and its job FAILED after a run that broke, in a new session.
-
-    The detail is internal — the API publishes only the error code — and names
-    the exception type and message, never file content. If even this cannot be
-    written (the database is the thing that failed), the job runner still has
-    the error on the job row, and the retry will try again.
-    """
     db = SessionLocal()
     try:
         file = db.get(IngestedFile, file_id)
@@ -424,20 +307,11 @@ def _record_run_failure(file_id: uuid.UUID, exc: Exception) -> None:
 
 
 def submit(db: Session, file: IngestedFile) -> None:
-    """Queue the file's processing in the caller's transaction."""
     enqueue(db, "ingestion.process_file", {"file_id": file.id},
             dedupe_key=f"ingestion:{file.id}", project_id=file.project_id)
 
 
 def dispatch(db: Session, file: IngestedFile) -> IngestedFile:
-    """Queue a registered file, and start it the way this deployment does.
-
-    With background processing off — the setting the tests and the synchronous
-    deployments use — the work runs inline and the caller sees a settled file.
-    With it on the file is left QUEUED, and the caller commits before calling
-    `submit`: a background session opens its own transaction and would not see
-    a row this one has not committed yet.
-    """
     queue(db, file)
     if not settings.INGESTION_BACKGROUND_PROCESSING_ENABLED:
         run(db, file)

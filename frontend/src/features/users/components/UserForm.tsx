@@ -1,4 +1,6 @@
+import i18next from "i18next";
 import { useEffect, useMemo, useState } from "react";
+import { localName } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
 import { Button } from "../../../components/ui/Button";
@@ -26,33 +28,6 @@ export type UserFormData = Partial<UserProfile> & {
   disciplineIds?: string[];
 };
 
-/**
- * Create an account under one of the office's own roles.
- *
- * The retired version of this form asked for one of six fixed roles and, for
- * engineers, an "affiliation" that decided whether they were internal, a
- * contractor's engineer or an external consultant. Both are gone. What an
- * office actually has is a list of roles it maintains — General Manager,
- * Senior Structural Engineer, Site Engineer, Surveyor, whatever it decided —
- * and this form reads that list.
- *
- * Two things follow from the role and are therefore not asked for separately:
- *
- *  * **Internal or external.** A role the office marks internal-only produces
- *    office staff; the external roles (client, contractor, subcontractor
- *    representatives) produce project participants. The form says which, so
- *    the administrator can see what they are about to create, but it is not a
- *    field — the server derives it from the role and would refuse a
- *    contradiction anyway.
- *  * **What the account may do.** That is the role's permissions, configured
- *    on the Office Roles screen, not here.
- *
- * Disciplines are separate and multi-select on purpose. An office that
- * combines Mechanical and Electrical picks both for the same person; an office
- * that models them as one MEP discipline picks that. Neither arrangement needs
- * a code change, and neither grants anything — a discipline narrows what a
- * permission applies to.
- */
 export const UserForm = ({
   isOpen,
   onClose,
@@ -79,10 +54,6 @@ export const UserForm = ({
     if (!isOpen) return;
     Promise.all([organizationService.roles(), organizationService.disciplines()])
       .then(([roleRows, disciplineRows]) => {
-        /* `archived_field_staff` is filtered out here as well as refused by the
-           server. It is where retired worker accounts were parked; offering it
-           would invite an administrator to create an account that can do
-           nothing and then wonder why. */
         setRoles(roleRows.filter((role) => role.isActive && role.code !== "archived_field_staff"));
         setDisciplines(disciplineRows.filter((item) => item.isActive));
       })
@@ -126,14 +97,11 @@ export const UserForm = ({
       return;
     }
     if (!orgRoleId) {
-      setError("Choose the office role this account is created under");
+      setError(i18next.t("userForm.chooseRole"));
       return;
     }
-    /* The one field the role makes conditional. Somebody taking part for an
-       outside organization has to be attributable to it — which organization
-       is the whole basis of their access. */
     if (isExternalRole && !organization.trim()) {
-      setError("Record the external organization this person belongs to");
+      setError(i18next.t("userForm.recordOrganization"));
       return;
     }
 
@@ -161,7 +129,7 @@ export const UserForm = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isEditing ? "Edit User" : "Create User"}
+      title={isEditing ? i18next.t("userForm.editTitle") : i18next.t("userForm.createTitle")}
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -184,7 +152,7 @@ export const UserForm = ({
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
             autoComplete="new-password"
-            rightElement={<button type="button" onClick={() => setShowPassword((value) => !value)} className="text-muted-foreground transition-colors hover:text-foreground" aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>}
+            rightElement={<button type="button" onClick={() => setShowPassword((value) => !value)} className="text-muted-foreground transition-colors hover:text-foreground" aria-label={showPassword ? i18next.t("userForm.hidePassword") : i18next.t("userForm.showPassword")}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>}
             required
           />}
           <Input
@@ -211,7 +179,7 @@ export const UserForm = ({
             label={t("userForm.office_role")}
             options={[
               { value: "", label: t("userForm.select_office_role") },
-              ...roles.map((role) => ({ value: role.id, label: role.nameEn })),
+              ...roles.map((role) => ({ value: role.id, label: localName(role) })),
             ]}
             value={orgRoleId}
             onChange={(e) => setOrgRoleId(e.target.value)}
@@ -220,10 +188,10 @@ export const UserForm = ({
           {isEditing && <Select
             label={t("userForm.status")}
             options={[
-              { value: "active", label: "Active" },
-              { value: "pending", label: "Pending" },
-              { value: "inactive", label: "Inactive" },
-              { value: "suspended", label: "Suspended" },
+              { value: "active", label: i18next.t("userStatus.active") },
+              { value: "pending", label: i18next.t("userStatus.pending") },
+              { value: "inactive", label: i18next.t("userStatus.inactive") },
+              { value: "suspended", label: i18next.t("userStatus.suspended") },
             ]}
             value={status}
             onChange={(e) => setStatus(e.target.value as UserStatus)}
@@ -231,7 +199,7 @@ export const UserForm = ({
         </div>
         {selectedRole && (
           <p className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-            {selectedRole.description || selectedRole.nameEn}
+            {selectedRole.description || localName(selectedRole)}
             {" · "}
             {isExternalRole
               ? t("userForm.external_role_note")
@@ -249,7 +217,7 @@ export const UserForm = ({
                   checked={disciplineIds.includes(item.id)}
                   onChange={() => toggleDiscipline(item.id)}
                 />
-                {item.nameEn}
+                {localName(item)}
               </label>
             ))}
             {!disciplines.length && (
@@ -263,7 +231,7 @@ export const UserForm = ({
             {t("userForm.cancel")}
           </Button>
           <Button type="submit" isLoading={isLoading}>
-            {isEditing ? "Save Changes" : "Create User"}
+            {isEditing ? "Save Changes" : i18next.t("userForm.createTitle")}
           </Button>
         </ModalActions>
       </form>

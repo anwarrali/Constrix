@@ -1,4 +1,3 @@
-"""IFC intelligence persistence: immutable versions, extracted facts, links and reviewable proposals."""
 from __future__ import annotations
 
 import uuid
@@ -222,12 +221,7 @@ class IFCCoordinationFinding(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     element_b_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ifc_elements.id", ondelete="CASCADE"), nullable=True)
     finding_type: Mapped[str] = mapped_column(String(50), nullable=False)
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
-    #: How far the detection method can be trusted. The metadata-quality rules
-    #: are certain — a missing material is missing — and stay at 1.0. Geometric
-    #: interference is inferred from bounding boxes and is capped well below
-    #: that; see `app.services.ifc_interference`.
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0, server_default="1")
-    #: Where to go and look, when the source model placed the elements.
     storey: Mapped[str | None] = mapped_column(String(250), nullable=True)
     space: Mapped[str | None] = mapped_column(String(250), nullable=True)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
@@ -259,7 +253,6 @@ class IFCSuggestion(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class AIInsight(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Persistent, reviewable structured project-intelligence result."""
     __tablename__ = "ai_insights"
     __table_args__ = (
         UniqueConstraint("fingerprint", name="uq_ai_insight_fingerprint"),
@@ -277,13 +270,7 @@ class AIInsight(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     recommended_action: Mapped[str] = mapped_column(Text, nullable=False)
     potential_impact: Mapped[str | None] = mapped_column(Text, nullable=True)
-    #: Stable name of the *family* of statement, used as the translation key.
-    #: Null on rows written before this existed; the client then falls back
-    #: to the stored English sentence.
     message_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    #: The facts the English sentence was composed from. The client renders
-    #: a localized message from `insight_type` + these values, falling back
-    #: to the stored sentence for rows written before this existed.
     message_params_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     evidence_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     affected_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
@@ -315,7 +302,6 @@ class IFCProcessingJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     failure_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-# Canonical values on new/updated insight records; legacy rows remain readable.
 from sqlalchemy import event as _insight_event
 from app.services.insight_contract import severity as _severity, status as _status
 

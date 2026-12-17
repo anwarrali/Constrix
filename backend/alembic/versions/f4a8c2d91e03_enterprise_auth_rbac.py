@@ -1,5 +1,3 @@
-"""Enterprise auth: companies, password reset tokens, engineer role."""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

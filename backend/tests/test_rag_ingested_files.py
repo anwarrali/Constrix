@@ -1,27 +1,3 @@
-"""Indexing a file from the unified ingestion pipeline.
-
-The properties under test are the ones that make this integration safe rather
-than merely working:
-
-* **The gate is the pipeline's own verdict.** A scan is refused without the
-  file being opened, because the ingestion pipeline already opened it once and
-  wrote down what it found.
-* **Unindexable is not failed.** A drawing that will never yield text leaves
-  no error and no changed status, so it cannot be mistaken for something a
-  retry might fix.
-* **Two sources, one state machine.** Document chunks and ingested-file chunks
-  coexist, each knows exactly one parent, and neither path can produce a chunk
-  with no source or two.
-* **Re-indexing cannot duplicate.** The delete-then-insert is inside the
-  caller's transaction, so an interrupted run rolls back to the previous state
-  rather than to an empty one.
-* **A project boundary is not crossable.** Chunks carry the project of the
-  file they came from, and a file in another project is not even visible.
-
-No test here makes a network call: `EmbeddingService` takes an injectable
-client, so a deterministic stub is passed in everywhere.
-"""
-
 from __future__ import annotations
 
 import io
@@ -53,8 +29,6 @@ from tests.office_roles import with_office_role
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-
-
 class _FailingEmbeddingClient:
     def __init__(self):
         self.embeddings = self
@@ -65,8 +39,6 @@ class _FailingEmbeddingClient:
 
 def _embeddings(client=None) -> EmbeddingService:
     return EmbeddingService(client=client or StubEmbeddingClient(), model=STUB_MODEL)
-
-
 
 
 @pytest.fixture()
@@ -146,8 +118,6 @@ def _purge(db, project_ids, user_ids):
     db.commit()
 
 
-
-
 def _write(world, key: str, payload: bytes) -> str:
     from app.services.private_storage import LocalFilesystemStorage
 
@@ -158,7 +128,6 @@ def _write(world, key: str, payload: bytes) -> str:
 
 def make_file(db, world, *, category="PDF", extraction="TEXT", payload=None,
               project=None, filename="specification.pdf", details=None) -> IngestedFile:
-    """An ingested file exactly as the pipeline would have left it."""
     project = project or world["project"]
     key = _write(world, f"ingest/{uuid4()}_{filename}", payload or b"%PDF-1.7\n")
     file = IngestedFile(
@@ -235,8 +204,6 @@ def chunks_of(db, file) -> list[DocumentChunk]:
     )
 
 
-# --- The gate: what may be indexed at all -----------------------------------
-
 def test_a_text_pdf_is_indexed_and_reports_its_pages_and_chunks(db, world):
     file = pdf_file(db, world, ["Retention is five per cent.", "Concrete curing rules."])
     result = index(db, file)
@@ -255,8 +222,6 @@ def test_a_text_pdf_is_indexed_and_reports_its_pages_and_chunks(db, world):
 
 
 def test_a_word_document_is_indexed_as_a_single_citable_page(db, world):
-    """A Word file has no pages until something renders it. Page 1 is where a
-    reader opening it would find the passage, which is what a citation means."""
     file = docx_file(db, world, ["METHOD STATEMENT", "Concrete pour sequence."])
     result = index(db, file)
 
@@ -281,8 +246,6 @@ def test_a_word_document_is_indexed_as_a_single_citable_page(db, world):
 def test_a_file_with_no_extracted_text_is_refused_without_being_opened(
     db, world, category, extraction, monkeypatch
 ):
-    """The pipeline already opened it once. Reopening to re-decide would be
-    paying twice for an answer that is already on the record."""
     file = make_file(db, world, category=category, extraction=extraction)
 
     def explode(*args, **kwargs):  # pragma: no cover - must never run
@@ -296,8 +259,6 @@ def test_a_file_with_no_extracted_text_is_refused_without_being_opened(
 
 
 def test_being_unindexable_is_not_a_failure_and_leaves_no_trace(db, world):
-    """A drawing will never yield text. Recording a failure would make it look
-    like something a retry could fix, and would put an error on a healthy row."""
     file = make_file(db, world, category="DRAWING", extraction="NONE")
     with pytest.raises(ingestion.NotIndexable):
         index(db, file)
@@ -317,9 +278,6 @@ def test_a_file_that_has_not_finished_processing_says_so(db, world):
 
 
 def test_a_text_verdict_for_a_format_with_no_reader_is_refused_loudly(db, world):
-    """A processor gaining text extraction without a reader being added here
-    is a bug worth surfacing, not a reason to index an empty string."""
-    # XLSX gained a reader; legacy `.xls` still has none.
     file = make_file(db, world, category="XLS", extraction="TEXT")
     assert text_source.is_indexable(file) is False
     assert "not supported yet" in text_source.why_not_indexable(file)
@@ -333,11 +291,7 @@ def test_the_reason_carries_the_processors_own_limitation_when_it_has_one(db, wo
     assert "closed binary format" in text_source.why_not_indexable(file)
 
 
-
 def test_a_scanned_pdf_fails_with_a_reason_a_person_can_act_on(db, world):
-    """`extraction` said TEXT, but the bytes turned out unreadable. That IS a
-    failure — something was attempted — unlike a file the pipeline already
-    knew had no text."""
     file = pdf_file(db, world, [""])
     with pytest.raises(ingestion.IndexingFailed) as failure:
         index(db, file)
@@ -377,7 +331,6 @@ def test_an_embedding_provider_failure_is_recorded_and_retryable(db, world):
     assert file.index_error
     assert chunks_of(db, file) == []
 
-    # And the retry works, which is what makes FAILED distinct from NOT_INDEXABLE.
     result = index(db, file)
     assert result.status == ingestion.STATUS_READY
     db.refresh(file)
@@ -390,10 +343,7 @@ def test_a_failed_run_never_leaves_the_row_looking_indexed(db, world):
     with pytest.raises(ingestion.IndexingFailed):
         index(db, file)
     db.refresh(file)
-    # FAILED with no indexed_at, and no chunks. Every other combination would
-    # let retrieval treat a half-written index as usable.
     assert (file.index_status, file.indexed_at) == (ingestion.STATUS_FAILED, None)
-
 
 
 def test_a_new_file_starts_not_indexed(db, world):
@@ -416,7 +366,6 @@ def test_a_second_run_is_refused_while_one_is_under_way(db, world):
 
 
 def test_force_recovers_a_row_stranded_by_an_interrupted_run(db, world):
-    """The one case the concurrency guard cannot tell from a live run."""
     file = pdf_file(db, world, ["Retention is five per cent."])
     db.execute(
         text("UPDATE ingested_files SET index_status = 'INDEXING' WHERE id = :id"),
@@ -442,7 +391,6 @@ def test_re_indexing_clears_a_previous_error(db, world):
     assert file.index_error is None
 
 
-
 def test_chunks_from_a_file_name_the_file_and_never_a_document(db, world):
     file = pdf_file(db, world, ["Retention is five per cent."])
     index(db, file)
@@ -453,7 +401,6 @@ def test_chunks_from_a_file_name_the_file_and_never_a_document(db, world):
         assert chunk.ingested_file_id == file.id
         assert chunk.document_id is None
         assert chunk.project_id == world["project"].id
-        # chunk → ingested_file → project, answerable without a join guess.
         assert chunk.source_id == file.id
 
 
@@ -471,7 +418,6 @@ def test_the_two_kinds_of_chunk_coexist_in_the_same_project(db, world):
     file_chunks = chunks_of(db, file)
     assert document_chunks and file_chunks
 
-    # Each names exactly one parent, and they are different parents.
     assert all(chunk.ingested_file_id is None for chunk in document_chunks)
     assert all(chunk.document_id is None for chunk in file_chunks)
     assert ingestion.chunk_count(db, document.id) == len(document_chunks)
@@ -479,7 +425,6 @@ def test_the_two_kinds_of_chunk_coexist_in_the_same_project(db, world):
 
 
 def test_a_chunk_with_no_source_is_rejected_by_the_database(db, world):
-    """The CHECK constraint, not a convention. Application code can be wrong."""
     db.add(DocumentChunk(
         project_id=world["project"].id, page_number=1, chunk_index=0,
         content="orphan", token_count=1, embedding=zero_vector(),
@@ -525,7 +470,6 @@ def test_deleting_a_file_takes_its_chunks_with_it(db, world):
         DocumentChunk.ingested_file_id == file_id).count() == 0
 
 
-
 def test_indexing_the_same_file_twice_does_not_duplicate_chunks(db, world):
     file = pdf_file(db, world, ["Retention is five per cent.", "Concrete curing."])
     first = index(db, file)
@@ -536,12 +480,10 @@ def test_indexing_the_same_file_twice_does_not_duplicate_chunks(db, world):
 
 
 def test_re_indexing_replaces_the_previous_text_rather_than_adding_to_it(db, world):
-    """A corrected file must stop answering from its outdated text."""
     file = docx_file(db, world, ["First version of the clause."])
     index(db, file)
     assert any("First version" in chunk.content for chunk in chunks_of(db, file))
 
-    # The stored object is replaced, as a re-upload would.
     _write(world, file.storage_key, _docx_bytes(["Second version of the clause."]))
     index(db, file)
 
@@ -564,7 +506,6 @@ def _docx_bytes(paragraphs) -> bytes:
 
 
 def test_a_failed_second_run_removes_the_first_runs_chunks(db, world):
-    """A stale index is worse than no index: it answers, and it is wrong."""
     file = pdf_file(db, world, ["Retention is five per cent."])
     index(db, file)
     assert chunks_of(db, file)
@@ -592,8 +533,6 @@ def test_indexing_one_file_leaves_another_files_chunks_alone(db, world):
     assert all("Concrete" not in chunk.content for chunk in chunks_of(db, first))
 
 
-# --- Project isolation ------------------------------------------------------
-
 def test_chunks_carry_the_project_of_the_file_they_came_from(db, world):
     theirs = pdf_file(db, world, ["Retention is ten per cent in the other project."],
                       project=world["other"])
@@ -615,18 +554,10 @@ def test_a_stranger_cannot_see_or_index_another_projects_file(db, world):
     ):
         with pytest.raises(HTTPException) as refusal:
             call()
-        # 404, not 403: confirming that an id exists is itself information.
         assert refusal.value.status_code == 404
 
 
 def test_a_file_id_offered_as_a_document_id_retrieves_nothing(db, world):
-    """The two id spaces do not blur into one.
-
-    Unified retrieval made these chunks reachable — through
-    `readable_ingested_file_ids`, and only through it. Passing a file's id in
-    the *document* set must still find nothing, or the two authorization
-    resolutions would be interchangeable and the weaker one would win.
-    """
     file = pdf_file(db, world, ["Retention is five per cent of each payment."])
     index(db, file)
     service = _embeddings()
@@ -634,15 +565,13 @@ def test_a_file_id_offered_as_a_document_id_retrieves_nothing(db, world):
     results = PgVectorStore().search(
         db,
         project_id=world["project"].id,
-        readable_document_ids=[file.id],  # the file's own id, in the wrong set
+        readable_document_ids=[file.id],
         readable_ingested_file_ids=[],
         query_embedding=service.embed_one("retention"),
         k=5,
     )
     assert results == []
 
-    # And through the right set it is found, so the assertion above is about
-    # the id space rather than about the chunk being unreachable at all.
     found = PgVectorStore().search(
         db,
         project_id=world["project"].id,
@@ -652,7 +581,6 @@ def test_a_file_id_offered_as_a_document_id_retrieves_nothing(db, world):
         k=5,
     )
     assert found and found[0].ingested_file_id == file.id
-
 
 
 def test_the_document_path_is_unchanged(db, world):
@@ -665,8 +593,6 @@ def test_the_document_path_is_unchanged(db, world):
     assert result.document_id == document.id
     db.refresh(document)
     assert document.index_status == ingestion.STATUS_READY
-    # `page_count` is a Document column the ingested-file path has no notion of,
-    # and it is still maintained.
     assert document.page_count == 1
     assert all(
         chunk.document_id == document.id and chunk.ingested_file_id is None
@@ -676,8 +602,6 @@ def test_the_document_path_is_unchanged(db, world):
 
 
 def test_document_chunks_are_still_retrievable_after_files_exist_alongside(db, world):
-    """The regression that would matter most: adding a second source must not
-    change what the existing retrieval path finds."""
     document = make_document(db, world)
     ingestion.index_document(
         db, document, embedding_service=_embeddings(), store=PgVectorStore()
@@ -693,7 +617,6 @@ def test_document_chunks_are_still_retrievable_after_files_exist_alongside(db, w
     assert results
     assert all(chunk.document_id == document.id for chunk in results)
     assert "five per cent" in results[0].content
-
 
 
 def test_the_status_endpoint_explains_an_unindexable_file(db, world):
@@ -723,7 +646,6 @@ def test_the_status_endpoint_reports_an_indexed_file(db, world):
 
 
 def test_the_index_endpoint_queues_the_work_rather_than_doing_it(db, world, monkeypatch):
-    """Heavy work must not run in the request path."""
     queued = []
     monkeypatch.setattr(
         rag_api.rag, "submit_ingested_file_index",
@@ -783,10 +705,7 @@ def test_an_unknown_file_is_a_404(db, world):
     assert refusal.value.status_code == 404
 
 
-
 def test_the_background_job_runs_on_the_shared_job_queue(monkeypatch):
-    """Not a new executor. `IFC_MAX_CONCURRENT_PROCESSING` stays one ceiling
-    over all heavy work."""
     from types import SimpleNamespace
 
     submitted = []
@@ -813,15 +732,10 @@ def test_the_background_job_indexes_and_closes_its_own_session(db, world, monkey
 
 
 def test_the_background_job_swallows_a_missing_file(db, world):
-    # A file deleted between queuing and running is not an error worth waking
-    # anybody for.
     ingestion.index_ingested_file_job(uuid4())
 
 
 def test_the_background_job_records_a_failure_and_raises_it_to_the_runner(db, world):
-    """The failure is written on the row first, then re-raised so the job
-    runner records the job as failed and retries it — it used to be swallowed,
-    and a failed index read SUCCEEDED in `background_jobs`."""
     file = pdf_file(db, world, [""])
     db.commit()
     with pytest.raises(ingestion.IndexingFailed):

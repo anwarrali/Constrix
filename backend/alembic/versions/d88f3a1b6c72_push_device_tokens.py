@@ -1,16 +1,3 @@
-"""push notifications: per-device FCM registration tokens
-
-Adds the `device_tokens` table, the `device_platform` enum, and
-`notifications.read_at`.
-
-One row per (user, device). The unique index on `token` is the load-bearing
-constraint: an FCM registration token identifies exactly one app installation,
-so allowing two rows for the same token would let a notification meant for one
-account arrive on a device now signed in as somebody else.
-
-Revision ID: d88f3a1b6c72
-Revises: c87g2b4d0f69
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -24,14 +11,6 @@ depends_on = None
 def upgrade() -> None:
     bind = op.get_bind()
 
-    # No DDL for the new `NotificationChannel.PUSH` member, deliberately.
-    # `NotificationChannel` is a Python-side enum only: no model column is
-    # typed with it, so PostgreSQL has never had a `notification_channel`
-    # type to alter. (Only `notification_type` and `notification_status` are
-    # materialised.) An `ALTER TYPE` here fails with "type does not exist".
-    #
-    # If a column is ever typed with this enum, that migration will create the
-    # type from the Python enum, PUSH included.
 
     device_platform = postgresql.ENUM(
         "ANDROID", "IOS", "WEB", name="device_platform", create_type=False
@@ -63,10 +42,6 @@ def upgrade() -> None:
     op.create_index("ix_device_tokens_token", "device_tokens", ["token"], unique=True)
     op.create_index("ix_device_tokens_device_id", "device_tokens", ["device_id"])
 
-    # `is_read` alone cannot answer "how long did they sit on it", and
-    # `updated_at` is touched by any write, so neither substitutes for this.
-    # Existing rows keep NULL: back-dating a read time we never recorded would
-    # be inventing history.
     op.add_column("notifications", sa.Column("read_at", sa.DateTime(timezone=True), nullable=True))
 
 

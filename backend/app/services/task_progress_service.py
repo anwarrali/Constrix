@@ -85,13 +85,6 @@ def update_task_progress(*, db: Session, current_user: User, task_id: UUID,
             else None
         ),
     )
-    # Announce the change on the service path too, not only from the REST
-    # endpoint. Both of this function's other callers — a confirmed voice
-    # command and an engineer's verify-and-apply on a worker submission —
-    # changed a task that every open board was showing, and neither produced
-    # an event, so those boards stayed stale until something unrelated
-    # refreshed them. `publish` is transactional (see realtime/publisher.py),
-    # so announcing here is safe whether or not this call commits.
     publish_event(
         db,
         event_type=EventType.TASK_UPDATED,
@@ -125,18 +118,12 @@ def validate_progress_change(*, task: Task, progress: float, is_project_manager:
 
 
 def _is_project_manager(db: Session, user: User, project_id: UUID) -> bool:
-    """Manages this project's tasks: `task.edit`, as `app.api.tasks` asks it.
-
-    Was the assigned-manager id, so a configured grant never applied here.
-    """
     from app.services.authorization import has_permission
 
     return has_permission(db, user, "task.edit", project_id)
 
 
 def _is_task_engineer(task: Task, user: User) -> bool:
-    # Assignment is the whole of it. The affiliation half only ever excluded
-    # people who could not have been assigned the task in the first place.
     return any(assignee.id == user.id for assignee in task.assignees)
 
 

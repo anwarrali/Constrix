@@ -1,8 +1,3 @@
-"""add audit timestamp defaults
-
-Revision ID: f7a0e5c42b44
-Revises: e6f9d4b31a33
-"""
 from alembic import op
 import sqlalchemy as sa
 

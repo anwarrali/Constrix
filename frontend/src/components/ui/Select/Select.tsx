@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { forwardRef, type SelectHTMLAttributes } from "react";
 
 interface SelectOption {
@@ -59,7 +61,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             </option>
           ))}
         </select>
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error">{localizeServerText(error, i18next.language)}</p>}
         {helperText && !error && (
           <p className="mt-1 text-xs text-muted-foreground">{helperText}</p>
         )}

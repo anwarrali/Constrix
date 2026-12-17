@@ -1,4 +1,5 @@
 import { PageHeader } from "../../../components/ui/PageHeader";
+import { useServerText } from "../../../i18n/serverText";
 import { Tabs } from "../../../components/ui/Tabs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDateTime } from "../../../utils/dates";
@@ -28,15 +29,11 @@ type Tab = "all" | "unread" | "direct" | "teams" | "project";
 
 export const MessagesPage = () => {
   const { t } = useTranslation();
+  const serverText = useServerText();
   const workspace = useProjectWorkspace();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { hasCapability } = useRole();
-  // "View original" must land inside the role's own project workspace: the
-  // portfolio-level /issues route redirects role-scoped users to their
-  // dashboard and drops the query parameter, so the entity would be lost.
-  // Sharing an entity happens away from this page and then lands here, so the
-  // conversation it created is selected from the URL on arrival.
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedConversationId = searchParams.get("conversationId");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -50,9 +47,6 @@ export const MessagesPage = () => {
   const [search, setSearch] = useState("");
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(true);
-  /* Why messaging is unavailable on this project, when the server refused it.
-     The refusal used to be swallowed into empty recipient lists, leaving a
-     Send button that could never enable and no reason why (QA 2026-10-22). */
   const [accessIssue, setAccessIssue] = useState("");
   const [busy, setBusy] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -72,9 +66,6 @@ export const MessagesPage = () => {
   useEffect(() => {
     if (workspace.projectId) return setSelectedProjectId(workspace.projectId);
     api.projects.list({ limit: 100 }).then((response) => {
-      // Messages are project work: only projects this person can open the
-      // work of. The administrator's list also holds projects they only
-      // administer, where every messaging call is refused.
       const workable = (response.data || []).filter((project) => project.canOpenWork !== false);
       setProjects(workable);
       setSelectedProjectId((current) => current || workable[0]?.id || "");
@@ -136,8 +127,6 @@ export const MessagesPage = () => {
   }, [projectId, t]);
   useEffect(() => { loadList(); }, [loadList]);
   useEffect(() => { loadDetail(); }, [loadDetail]);
-  // Consumed once: after selecting the requested conversation the parameter is
-  // dropped, so a later manual selection is not overridden on the next render.
   useEffect(() => {
     if (!requestedConversationId) return;
     setSelectedId(requestedConversationId);
@@ -145,13 +134,6 @@ export const MessagesPage = () => {
     next.delete("conversationId");
     setSearchParams(next, { replace: true });
   }, [requestedConversationId, searchParams, setSearchParams]);
-  // Replaces a 15-second poll. The poll meant a message could sit unseen for
-  // most of a minute and cost two requests per user per interval whether or
-  // not anything had changed; the event fires only when a message is actually
-  // sent, and arrives in well under a second.
-  //
-  // `quiet` on both: a realtime refresh must not flash the loading state over
-  // a conversation the user is reading.
   useRealtimeRefresh(
     ["MESSAGE_CREATED", "MESSAGE_UPDATED"],
     useCallback(() => {
@@ -161,11 +143,11 @@ export const MessagesPage = () => {
   );
 
   const conversationTitle = (conversation: Conversation) => {
-    if (conversation.title) return conversation.title;
+    if (conversation.title) return serverText(conversation.title);
     const others = conversation.participants
       .filter((item) => item.userId !== user?.id)
       .map((item) => item.user.fullName);
-    return others.join(", ") || "Project discussion";
+    return others.join(", ") || t("messagesPage.projectDiscussion");
   };
 
   const send = async () => {
@@ -214,10 +196,6 @@ export const MessagesPage = () => {
     setForwardNote("");
   };
 
-  // Recipients come from the same `recipientOptions` the compose modal uses —
-  // the same server-side `can_message_user` / group resolution, so the picker
-  // can never offer someone the backend would reject anyway (2.7). The backend
-  // still re-validates on submit regardless of what this list shows.
   const submitForward = async () => {
     if (!forwardingMessage) return;
     setForwardBusy(true);
@@ -238,16 +216,14 @@ export const MessagesPage = () => {
   };
 
   const tabs: Array<{ value: Tab; label: string }> = [
-    { value: "all", label: "All" }, { value: "unread", label: "Unread" },
-    { value: "direct", label: "Direct" }, { value: "teams", label: "Teams" },
-    { value: "project", label: "Project" },
+    { value: "all", label: t("messagesPage.tab.all") }, { value: "unread", label: t("messagesPage.tab.unread") },
+    { value: "direct", label: t("messagesPage.tab.direct") }, { value: "teams", label: t("messagesPage.tab.teams") },
+    { value: "project", label: t("messagesPage.tab.project") },
   ];
   const selectedRecipients = useMemo(
     () => options.users.filter((item) => recipientIds.includes(item.id)),
     [options.users, recipientIds],
   );
-  /* The one reason Send is unavailable, said beside the button rather than
-     left for the person to guess. Empty when the conversation can be sent. */
   const toGroup = recipientMode === "group" || announcement;
   const sendBlocker = accessIssue
     || (!firstMessage.trim() ? t("messagesPage.blocker_message") : "")
@@ -279,9 +255,9 @@ export const MessagesPage = () => {
               <p className="truncate font-semibold">{conversationTitle(conversation)}</p>
               {conversation.unreadCount > 0 && <Badge size="sm" variant="danger">{conversation.unreadCount}</Badge>}
             </div>
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{conversation.lastMessage?.content || "No messages"}</p>
+            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{conversation.lastMessage ? serverText(conversation.lastMessage.content) : t("messagesPage.noMessages")}</p>
             <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>{conversation.type.replaceAll("_", " ").toLowerCase()}</span>
+              <span>{t(`messagesPage.type.${conversation.type}`, { defaultValue: conversation.type.replaceAll("_", " ").toLowerCase() })}</span>
               <span>{formatDateTime(conversation.lastActivityAt)}</span>
             </div>
           </button>)}
@@ -303,10 +279,6 @@ export const MessagesPage = () => {
               return <div key={message.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[85%] rounded-xl px-4 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>
                   {!mine && detail.type !== "DIRECT" && <p className="mb-1 text-xs font-semibold text-primary">{message.sender.fullName}</p>}
-                  {/* A forwarded message never reads as if the forwarder wrote
-                      the original content themselves (2.3 / 2.4): the quoted
-                      block always names the true original sender, resolved to
-                      the root of the chain even after several forwards. */}
                   {origin && (
                     <div className={`mb-2 rounded-lg border-l-2 px-2 py-1.5 text-xs ${mine ? "border-primary-foreground/40 bg-primary-foreground/10" : "border-primary/40 bg-muted/40"}`}>
                       <p className={`flex items-center gap-1 font-medium ${mine ? "text-primary-foreground/80" : "text-primary"}`}>
@@ -315,10 +287,7 @@ export const MessagesPage = () => {
                       <p className={`mt-0.5 line-clamp-3 whitespace-pre-wrap break-words ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{origin.content}</p>
                     </div>
                   )}
-                  <p className="whitespace-pre-wrap break-words">{message.content}</p>
-                  {/* A shared entity gets a way back to the entity itself. The
-                      destination page re-checks permission on load, so showing
-                      the link never implies the recipient may read it. */}
+                  <p className="whitespace-pre-wrap break-words" dir="auto">{message.sharedEntityType ? serverText(message.content) : message.content}</p>
                   {message.sharedEntityType && message.sharedEntityId && (
                     <button
                       type="button"
@@ -355,20 +324,15 @@ export const MessagesPage = () => {
     <Modal isOpen={composeOpen} onClose={() => setComposeOpen(false)} title={t("messagesPage.new_project_conversation")} size="lg">
       <div className="space-y-4">
         {hasCapability("message.broadcast") && <label className="flex items-center gap-2 rounded border p-3 text-sm font-medium"><input type="checkbox" checked={announcement} onChange={(event) => {
-          // An announcement goes to a group, and the group list then shows
-          // "All Project Members" first. The value used to stay empty while
-          // the list displayed that option, so Send never enabled — for the
-          // project manager as much as anyone (QA 2026-10-22).
           setAnnouncement(event.target.checked);
           setGroupCode(event.target.checked ? "ALL_PROJECT_MEMBERS" : "");
         }} /> {t("messagesPage.project_announcement")}</label>}
         {!announcement && <Select label={t("messagesPage.send_to")} value={recipientMode} onChange={(event) => { setRecipientMode(event.target.value as typeof recipientMode); setRecipientIds([]); setGroupCode(""); }} options={[
-          { value: "individual", label: "Individual" },
-          { value: "multiple", label: "Multiple People" },
-          ...(options.groups.length ? [{ value: "group", label: "Team / Group" }] : []),
+          { value: "individual", label: t("messagesPage.recipient.individual") },
+          { value: "multiple", label: t("messagesPage.recipient.multiple") },
+          ...(options.groups.length ? [{ value: "group", label: t("messagesPage.recipient.group") }] : []),
         ]} />}
         {(recipientMode === "group" || announcement) ? <Select label={t("messagesPage.recipient_group")} value={groupCode} onChange={(event) => setGroupCode(event.target.value)} options={[
-          // A real empty choice, so what the list shows is what will be sent.
           ...(announcement ? [] : [{ value: "", label: t("messagesPage.choose_group") }]),
           ...(announcement ? [{ value: "ALL_PROJECT_MEMBERS", label: t("messagesPage.all_project_members") }] : []),
           ...options.groups.map((group) => ({ value: group.code, label: `${group.label} (${group.recipientCount})` })),
@@ -400,9 +364,9 @@ export const MessagesPage = () => {
           <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">{forwardingMessage.content}</p>
         </div>}
         <Select label={t("messagesPage.send_to")} value={forwardRecipientMode} onChange={(event) => { setForwardRecipientMode(event.target.value as typeof forwardRecipientMode); setForwardRecipientIds([]); setForwardGroupCode(""); }} options={[
-          { value: "individual", label: "Individual" },
-          { value: "multiple", label: "Multiple People" },
-          ...(options.groups.length ? [{ value: "group", label: "Team / Group" }] : []),
+          { value: "individual", label: t("messagesPage.recipient.individual") },
+          { value: "multiple", label: t("messagesPage.recipient.multiple") },
+          ...(options.groups.length ? [{ value: "group", label: t("messagesPage.recipient.group") }] : []),
         ]} />
         {forwardRecipientMode === "group" ? <Select label={t("messagesPage.recipient_group")} value={forwardGroupCode} onChange={(event) => setForwardGroupCode(event.target.value)} options={
           options.groups.map((group) => ({ value: group.code, label: `${group.label} (${group.recipientCount})` }))

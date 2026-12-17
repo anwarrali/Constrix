@@ -30,13 +30,6 @@ const clearTokens = () => {
   localStorage.removeItem("scp_user");
 };
 
-// The refresh token is single-use: the server rotates it on every call and
-// revokes the old one. When an access token expires, several requests
-// typically 401 within the same tick (e.g. a page that fires a Promise.all
-// of several fetches) and each used to call this independently — the second
-// one to reach the server would hit an already-revoked token. Sharing one
-// in-flight promise means only the first caller actually hits the network;
-// everyone else awaits that same result instead of racing it.
 let refreshInFlight: Promise<string> | null = null;
 
 const refreshAccessToken = (): Promise<string> => {
@@ -48,8 +41,6 @@ const refreshAccessToken = (): Promise<string> => {
       throw new Error("No refresh token available");
     }
 
-    // Use a bare client: sending refresh through axiosInstance would let a 401
-    // from the refresh endpoint recursively invoke this interceptor forever.
     const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
       refresh_token: tokens.refreshToken,
     });
@@ -74,11 +65,6 @@ axiosInstance.interceptors.request.use(
     if (tokens?.accessToken && config.headers) {
       config.headers.Authorization = `Bearer ${tokens.accessToken}`;
     }
-    /* This instance defaults to application/json, and axios answers a JSON
-       content type on a FormData body by serialising the form to JSON --
-       which drops the file part entirely and makes the server reject the
-       request as malformed. Clearing the header lets the browser set
-       multipart/form-data with its boundary, which is what an upload needs. */
     if (typeof FormData !== "undefined" && config.data instanceof FormData) {
       config.headers?.delete("Content-Type");
     }
@@ -89,7 +75,6 @@ axiosInstance.interceptors.request.use(
   },
 );
 
-/** The server's marker for "authenticated, but this action needs step-up". */
 export interface StepUpChallengeInfo {
   code: "STEP_UP_REQUIRED";
   purpose: string;
@@ -113,19 +98,10 @@ axiosInstance.interceptors.response.use(
       _retry?: boolean;
     };
 
-    // A step-up challenge also answers 401, but it means "this session is
-    // fine, prove it is really you" — not "your token expired". Without this
-    // guard it would fall into the refresh path below, burn the single-use
-    // refresh token on a request that was never going to succeed, and finally
-    // sign the user out for asking to change their own password.
     if (isStepUpRequired(error)) {
       return Promise.reject(error);
     }
 
-    // A 403 means the permission snapshot the interface is drawing from may
-    // be out of date (an administrator changed it since sign-in). Ask the
-    // permission store to re-read it; an event, because the store imports
-    // this client.
     if (error.response?.status === 403 && typeof window !== "undefined") {
       window.dispatchEvent(new Event("permissions:stale"));
     }

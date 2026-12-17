@@ -1,17 +1,3 @@
-"""Document question answering.
-
-Three endpoints, one authorization story: every one of them resolves what the
-caller may read through `services/document_access.py` — the same rules the
-documents API enforces — before touching an index or a vector.
-
-That shared path is the point. Answering questions *out of* document text is a
-read of that text, so a RAG route that checked only project access would hand
-an Owner the contents of a draft they are forbidden to download, quoted back
-with page numbers. Retrieval is scoped to the project **and** to the specific
-document ids the caller may read; the store's `search` requires both, so an
-unscoped query cannot be written.
-"""
-
 import re
 import uuid
 
@@ -26,6 +12,10 @@ from app.models.ingestion import IngestedFile
 from app.models.user import User
 from app.schemas.rag import (
     DocumentIndexStatus,
+    FileSearchHit,
+    FileSearchRequest,
+    FileSearchResponse,
+    FileSearchSnippet,
     IngestedFileIndexStatus,
     RagCitation,
     RagQueryRequest,
@@ -63,17 +53,10 @@ _CONFLICT_REVIEW = re.compile(
 
 
 def _retrieval_limit(query: str) -> int | None:
-    """Bring enough evidence for a bounded cross-document conflict review."""
     return max(settings.RAG_TOP_K, CONFLICT_REVIEW_TOP_K) if _CONFLICT_REVIEW.search(query) else None
 
 
 def _require_enabled() -> None:
-    """Refuse cleanly when RAG is switched off.
-
-    503 rather than 404: the feature exists, this deployment has not enabled
-    it, and a client should be able to tell those apart. The rest of the
-    application is entirely unaffected by the flag.
-    """
     if not settings.RAG_ENABLED:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -84,11 +67,9 @@ def _require_enabled() -> None:
 def _get_readable_document(
     document_id: uuid.UUID, db: Session, current_user: User
 ) -> Document:
-    """Fetch a document the caller is genuinely allowed to read, or raise."""
     document = db.query(Document).filter(Document.id == document_id).first()
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    # Raises 403 with the reason (project, owner scope, or discipline).
     assert_document_readable(db, current_user, document)
     return document
 
@@ -96,23 +77,9 @@ def _get_readable_document(
 def _get_readable_ingested_file(
     file_id: uuid.UUID, db: Session, current_user: User
 ) -> IngestedFile:
-    """Fetch an ingested file the caller is genuinely allowed to read, or raise.
-
-    Narrows through `assert_ingested_file_readable`, the same rule unified
-    retrieval uses, rather than inventing a RAG-specific permission. Indexing
-    and reading a file's text is a read of that file, and the answer must be
-    the one the file library would give.
-
-    404 rather than 403 for a file outside every project this person can
-    reach: telling a stranger that an id exists is itself information.
-    """
     file = db.query(IngestedFile).filter(IngestedFile.id == file_id).first()
     if not file:
         raise HTTPException(status_code=404, detail="File not found")
-    # The same narrowing retrieval applies, not a looser one. Before unified
-    # retrieval this stopped at project access plus `document.view`, which
-    # would have let an external participant index — and therefore read — a
-    # file that was never shared with them.
     assert_ingested_file_readable(db, current_user, file)
     return file
 
@@ -142,21 +109,6 @@ def index_ingested_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Queue indexing for one file from the unified ingestion pipeline.
-
-    202 and not 200, unlike the document endpoint: this returns as soon as the
-    work is queued. Embedding a 300-page specification is not something to do
-    inside a request handler, and the work runs on the same bounded pool IFC
-    parsing and file processing already share — so one setting,
-    `IFC_MAX_CONCURRENT_PROCESSING`, remains the ceiling over all heavy work.
-
-    A file with no extractable text is refused here rather than queued, using
-    the verdict the ingestion pipeline already recorded — so the file is never
-    opened to answer a question that has already been answered.
-
-    The permission is `document.view` and not `document.upload`: indexing a
-    file the caller may already read exposes nothing new to them.
-    """
     _require_enabled()
     file = _get_readable_ingested_file(file_id, db, current_user)
 
@@ -166,8 +118,6 @@ def index_ingested_file(
             detail=text_source.why_not_indexable(file),
         )
     if file.index_status == rag.STATUS_INDEXING and not force:
-        # Told before queuing rather than by the worker afterwards, where the
-        # caller would never see it.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -187,7 +137,6 @@ def ingested_file_index_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Whether a file is indexed, why it cannot be, or why the last run failed."""
     _require_enabled()
     file = _get_readable_ingested_file(file_id, db, current_user)
     return _ingested_file_status(db, file)
@@ -204,15 +153,6 @@ def index_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Index one supported PDF or XLSX document so it can be queried.
-
-    Explicit by design: indexing is never triggered by upload, so nobody
-    spends embedding credits on every drawing that lands in a project.
-
-    `force=true` re-claims a document stuck in INDEXING after an interrupted
-    run — the only case the concurrency guard cannot distinguish from a live
-    one.
-    """
     _require_enabled()
     document = _get_readable_document(document_id, db, current_user)
 
@@ -221,8 +161,6 @@ def index_document(
     except rag.IndexingInProgress as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     except rag.IndexingFailed as error:
-        # The reason is already persisted to `index_error`, so the status
-        # endpoint tells the same story as this response.
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
 
     return DocumentIndexStatus(
@@ -241,7 +179,6 @@ def document_index_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Whether a document is indexed, and why not if it is not."""
     _require_enabled()
     document = _get_readable_document(document_id, db, current_user)
 
@@ -261,13 +198,6 @@ def query_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Ask a question about a project's indexed documents.
-
-    Answers are grounded: the model is given only the retrieved passages and
-    is required to say so when they do not contain the answer. Citations are
-    constructed from the retrieved records, never from the model's prose, so a
-    citation cannot point at a page that was not actually retrieved.
-    """
     _require_enabled()
 
     if not user_has_project_access(db, current_user, payload.project_id):
@@ -276,9 +206,6 @@ def query_documents(
     if payload.document_id:
         document = _get_readable_document(payload.document_id, db, current_user)
         if document.project_id != payload.project_id:
-            # Refusing rather than silently trusting document_id: accepting a
-            # document from another project here would let the project filter
-            # be bypassed by naming a document directly.
             raise HTTPException(
                 status_code=400, detail="documentId does not belong to the selected project"
             )
@@ -288,18 +215,9 @@ def query_documents(
                 detail="This document is not indexed yet",
             )
         allowed_ids = [document.id]
-        # Naming a document is an instruction to look *there*, so no ingested
-        # file is in scope — expressed as an explicit empty set, which the
-        # store reads as "zero readable files", never as "all".
         allowed_file_ids: list = []
-        # An explicitly named document is an explicit instruction. Routing is
-        # for questions where nobody said where to look.
         routing = None
 
-        # Spreadsheet metadata and table aggregates are deterministic
-        # operations, not semantic guesses.  Running them directly over the
-        # authorized source file gives complete-sheet coverage and auditable
-        # cell ranges; vector top-k alone cannot prove a maximum or total.
         if document.detected_format == "XLSX" and document.storage_key:
             try:
                 with private_storage.local_path(document.storage_key) as path:
@@ -337,10 +255,6 @@ def query_documents(
             availability=_availability(db, payload.project_id),
         )
         if not routing.needs_document_retrieval:
-            # The question has a better home than the document vectors. Before
-            # routing existed this searched anyway and returned whichever
-            # passage happened to be nearest, which is how an unrelated
-            # contract clause ended up answering a question about progress.
             return RagQueryResponse(
                 answer=(
                     f"{routing.reason} Ask this through the project knowledge endpoint, "
@@ -350,11 +264,6 @@ def query_documents(
                 route=routing.source.value, route_reason=routing.reason,
                 route_matched=routing.matched,
             )
-        # Every source in the project this user may read, resolved through the
-        # same rules the documents and files APIs apply, then narrowed to those
-        # actually indexed. Two independent resolutions, because the two
-        # authorization rules are genuinely different — see
-        # `services/document_access.py`.
         readable = readable_document_ids(db, current_user, payload.project_id)
         allowed_ids = [
             row[0]
@@ -419,14 +328,59 @@ def query_documents(
     )
 
 
+@router.post("/search", response_model=FileSearchResponse)
+def search_files(
+    payload: FileSearchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    import time
+
+    from app.services.rag.search import search_project_files
+
+    started = time.monotonic()
+    if not user_has_project_access(db, current_user, payload.project_id):
+        raise HTTPException(status_code=403, detail="You do not have access to this project")
+
+    outcome = search_project_files(
+        db,
+        project_id=payload.project_id,
+        readable_document_ids=list(readable_document_ids(db, current_user, payload.project_id) or []),
+        readable_ingested_file_ids=list(
+            readable_ingested_file_ids(db, current_user, payload.project_id) or []
+        ),
+        query=payload.query,
+        embedding_service=EmbeddingService() if settings.RAG_ENABLED else _NoEmbeddings(),
+    )
+    return FileSearchResponse(
+        query=payload.query,
+        semantic=outcome.semantic_used,
+        took_ms=int((time.monotonic() - started) * 1000),
+        results=[
+            FileSearchHit(
+                source_type=hit.source_type,
+                document_id=hit.source_id if hit.source_type == "DOCUMENT" else None,
+                ingested_file_id=hit.source_id if hit.source_type == "INGESTED_FILE" else None,
+                title=hit.title,
+                format=hit.format,
+                document_type=hit.document_type,
+                score=hit.score,
+                matched_terms=sorted(hit.matched_terms),
+                title_match=hit.title_match,
+                semantic=hit.semantic,
+                snippets=[FileSearchSnippet(page=s.page, snippet=s.snippet) for s in hit.snippets],
+            )
+            for hit in outcome.hits
+        ],
+    )
+
+
+class _NoEmbeddings:
+    def embed_one(self, _text: str):
+        raise EmbeddingError("RAG is disabled on this server")
 
 
 def _reindex_status(db: Session, project_id, job) -> RagReindexStatus:
-    """One run, plus what the project's corpus is actually embedded with.
-
-    The summary is included even when there is no job, so a client can answer
-    "is a re-index worth starting" without starting one.
-    """
     summary = maintenance.project_reembedding_summary(db, project_id)
     if job is None:
         return RagReindexStatus(project_id=project_id, embedding_summary=summary)
@@ -446,25 +400,12 @@ def _reindex_status(db: Session, project_id, job) -> RagReindexStatus:
         started_at=job.started_at,
         completed_at=job.completed_at,
         duration_ms=job.duration_ms,
-        # The code, never `failure_message` — that carries internal detail and
-        # stays on the row for an operator.
         failure_code=job.failure_code,
         embedding_summary=summary,
     )
 
 
 def _assert_may_reindex(db: Session, project_id, current_user: User) -> None:
-    """Project access, then the permission that governs the write.
-
-    `document.upload` rather than `document.view`: a re-index spends embedding
-    credits on every eligible source in the project, which is a write-shaped
-    action even though it changes no content. It is the same code the unified
-    ingestion retry endpoint requires, for the same reason.
-
-    Project access is checked *first*, so somebody with no business here gets
-    the project answer rather than a permission answer that confirms the
-    project exists.
-    """
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     require(db, current_user, "document.upload", project_id)
@@ -481,16 +422,6 @@ def reindex_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Queue a re-index of a project's indexed sources.
-
-    202, and it returns as soon as the job row exists: embedding a project's
-    whole corpus inside a request handler is exactly what the shared bounded
-    pool is for. The client polls the companion GET.
-
-    Two refusals are possible and both are safe to publish — a run is already
-    active for this project, or the scope selected more sources than one run is
-    allowed to touch. Neither leaks anything about the project's contents.
-    """
     _require_enabled()
     _assert_may_reindex(db, project_id, current_user)
 
@@ -514,7 +445,6 @@ def reindex_project(
         entity_type="project", entity_id=project_id, project_id=project_id,
         details={"scope": scope, "sources": job.total_sources},
     )
-    # Queued in this transaction: the run exists only if the request commits.
     maintenance.submit_project_reindex(db, job)
     db.commit()
     db.refresh(job)
@@ -527,11 +457,6 @@ def project_reindex_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The most recent run for this project, and the corpus's embedding state.
-
-    Readable by anybody who may open the project's documents — knowing that a
-    re-index is running discloses nothing about what is in them.
-    """
     _require_enabled()
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
@@ -540,7 +465,6 @@ def project_reindex_status(
 
 
 def _availability(db: Session, project_id) -> SourceAvailability:
-    """What this project actually holds, so routing cannot pick an empty source."""
     return SourceAvailability(
         documents=True,
         ifc=db.query(IFCModelVersion.id).filter(

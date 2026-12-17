@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -25,6 +26,7 @@ class VoiceViewModel {
     });
   }
   final String projectId;
+  String outputLanguage = 'en';
   final _recorder = AudioRecorder();
   final _player = AudioPlayer();
   final VoiceProcessingService _processing;
@@ -46,14 +48,6 @@ class VoiceViewModel {
   String? _requestId;
   final List<double> amplitudeSamples = [];
 
-  /// Identifies the current attempt.
-  ///
-  /// Abandoning a hung upload cannot cancel the HTTP request already in flight,
-  /// so its response may still arrive afterwards. Without a token to compare
-  /// against, that late response would overwrite the state the engineer has
-  /// already moved on from — putting them back into a result screen for a
-  /// recording they discarded. Every async completion checks the token it
-  /// started with and drops itself if the attempt has been superseded.
   int _attempt = 0;
 
   Future<void> start() async {
@@ -61,18 +55,6 @@ class VoiceViewModel {
     if (!await _recorder.hasPermission()) {
       throw const VoiceException(VoiceFailure.microphonePermission);
     }
-    // `path_provider` ships no web implementation — `PathProviderPlugin` is
-    // absent from the generated web plugin registrant — so calling
-    // `getTemporaryDirectory()` in a browser throws `MissingPluginException`.
-    // That is neither a `VoiceException` nor a `NetworkException`, so it fell
-    // through `describeError` to the generic "something went wrong", which is
-    // why a web user saw no hint that the platform was the problem.
-    //
-    // Skipping it loses nothing. `record` documents `path` as "Required on all
-    // IO platforms" and its web backend ignores the argument outright: it
-    // records into an in-memory blob and returns that blob's URL from `stop()`.
-    // So on web the browser decides where the audio lives, and `path` stays
-    // null until `stop()` fills it in with the `blob:` URL.
     final String destination;
     if (kIsWeb) {
       destination = 'voice_${DateTime.now().millisecondsSinceEpoch}.webm';
@@ -85,11 +67,6 @@ class VoiceViewModel {
     }
     _requestId =
         'mobile-${DateTime.now().microsecondsSinceEpoch}-${projectId.replaceAll('-', '')}';
-    // The encoder is deliberately the same on every platform. On web `record`
-    // maps `aacLc` to the first container the browser supports — MP4 in
-    // Chrome — and falls back to the browser default (WebM) where it supports
-    // none, as Firefox does. Both are containers the backend accepts, and the
-    // upload path detects which one actually arrived rather than assuming.
     await _recorder.start(
       const RecordConfig(encoder: AudioEncoder.aacLc),
       path: destination,
@@ -156,7 +133,6 @@ class VoiceViewModel {
       onChanged();
       return result;
     } catch (_) {
-      // A failure must always land somewhere the engineer can act from.
       if (attempt == _attempt) {
         status = VoiceDraftStatus.error;
         onChanged();
@@ -178,10 +154,9 @@ class VoiceViewModel {
     try {
       final value = await _processing.createAnalysis(
         projectId: projectId,
-        conversationId: analysis != null &&
-                !['EXECUTED', 'PARTIALLY_EXECUTED', 'CANCELLED', 'FAILED'].contains(analysis!.status)
-            ? analysis!.id : null,
+        conversationId: _openConversationId,
         taskId: taskId,
+        outputLanguage: outputLanguage,
         filePath: path!,
         duration: duration,
         requestId: _requestId ??=
@@ -207,6 +182,33 @@ class VoiceViewModel {
       }
       rethrow;
     }
+  }
+
+  String? get _openConversationId => analysis != null &&
+          !['EXECUTED', 'PARTIALLY_EXECUTED', 'CANCELLED', 'FAILED']
+              .contains(analysis!.status)
+      ? analysis!.id
+      : null;
+
+  Future<VoiceAnalysis> sendText(String text, {String? taskId}) async {
+    final attempt = _attempt;
+    final value = await _processing.sendText(
+      projectId: projectId,
+      text: text,
+      taskId: taskId,
+      conversationId: _openConversationId,
+      outputLanguage: outputLanguage,
+      requestId:
+          'mobile-text-${DateTime.now().microsecondsSinceEpoch}-${projectId.replaceAll('-', '')}',
+    );
+    if (attempt != _attempt) return value;
+    analysis = value;
+    return value;
+  }
+
+  Future<void> newConversation() async {
+    _attempt++;
+    await delete();
   }
 
   Future<VoiceAnalysis> retryAnalysis(void Function() onChanged) async {
@@ -252,6 +254,20 @@ class VoiceViewModel {
     return updated;
   }
 
+  Future<String> saveReport() {
+    final current = analysis;
+    if (current == null) {
+      throw const VoiceException(VoiceFailure.nothingToConfirm);
+    }
+    return _processing.saveAsSiteReport(
+      analysis: current,
+      outputLanguage: outputLanguage,
+    );
+  }
+
+  Future<Uint8List> reportWord(String reportId) =>
+      _processing.siteReportWord(reportId);
+
   Future<void> play() async {
     if (path == null) return;
     if (isPlaying) {
@@ -261,8 +277,6 @@ class VoiceViewModel {
     if (_player.state == PlayerState.paused) {
       await _player.resume();
     } else {
-      // On web `path` is the `blob:` URL `stop()` returned, not a file the
-      // platform can open, so it has to be played as a URL source.
       await _player.play(kIsWeb ? UrlSource(path!) : DeviceFileSource(path!));
     }
   }
@@ -272,13 +286,6 @@ class VoiceViewModel {
     playbackPosition = position;
   }
 
-  /// Give up on whatever is in flight and return to a usable idle state.
-  ///
-  /// This is the escape hatch from `uploading`/`transcribing`, which otherwise
-  /// have no controls at all. Superseding the attempt first means a response
-  /// that arrives later is discarded rather than dragging the engineer back
-  /// into a result for a recording they abandoned. Nothing was confirmed, so
-  /// nothing was written, so abandoning is always safe.
   Future<void> abandon() async {
     _attempt++;
     await delete();
@@ -311,7 +318,6 @@ class VoiceViewModel {
         amplitudeSamples.add(normalized);
         if (amplitudeSamples.length > 72) amplitudeSamples.removeAt(0);
       } catch (_) {
-        // A missed sample should not interrupt the recording.
       }
     });
   }

@@ -1,17 +1,5 @@
 import axios from "../../../services/axios";
 
-/**
- * Configuring the office: roles, disciplines and each project's external
- * parties.
- *
- * These replace the frontend's static role table. A role is a row the office
- * owns now, so the interface reads the list rather than shipping one — which
- * is what lets an office add "Resident Engineer" without a release.
- *
- * Every endpoint is enforced on the server as well; this service only drives
- * the interface.
- */
-
 export type RoleScope = "ORG" | "PROJECT" | "BOTH";
 
 export type Role = {
@@ -21,18 +9,13 @@ export type Role = {
   nameAr?: string | null;
   description?: string | null;
   scope: RoleScope;
-  /** Office staff only. An external participant can never hold it. */
   isInternalOnly: boolean;
-  /** Seeded by the platform. Still renameable and re-permissionable. */
   isSystem: boolean;
-  /** The office administrator role; the server refuses to delete it. */
   undeletable: boolean;
   rank: number;
   isActive: boolean;
   permissions: string[];
-  /** How many people hold it, so the cost of a change is visible first. */
   memberCount: number;
-  /** A shared template; the first edit creates this office's own copy. */
   isTemplate?: boolean;
 };
 
@@ -41,7 +24,6 @@ export type Discipline = {
   code: string;
   nameEn: string;
   nameAr?: string | null;
-  /** IFC classification names this discipline covers. */
   ifcDisciplines: string[];
   rank: number;
   isActive: boolean;
@@ -61,7 +43,6 @@ export type ProjectParty = {
   projectId: string;
   kind: PartyKind;
   displayName: string;
-  /** A subcontractor points at the contractor it works under. */
   parentPartyId?: string | null;
   isPrimary: boolean;
   contactName?: string | null;

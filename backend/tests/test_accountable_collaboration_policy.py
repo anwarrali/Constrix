@@ -49,4 +49,3 @@ def test_reminders_stop_after_response_limit_and_respect_quiet_hours():
     assert not reminder_is_due(now=now, waiting_since=now - timedelta(days=2), last_sent_at=None,
                                first_minutes=60, repeat_minutes=60, sent_count=0, maximum=3,
                                quiet_start=time(11), quiet_end=time(13))
-

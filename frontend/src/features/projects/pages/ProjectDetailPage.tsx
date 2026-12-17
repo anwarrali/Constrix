@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { useState, useEffect } from "react";
 import { useVocabulary } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
@@ -73,7 +75,7 @@ export const ProjectDetailPage = () => {
 
   if (isLoading) return <Loader fullPage />;
 
-  if (error) return <div className="page-container"><Card><p className="text-sm text-state-overdue">{error}</p><Button className="mt-4" variant="outline" onClick={()=>navigate(ROUTES.PROJECTS)}>{t("projectDetail.back_to_projects")}</Button></Card></div>;
+  if (error) return <div className="page-container"><Card><p className="text-sm text-state-overdue">{localizeServerText(error, i18next.language)}</p><Button className="mt-4" variant="outline" onClick={()=>navigate(ROUTES.PROJECTS)}>{t("projectDetail.back_to_projects")}</Button></Card></div>;
 
   if (!project) {
     return (
@@ -90,9 +92,6 @@ export const ProjectDetailPage = () => {
   const daysRemaining = getDaysRemaining(project.plannedEndDate || "");
   const statusTone = project.status === "active" ? "success" : project.status === "on_hold" ? "warning" : "neutral";
 
-  /* Things that need a decision, in order of consequence. Only the ones that
-     are actually non-zero are shown, each linked to where it is resolved —
-     and only when the person may open that page. */
   const attention = projectStats ? ([
     { key: "delayed", value: projectStats.delayedTasks, tone: "text-state-overdue", module: "tasks", permission: "task.view" },
     { key: "urgentIssues", value: projectStats.urgentIssues, tone: "text-state-overdue", module: "issues", permission: "issue.view" },
@@ -136,8 +135,6 @@ export const ProjectDetailPage = () => {
             <AlertTriangle size={15} className="text-state-review" aria-hidden />
             <h2 id="attention-title" className="text-[13px] font-semibold">{t("projectDetail.needs_attention")}</h2>
           </div>
-          {/* Columns follow the number of alerts: a fixed five left one alert
-              beside four empty cells of grid background. */}
           <div className={`attention-grid ${ATTENTION_COLUMNS[Math.min(attention.length, 5)]}`}>
             {attention.map((item) => {
               const body = <>
@@ -195,9 +192,6 @@ export const ProjectDetailPage = () => {
           </div>
         </section>
 
-        {/* The team list is for whoever staffs the project, as on the members
-            endpoint; the server leaves `members` empty for everyone else, and
-            an empty card would wrongly read "no team members assigned". */}
         {canStaff && <section className="panel">
           <div className="panel-head">
             <h2 className="panel-title">{t("projectDetail.stat.team")}</h2>

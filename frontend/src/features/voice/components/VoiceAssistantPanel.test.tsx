@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The safety properties of the voice panel, as behaviour rather than intent.
- *
- * Everything asserted here is a "must not": must not confirm while a task is
- * ambiguous, must not mutate on cancel, must not claim success the backend did
- * not report, must not lose a recording to a network failure. The happy path
- * is covered too, but it is the cheap half — a voice assistant that sometimes
- * updates the wrong task is worse than one that sometimes asks twice.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,9 +27,6 @@ vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("react-i18next", async (importOriginal) => ({
-  // Render the key itself: the assertions are about which state the panel is
-  // in, and the catalogue has its own coverage tests. The rest of the module
-  // is kept because `utils/errorMessage` pulls in the real i18n bootstrap.
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({
     t: (key: string) => key,
@@ -244,9 +232,6 @@ describe("voice assistant panel", () => {
     voiceApi.taskCandidates.mockResolvedValue({ confidence: 0, candidates: [] });
   });
 
-  // This project registers no global testing-library setup file, so unmounting
-  // between cases is this file's own responsibility. Without it every query
-  // below matches the previous test's DOM as well as its own.
   afterEach(cleanup);
 
   it("shows a short candidate list instead of asking for an exact task name", async () => {
@@ -357,9 +342,7 @@ describe("voice assistant panel", () => {
             type: "UPDATE_TASK_PROGRESS",
             success: false,
             status: "REJECTED",
-            // What the backend raised, for the log.
             message: "Only the assigned engineer can update progress",
-            // What it says to the person, classified and phrased server-side.
             errorCode: "PERMISSION_DENIED",
             userMessage: "You do not have permission to make this change.",
           },
@@ -376,7 +359,6 @@ describe("voice assistant panel", () => {
         "You do not have permission",
       ),
     );
-    // The backend's internal wording never reaches the screen.
     expect(screen.getByRole("alert").textContent).not.toContain("assigned engineer");
     expect(screen.queryByText("voiceAssistant.finished")).toBeNull();
   });
@@ -393,7 +375,6 @@ describe("voice assistant panel", () => {
     await user.click(retry);
 
     await waitFor(() => expect(voiceApi.createCommand).toHaveBeenCalledTimes(2));
-    // The same audio, not a demand that the engineer repeat themselves.
     expect(voiceApi.createCommand.mock.calls[1][0].audio).toBe(captureResult.audio);
   });
 
@@ -408,9 +389,6 @@ describe("voice assistant panel", () => {
     expect(voiceApi.createCommand).not.toHaveBeenCalled();
   });
 
-  // QA pass 2026-10-17, defect 9: the server answers a provider failure with a
-  // stored FAILED command (HTTP 201). It used to be treated as success — the
-  // retry was dropped and the review area stayed empty.
   it("treats a FAILED command as a failure and keeps the recording to retry", async () => {
     const user = userEvent.setup();
     voiceApi.createCommand.mockResolvedValueOnce(
@@ -436,8 +414,6 @@ describe("voice assistant panel", () => {
     expect(voiceApi.createCommand.mock.calls[1][0].audio).toBe(captureResult.audio);
   });
 
-  // Defect 5: a standalone issue's question ("how was it solved?") must be
-  // answerable, and the card must not suggest the issue needs a task.
   it("answers an issue's text question without involving a task", async () => {
     const user = userEvent.setup();
     const issueDraft = draft({
@@ -540,8 +516,6 @@ describe("voice assistant panel", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "voiceAssistant.confirmAndApply" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
-  // Defect 4: the browser's live preview is a single-locale guess. Once the
-  // recording ends it must not stand in for the server transcript.
   it("hides the browser's live preview once recording has stopped", async () => {
     const user = userEvent.setup();
     const mutable = capture as unknown as { previewTranscript: string };

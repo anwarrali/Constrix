@@ -6,11 +6,6 @@ export const ROUTES = {
   CHANGE_PASSWORD: "/auth/change-password",
   DASHBOARD: "/dashboard",
   PROJECTS: "/projects",
-  /* Retired per-role workspace prefixes. Kept as constants because
-     `LegacyProjectPrefixRedirect` registers them and `replaceProjectInPath`
-     still has to recognise a URL that arrived from a notification sent before
-     the collapse. Nothing *produces* these any more: every link the app writes
-     now points at `/projects/:projectId/...`. */
   PM_PROJECTS: "/project-manager/projects",
   ENGINEER_PROJECTS: "/engineer/projects",
   CONSULTANT_PROJECTS: "/consultant-engineer/projects",
@@ -22,6 +17,7 @@ export const ROUTES = {
   PROJECT_SITE_REPORTS: "/projects/:projectId/site-reports",
   PROJECT_ISSUES: "/projects/:projectId/issues",
   PROJECT_DESIGN_CHANGES: "/projects/:projectId/design-changes",
+  PROJECT_COSTS: "/projects/:projectId/costs",
   PROJECT_TEAM: "/projects/:projectId/team",
   PROJECT_MESSAGES: "/projects/:projectId/messages",
   PROJECT_REQUESTS: "/projects/:projectId/requests",
@@ -34,10 +30,6 @@ export const ROUTES = {
   PROJECT_DETAIL: "/projects/:id",
   PROJECT_SCHEDULE: "/projects/:projectId/schedule",
   PROJECT_MILESTONES: "/projects/:projectId/milestones",
-  /* Modules that used to exist only under a role prefix. `my-work` was
-     the engineer dashboard and `review-queue` the consultant one; both
-     were spelled `dashboard`, which meant three different pages
-     depending on who was asking. */
   PROJECT_MY_WORK: "/projects/:projectId/my-work",
   PROJECT_REVIEW_QUEUE: "/projects/:projectId/review-queue",
   PROJECT_REVIEWS: "/projects/:projectId/reviews",
@@ -54,14 +46,9 @@ export const ROUTES = {
   REPORTS: "/reports",
   MESSAGES: "/messages",
   NOTIFICATIONS: "/notifications",
-  // Where a tapped push notification lands. Resolved to the real destination
-  // by NotificationRedirectPage, which knows the signed-in user's role.
   NOTIFICATION_DETAIL: "/notifications/:id",
   USERS: "/users",
   SETTINGS: "/settings",
-  // Connected AI clients — the credentials an MCP client authenticates with.
-  // Under /settings because a token belongs to a person rather than to a
-  // project, even though each one is bound to a single project.
   MCP_CLIENTS: "/settings/mcp-clients",
   OWNER_DASHBOARD: "/owner-dashboard",
   EXECUTIVE_OVERVIEW: "/executive-overview",

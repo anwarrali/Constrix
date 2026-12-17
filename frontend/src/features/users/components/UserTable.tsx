@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Column } from "../../../components/ui/Table/Table";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
-import { orgRoleName } from "../../../utils/vocabulary";
+import { orgRoleName, useVocabulary } from "../../../utils/vocabulary";
 import { formatDate } from "../../../utils/date";
 import { getInitials, getAvatarColor } from "../../../utils/helpers";
 import type { UserProfile } from "../../../types/user";
@@ -34,10 +34,11 @@ export const UserTable = ({
   currentUserId,
 }: UserTableProps) => {
   const { t } = useTranslation();
+  const vocabulary = useVocabulary();
   const columns: Column<UserProfile>[] = [
     {
       key: "fullName",
-      header: "User",
+      header: t("users.table.user"),
       render: (user) => (
         <div className="flex items-center gap-3">
           <div
@@ -55,17 +56,16 @@ export const UserTable = ({
     },
     {
       key: "role",
-      /* The office's own name for the role. */
-      header: "Office role",
+      header: t("users.table.officeRole"),
       render: (user) => (
         <Badge variant="info">{orgRoleName(user.orgRole) || "—"}</Badge>
       ),
     },
     {
       key: "disciplines",
-      header: "Disciplines",
+      header: t("users.table.disciplines"),
       render: (user) => {
-        const names = (user.disciplines || []).map((item) => item.nameEn);
+        const names = (user.disciplines || []).map((item) => vocabulary.name(item));
         return (
           <span className="capitalize text-sm text-muted-foreground">
             {names.length
@@ -77,39 +77,35 @@ export const UserTable = ({
     },
     {
       key: "isInternal",
-      /* Replaces the "Affiliation" column, which read the retired
-         `engineerAffiliation` string. What matters now is the one axis that
-         governs authority: office staff, or somebody taking part from
-         outside. */
-      header: "Party",
+      header: t("users.table.party"),
       render: (user) => {
         const external = user.orgRole
           ? !user.orgRole.isInternalOnly
           : user.isInternal === false;
         return (
           <Badge variant={external ? "warning" : "neutral"}>
-            {external ? "External" : "Office staff"}
+            {external ? t("users.table.external") : t("users.table.officeStaff")}
           </Badge>
         );
       },
     },
     {
       key: "status",
-      header: "Status",
+      header: t("users.table.status"),
       render: (user) => (
         <Badge variant={statusVariant(user.status) as "success" | "warning" | "danger"}>
-          {user.status || "unknown"}
+          {vocabulary.userStatus(user.status || "unknown")}
         </Badge>
       ),
     },
     {
       key: "phoneNumber",
-      header: "Phone",
+      header: t("users.table.phone"),
       render: (user) => <span className="text-sm text-muted-foreground">{user.phoneNumber || "-"}</span>,
     },
     {
       key: "createdAt",
-      header: "Created",
+      header: t("users.table.created"),
       render: (user) => (
         <span className="text-sm text-muted-foreground">
           {user.createdAt ? formatDate(user.createdAt) : "-"}
@@ -132,7 +128,7 @@ export const UserTable = ({
               size="sm"
               onClick={() => onToggleStatus(user)}
             >
-              {user.status === "active" ? "Deactivate" : "Activate"}
+              {user.status === "active" ? t("users.table.deactivate") : t("users.table.activate")}
             </Button>
           )}
           {onResetPassword && (

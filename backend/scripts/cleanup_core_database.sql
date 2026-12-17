@@ -27,19 +27,14 @@ WHERE role = 'ADMIN'
 ORDER BY created_at
 LIMIT 1;
 
--- Notifications are transient delivery records. Start the polished core with
--- an empty center so every future row comes from a real post-cleanup event.
 DELETE FROM notifications;
 DELETE FROM password_reset_tokens;
 DELETE FROM revoked_tokens;
 
--- Preserve only audit history belonging to the retained project.
 DELETE FROM audit_logs
 WHERE project_id IS NULL
    OR project_id <> (SELECT id FROM core_project);
 
--- Project-owned tables use cascading foreign keys, preserving every
--- relationship under Residential Complex C while removing other projects.
 DELETE FROM projects
 WHERE id <> (SELECT id FROM core_project);
 
@@ -97,7 +92,6 @@ UNION SELECT reviewed_by_id FROM cost_validations WHERE reviewed_by_id IS NOT NU
 UNION SELECT actor_id FROM audit_logs WHERE actor_id IS NOT NULL
 ON CONFLICT DO NOTHING;
 
--- Rotate the retained administrator into the single development account.
 UPDATE users
 SET email = 'admin@local.dev',
     full_name = 'Platform Administrator',
@@ -112,12 +106,9 @@ SET email = 'admin@local.dev',
     updated_at = now()
 WHERE id = (SELECT id FROM core_admin);
 
--- Remove users unrelated to the retained project. Referenced participants are
--- kept so assignments, authorship, reviews, messages, and audit history remain valid.
 DELETE FROM users
 WHERE id NOT IN (SELECT id FROM core_users);
 
--- Guarantee that only the rotated account retains global administrator access.
 UPDATE users
 SET role = 'PROJECT_MANAGER',
     status = 'inactive',

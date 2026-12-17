@@ -1,4 +1,3 @@
-
 import enum
 
 
@@ -124,9 +123,6 @@ class DocumentType(str, enum.Enum):
     PERMIT = "permit"
     SPECIFICATION = "specification"
     INVOICE = "invoice"
-    #: A bill of quantities and a construction programme are among the most
-    #: consequential documents on a project, and both used to be filed as
-    #: "other" — which made them invisible to anything reasoning about type.
     BOQ = "boq"
     SCHEDULE = "schedule"
     TECHNICAL = "technical"
@@ -156,19 +152,11 @@ class NotificationType(str, enum.Enum):
 class NotificationChannel(str, enum.Enum):
     IN_APP = "in_app"
     EMAIL = "email"
-    #: Mobile (Android/iOS) and browser push, both delivered through FCM.
     PUSH = "push"
     TELEGRAM = "telegram"
 
 
 class DevicePlatform(str, enum.Enum):
-    """Where a registered push token can be delivered to.
-
-    WEB is a first-class platform rather than a special case: a browser
-    registration is just another device belonging to the same person, and one
-    user may hold an Android phone, an iPhone and two browsers at once.
-    """
-
     ANDROID = "android"
     IOS = "ios"
     WEB = "web"

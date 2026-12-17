@@ -1,11 +1,3 @@
-"""Upload → identify → classify → store, through the real documents endpoint.
-
-`tests/test_file_intelligence.py` pins the rules in isolation. This checks the
-wiring: that a document uploaded the way the application actually uploads one
-comes back carrying what the file turned out to be, and that the uploader's own
-choice is still the one stored as authoritative.
-"""
-
 import asyncio
 import io
 from pathlib import Path
@@ -48,8 +40,6 @@ def world(db, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path / "uploads"))
     (tmp_path / "uploads").mkdir()
 
-    # example.com rather than .test.local: DocumentOut nests UserOut, whose
-    # EmailStr rejects reserved TLDs, and this suite serialises the response.
     manager = with_office_role(db, User(full_name="DocPm", email=f"docpm-{suffix}@example.com", hashed_password="x", status=UserStatus.ACTIVE), "project_manager")
     owner = with_office_role(db, User(full_name="DocOwner", email=f"docowner-{suffix}@example.com", hashed_password="x", status=UserStatus.ACTIVE), "client_representative")
     db.add_all([manager, owner])
@@ -112,7 +102,6 @@ def test_a_bill_of_quantities_is_recognised_from_its_own_first_page(db, world):
 
 
 def test_the_uploaders_choice_remains_the_stored_type(db, world):
-    """Advisory means advisory. Classification never rewrites the record."""
     content = _pdf(world, ["BILL OF QUANTITIES"])
     document = _upload(db, world, filename="x.pdf", content=content,
                        mime="application/pdf", declared="contract")
@@ -139,7 +128,6 @@ def test_the_filename_carries_the_classification_when_the_pdf_says_nothing(db, w
 
 
 def test_the_new_document_kinds_can_actually_be_stored(db, world):
-    """The enum migration, exercised rather than assumed."""
     for declared, expected in (("boq", DocumentType.BOQ), ("schedule", DocumentType.SCHEDULE),
                                ("technical", DocumentType.TECHNICAL)):
         document = _upload(db, world, filename=f"{declared}.pdf", content=_pdf(world, ["x"]),
@@ -156,7 +144,6 @@ def test_a_dwg_is_stored_and_recognised_as_a_drawing(db, world):
 
 
 def test_classification_failure_never_blocks_an_upload(db, world, monkeypatch):
-    """A missing second opinion is not a reason to reject submitted work."""
     def explode(*_args, **_kwargs):
         raise RuntimeError("classifier unavailable")
 
@@ -170,7 +157,6 @@ def test_classification_failure_never_blocks_an_upload(db, world, monkeypatch):
 
 
 def test_an_existing_document_without_classification_still_serialises(db, world):
-    """Rows written before this existed must keep working, not blow up a list."""
     from app.schemas.document import DocumentOut
 
     document = _upload(db, world, filename="x.pdf", content=_pdf(world, ["y"]),
@@ -185,7 +171,6 @@ def test_an_existing_document_without_classification_still_serialises(db, world)
 
 
 def test_a_file_lying_about_its_extension_is_still_refused(db, world):
-    """The upload gate is unchanged by classification being added behind it."""
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as failure:

@@ -1,10 +1,3 @@
-"""The action centre must count real outstanding work and nothing else.
-
-The original defect: "Needs My Response" counted every UNREAD or READ message
-recipient state, with no check that anyone had actually asked for a response and
-no project scoping. A manager with a quiet inbox still saw a non-zero number.
-"""
-
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -43,7 +36,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """One project, one conversation, one recipient."""
     suffix = uuid4().hex[:10]
     sender = with_office_role(db, User(full_name="Sender", email=f"sender-{suffix}@test.local",
                                        hashed_password="x", status=UserStatus.ACTIVE), "project_manager")
@@ -99,7 +91,6 @@ def test_an_empty_inbox_counts_zero(world):
 
 
 def test_an_unread_ordinary_message_is_not_an_action(world):
-    """The exact original bug: unread is not the same as owed a response."""
     add_message(world, status="UNREAD")
     assert count(world) == 0
 
@@ -171,7 +162,6 @@ def test_both_projects_count_when_the_whole_portfolio_is_in_scope(world):
 
 
 def test_the_returned_list_matches_the_count_exactly(world):
-    """The dashboard list must never disagree with the number above it."""
     add_message(world, requires_response=True)
     add_message(world, status="UNREAD")
     states = actionable_message_states(world["db"], user_id=world["recipient"].id,

@@ -1,5 +1,3 @@
-"""The private storage abstraction that keeps IFC logic independent of the backend."""
-
 from pathlib import Path
 
 import pytest
@@ -52,7 +50,7 @@ def test_delete_removes_the_object_and_tolerates_a_missing_one(storage):
         target.write_bytes(b"x")
     storage.delete("ifc/gone.ifc")
     assert not storage.exists("ifc/gone.ifc")
-    storage.delete("ifc/gone.ifc")  # must not raise
+    storage.delete("ifc/gone.ifc")
 
 
 def test_missing_object_reports_absence_rather_than_raising(storage):

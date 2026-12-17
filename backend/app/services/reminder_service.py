@@ -1,11 +1,3 @@
-"""Reminder evaluation shared by the secured endpoint and the background scheduler.
-
-The rules themselves (interval, maximum, quiet hours) already live in
-`collaboration_policy.reminder_is_due`; this module owns *what* is waiting for
-action, *who* must be reminded, and the idempotency that stops a reminder from
-being sent twice for the same waiting state.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -37,8 +29,6 @@ from app.services.notification_service import (
     priority_rank,
 )
 
-# Owner-request states that still expect a human action. READ is deliberately
-# absent from the "handled" set: reading a message is not handling it.
 ACTIVE_REQUEST_STATUSES = {
     "SUBMITTED", "ASSIGNED", "UNDER_REVIEW", "NEEDS_CLARIFICATION",
     "ACCEPTED", "CONVERTED_TO_DESIGN_CHANGE",
@@ -49,7 +39,6 @@ DEFAULT_INTERVALS = {"NORMAL": (1440, 1440), "HIGH": (360, 360), "CRITICAL": (12
 
 
 def effective_rule(db: Session, project_id, priority: str, target_type: str = "IMPORTANT_COMMUNICATION") -> ReminderRule:
-    """Configured rule for the project, or the platform default (never persisted)."""
     rule = db.query(ReminderRule).filter(
         ReminderRule.project_id == project_id,
         ReminderRule.target_type == target_type,
@@ -66,14 +55,6 @@ def effective_rule(db: Session, project_id, priority: str, target_type: str = "I
 
 
 def collect_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
-    """Every item in one project still waiting on a named person.
-
-    Every collector here is *state-aware by query*: an item only appears while
-    it is genuinely still waiting. That is what makes "stop reminding once it
-    is handled" structural rather than something a later check has to
-    remember — a verified report, an answered consultation or a resolved issue
-    simply stops being selected.
-    """
     targets: list[tuple] = []
     for item in db.query(OwnerRequest).filter(
         OwnerRequest.project_id == project_id,
@@ -97,11 +78,6 @@ def collect_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
 
 
 def _site_report_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
-    """Site reports still awaiting the assigned Project Manager's verification.
-
-    `review_status == "submitted"` is the waiting state; verifying or
-    rejecting moves it out of this query, which is what stops the reminders.
-    """
     project = db.get(Project, project_id)
     if not project or not project.project_manager_id:
         return []
@@ -113,18 +89,11 @@ def _site_report_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
         ("SITE_REPORT", report.id, project.project_manager_id, "NORMAL",
          report.created_at, f"Site report {report.report_date}")
         for report in reports
-        # A manager who filed the report themselves is not chased to verify it.
         if report.submitted_by_id != project.project_manager_id
     ]
 
 
 def _consultation_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
-    """Entity shares ("Ask for Opinion") where the recipient has not replied.
-
-    A consultation is answered as soon as the recipient posts *anything* later
-    in that conversation — that is the natural signal, and it means replying
-    in the UI stops the reminders with no extra bookkeeping.
-    """
     shares = db.query(Message).options(
         joinedload(Message.conversation).selectinload(Conversation.participants)
     ).join(Conversation, Conversation.id == Message.conversation_id).filter(
@@ -134,8 +103,6 @@ def _consultation_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
     ).all()
     if not shares:
         return []
-    # One query for every reply that could answer any of these shares, instead
-    # of one per share.
     conversation_ids = {share.conversation_id for share in shares}
     replies = db.query(Message.conversation_id, Message.sender_id, Message.created_at).filter(
         Message.conversation_id.in_(conversation_ids),
@@ -164,14 +131,6 @@ def _consultation_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
 
 
 def _issue_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
-    """Unresolved issues that still need somebody to act.
-
-    Severity drives the interval through the existing `ReminderRule` priority
-    lookup, so a critical issue is chased sooner than a low one without any
-    separate schedule. Low-severity issues are deliberately not chased at all:
-    a daily nudge about every minor open issue is exactly the spam this system
-    is meant to avoid.
-    """
     project = db.get(Project, project_id)
     issues = db.query(Issue).filter(
         Issue.project_id == project_id,
@@ -190,7 +149,6 @@ def _issue_targets(db: Session, project_id: uuid.UUID) -> list[tuple]:
 
 def evaluate_project_reminders(db: Session, project_id: uuid.UUID, *, actor_id: uuid.UUID | None = None,
                                now: datetime | None = None) -> dict:
-    """Create the reminders that are due for one project. Safe to call repeatedly."""
     now = now or datetime.now(timezone.utc)
     targets = collect_targets(db, project_id)
     created = 0
@@ -229,24 +187,14 @@ def evaluate_project_reminders(db: Session, project_id: uuid.UUID, *, actor_id: 
             category=CATEGORY_REMINDER,
             priority=_reminder_priority(priority, sequence, rule.maximum_reminders, escalation),
             entity_type=target_type, entity_id=target_id, requires_action=True,
-            # The ReminderEvent ledger above is the real idempotency guard (the
-            # `reminder_is_due` check reads it), so the key here only has to
-            # stop a duplicate *within* one sweep — hence the sequence number,
-            # which legitimately differs for a genuine follow-up reminder.
             dedupe_key=f"reminder:{target_type}:{target_id}:{recipient}:{sequence}",
             message_key="reminder.escalation" if escalation else "reminder.waiting",
             message_params={"label": label, "sequence": sequence,
                             "target": target_type.lower().replace("_", " ")},
         )
-        # The session runs with autoflush disabled, so without this the history
-        # query above cannot see reminders written earlier in the same session
-        # and would send the same nudge again. Idempotency must not depend on
-        # the caller happening to commit between sweeps.
         db.flush()
         created += 1
 
-    # Deadlines are evaluated on the calendar date, not on `now`: see the
-    # docstring of `evaluate_task_deadlines`.
     created += evaluate_task_deadlines(db, project_id)
 
     if created:
@@ -259,17 +207,10 @@ def evaluate_project_reminders(db: Session, project_id: uuid.UUID, *, actor_id: 
 
 
 def _reminder_priority(base_priority: str, sequence: int, maximum: int, escalation: bool) -> str:
-    """How loudly to present a reminder.
-
-    Escalation is expressed as priority on a *new* notification rather than by
-    editing the earlier one, so the user's history keeps saying what they were
-    actually told at the time.
-    """
     if escalation:
         return PRIORITY_CRITICAL
     if (base_priority or "").upper() == "CRITICAL":
         return PRIORITY_CRITICAL
-    # The last permitted nudge is the loudest one the recipient will get.
     if sequence >= max(maximum, 1):
         return PRIORITY_IMPORTANT
     if (base_priority or "").upper() == "HIGH" or sequence > 1:
@@ -278,19 +219,6 @@ def _reminder_priority(base_priority: str, sequence: int, maximum: int, escalati
 
 
 def evaluate_task_deadlines(db: Session, project_id: uuid.UUID, *, today: date | None = None) -> int:
-    """Deadline warnings for one project's open tasks. Idempotent per stage.
-
-    This replaces the old dashboard-triggered sync. Loading assignees and
-    dependents eagerly keeps the sweep to a fixed number of queries instead of
-    the per-task lazy loads the previous implementation performed.
-
-    `today` is a calendar date, deliberately *not* derived from the sweep's UTC
-    instant: `Task.planned_end_date` is a plain date entered in the project's
-    own terms, and `datetime.now(timezone.utc).date()` disagrees with the
-    server's calendar date for part of every day — which for a "due today"
-    warning is a whole day wrong. The rest of the codebase compares planned
-    dates against `date.today()`, and this stays consistent with it.
-    """
     today = today or date.today()
     project = db.get(Project, project_id)
     if not project:
@@ -310,9 +238,6 @@ def evaluate_task_deadlines(db: Session, project_id: uuid.UUID, *, today: date |
         stage_name, priority = stage
         priority = escalate_for_context(task, stage_name, priority)
         recipients = {assignee.id for assignee in task.assignees}
-        # The manager is only pulled in once the date has actually passed —
-        # an upcoming deadline is the assignee's business, a missed one is
-        # the project's.
         if stage_name.startswith("OVERDUE") and project.project_manager_id:
             recipients.add(project.project_manager_id)
         created += notify_task_deadline(db, task, project, recipients, stage_name, priority)
@@ -320,7 +245,6 @@ def evaluate_task_deadlines(db: Session, project_id: uuid.UUID, *, today: date |
 
 
 def evaluate_all_projects(db: Session, *, now: datetime | None = None) -> dict:
-    """Scheduler entry point. Each project is isolated: one failure never stops the rest."""
     now = now or datetime.now(timezone.utc)
     summary = {"projects": 0, "created": 0, "evaluated": 0, "failed": 0, "generatedAt": now}
     project_ids = [row[0] for row in db.query(Project.id).filter(

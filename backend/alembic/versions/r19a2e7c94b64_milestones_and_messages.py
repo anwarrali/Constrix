@@ -1,9 +1,3 @@
-"""Add normalized milestones, task milestone links, and project messages.
-
-Revision ID: r19a2e7c94b64
-Revises: q18f1d6bea53
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

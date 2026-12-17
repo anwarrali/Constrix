@@ -39,13 +39,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 
-# Every endpoint below narrows through `app.services.document_access`, which
-# RAG retrieval and the AI tool layer also use. The role branches that used to
-# be repeated here — Owner scope, consultant discipline scope — moved there
-# with the redesign, together with the new external-party scope. Keeping one
-# implementation is what stops the retrieval path (the one nobody audits) from
-# granting access the download endpoint would refuse.
-
 @router.get("", response_model=List[DocumentOut])
 def list_documents(
     project_id: Optional[uuid.UUID] = None,
@@ -60,10 +53,6 @@ def list_documents(
     if project_id:
         query = readable_documents_query(db, current_user, project_id)
     else:
-        # Across every project this person can reach. `accessible_project_ids`
-        # returns None for somebody who sees all projects, which for a document
-        # list means "resolve each one on its own terms" rather than "no
-        # filter" — a document's readability is a per-project question now.
         accessible_ids = accessible_project_ids(db, current_user)
         if accessible_ids is None:
             accessible_ids = [row[0] for row in db.query(Project.id).all()]
@@ -125,17 +114,6 @@ def get_document_by_id(
     return doc
 
 def _classify_upload(path: "Path", filename: str, declared: DocumentType) -> Classification | None:
-    """Identify and classify a stored upload, or give up quietly.
-
-    Never allowed to fail the upload. The file is already saved and the
-    document row is about to be written; a classifier that could not read a
-    PDF is a missing second opinion, not a reason to reject work a person has
-    successfully submitted.
-
-    Takes the path rather than the stored URL since documents moved to private
-    storage: the caller already holds an open `private_storage.local_path`, and
-    re-deriving a location from a URL is what tied this to the public tree.
-    """
     try:
         with path.open("rb") as handle:
             head = handle.read(1024 * 1024)
@@ -166,11 +144,6 @@ async def upload_document(
         task_uuid = uuid.UUID(task_id) if task_id else None
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid projectId or taskId")
-    # `document.upload` is the whole decision. The affiliation check that used
-    # to sit here refused consultant-side engineers outright; in the new model
-    # the reviewing engineers are the office's own staff, and an office that
-    # does not want a particular role uploading project documents takes the
-    # permission away from that role instead.
     require(db, current_user, "document.upload", proj_uuid)
 
     if not user_has_project_access(db, current_user, proj_uuid):
@@ -178,10 +151,6 @@ async def upload_document(
     task = db.query(Task).filter(Task.id == task_uuid, Task.project_id == proj_uuid).first() if task_uuid else None
     if task_uuid and not task:
         raise HTTPException(status_code=400, detail="taskId must belong to the selected project")
-    # Attaching to a task you are not on is still refused — but the rule is now
-    # "you do not manage this project", not "you are an Engineer". A project
-    # manager or administrator files against any task; everyone else files
-    # against their own work.
     if task and not has_permission(db, current_user, "task.edit", proj_uuid) and not any(
         assignee.id == current_user.id for assignee in task.assignees
     ):
@@ -203,8 +172,6 @@ async def upload_document(
         title=title,
         document_type=doc_type,
         storage_key=storage_key,
-        # Retained as an audit trail of where the row came from. It is no longer
-        # a reachable location: `/uploads` no longer serves this category.
         file_url=f"private://{storage_key}",
         file_size_bytes=file_size,
         mime_type=file.content_type,
@@ -235,13 +202,6 @@ async def upload_document(
     record_audit(db, actor_id=current_user.id, action="document_uploaded", entity_type="task" if task_uuid else "document",
                  entity_id=task_uuid or new_doc.id, project_id=proj_uuid,
                  details={"document_id": new_doc.id, "title": title})
-    # The Document Consistency Agent subscribes to this and had nothing to
-    # listen to: the event type was declared but never emitted anywhere, so the
-    # agent could only ever be run by hand.
-    #
-    # Emitted after the file is stored and classified, so a subscriber that
-    # reads `indexStatus` or the classification is not racing the upload that
-    # produced them.
     from app.services.domain_event_dispatcher import emit_domain_event
     emit_domain_event(
         db, project_id=proj_uuid, event_type="DOCUMENT_UPLOADED",
@@ -254,10 +214,6 @@ async def upload_document(
         correlation_id=f"document:{new_doc.id}",
         idempotency_key=f"DOCUMENT_UPLOADED:{new_doc.id}",
     )
-    # Background RAG indexing for an eligible PDF, queued in this transaction
-    # so the job exists only if the document does and a worker never looks
-    # for a row that is not committed yet. The synchronous
-    # `POST /rag/documents/{id}/index` stays as the manual path.
     if rag_ingestion.should_auto_index_document(new_doc):
         rag_ingestion.submit_document_index(db, new_doc)
     db.commit()
@@ -274,19 +230,12 @@ def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     project = db.get(Project, doc.project_id)
-    # Your own upload, the project's manager, or anybody the office trusted
-    # with the project's documents. `document.share_external` is deliberately
-    # not the code here — that governs who may hand a file outside; deleting
-    # one is project setup, which `project.edit` names.
     if not (
         current_user.id == doc.uploaded_by_id
         or (project and project.project_manager_id == current_user.id)
         or has_permission(db, current_user, "project.edit", doc.project_id)
     ):
         raise HTTPException(status_code=403, detail="You cannot delete this document")
-    # Evidence attached to work that has been submitted stays put, whoever
-    # uploaded it. Keyed on managing the project rather than on a role name, so
-    # the protection follows authority instead of job title.
     if doc.task_id and not has_permission(db, current_user, "task.edit", doc.project_id):
         task = db.get(Task, doc.task_id)
         if not task or not any(assignee.id == current_user.id for assignee in task.assignees):
@@ -295,10 +244,6 @@ def delete_document(
             raise HTTPException(status_code=403, detail="Submitted task evidence cannot be deleted")
     record_audit(db, actor_id=current_user.id, action="document_deleted", entity_type="document",
                  entity_id=doc.id, project_id=doc.project_id)
-    # Documents uploaded since the move live in private storage; rows that
-    # predate it still point into the old public tree. Delete whichever one
-    # this row actually has, so retiring the public path does not start
-    # leaving orphaned bytes behind.
     if doc.storage_key:
         private_storage.delete(doc.storage_key)
     else:
@@ -307,12 +252,6 @@ def delete_document(
     db.commit()
     return {"message": "Document deleted successfully"}
 
-
-# External document access is deny-by-default (`document_access.
-# party_document_scope`): a contractor or the client reads a document only once a
-# `DocumentPartyShare` exists. Until 2026-10-23 nothing but the offline legacy
-# backfill could write one, so `document.share_external` was offered in Access
-# Control and governed nothing.
 
 SHARE = "document.share_external"
 
@@ -326,7 +265,6 @@ def _shareable_document(db: Session, user: User, document_id: uuid.UUID) -> Docu
     doc = db.get(Document, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    # The sharer must be able to read it: sharing never hands on more than you see.
     assert_document_readable(db, user, doc)
     require(db, user, SHARE, doc.project_id)
     return doc
@@ -394,15 +332,7 @@ def download_document(
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    # Downloading is reading. Same rule, same helper — a download endpoint that
-    # checked less than the read endpoint would be the bypass, and this one
-    # used to carry its own copy of the scoping.
     assert_document_readable(db, current_user, doc)
-    # This used to return `{"url": doc.file_url}` — a public `/uploads/...`
-    # location served by an unauthenticated static mount. The check above ran
-    # and then handed back a URL that did not need it, so the whole document
-    # scope was advisory to anyone who had once seen the response. The bytes
-    # are now streamed through the same authorization that reached this line.
     if not doc.storage_key:
         raise HTTPException(
             status_code=409,

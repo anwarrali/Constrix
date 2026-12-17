@@ -31,6 +31,7 @@ from app.models.voice_analysis import VoiceAnalysis
 from app.models.ai_governance import AIProviderCall
 from app.schemas.voice_analysis import SuggestedActionType
 from app.schemas.voice_command import (
+    VoiceTextMessageCreate,
     VoiceClarificationAnswer,
     VoiceCommandOut,
     VoiceCommandPage,
@@ -80,12 +81,6 @@ router = APIRouter(prefix="/voice", tags=["Voice Commands"])
 
 
 def _provider_role(db, user: User) -> str:
-    """How the speaker is described to the model.
-
-    The office's own name for their role. The retired version collapsed
-    everybody into four coarse labels, which told the model less than the real
-    one does — "Site Engineer" and "BIM Engineer" were both "contractor_engineer".
-    """
     return rbac.role_label_for(db, user)
 
 
@@ -205,6 +200,68 @@ async def create_voice_command(
     return command
 
 
+@router.post("/commands/text", response_model=VoiceCommandOut, status_code=201)
+async def create_text_command(
+    payload: VoiceTextMessageCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not settings.VOICE_FEATURE_ENABLED:
+        raise HTTPException(status_code=503, detail="The field assistant is not enabled")
+    text = payload.text.strip()
+    if len(text) < 2:
+        raise HTTPException(status_code=422, detail="Write a little more")
+    existing = db.query(VoiceAnalysis).filter(
+        VoiceAnalysis.user_id == current_user.id,
+        VoiceAnalysis.idempotency_key == payload.idempotency_key,
+    ).first()
+    if existing:
+        if existing.status != VoiceAnalysisStatus.FAILED and (existing.provider_metadata or {}).get("replyTo"):
+            return _command(db, UUID(existing.provider_metadata["replyTo"]), current_user, owner_only=True)
+        return existing
+    recent_count = db.query(VoiceAnalysis.id).filter(
+        VoiceAnalysis.user_id == current_user.id,
+        VoiceAnalysis.created_at >= datetime.now(timezone.utc) - timedelta(hours=1),
+    ).count()
+    if recent_count >= 50:
+        raise HTTPException(status_code=429, detail="Message limit reached. Try again later.")
+    task = db.get(Task, payload.task_id) if payload.task_id else None
+    if not can_create_voice_analysis(db, current_user, payload.project_id, task):
+        raise HTTPException(status_code=403, detail="The assistant is not available in this context")
+    if payload.conversation_id:
+        from app.services.voice_dialogue import session_command
+        session_command(db, payload.conversation_id, current_user, payload.project_id)
+    command = VoiceAnalysis(
+        project_id=payload.project_id,
+        user_id=current_user.id,
+        task_id=task.id if task else None,
+        role_at_recording_time=rbac.role_code(db, current_user),
+        idempotency_key=payload.idempotency_key,
+        status=VoiceAnalysisStatus.UPLOADED,
+        retention_policy="NO_AUDIO_TYPED_MESSAGE",
+        provider_metadata={
+            "replyTo": str(payload.conversation_id) if payload.conversation_id else None,
+            "explicitConversation": True,
+            "reportPreviewEnabled": True,
+            "outputLanguage": payload.output_language,
+            "inputMode": "text",
+        },
+    )
+    db.add(command)
+    db.flush()
+    record_audit(
+        db, actor_id=current_user.id, action="voice_text_message_submitted",
+        entity_type="voice_analysis", entity_id=command.id, project_id=command.project_id,
+        details={"task_id": payload.task_id, "length": len(text)},
+    )
+    db.commit()
+    await _process_analysis(db, command, current_user, "", "", b"", typed_text=text)
+    command = db.get(VoiceAnalysis, command.id)
+    if command.status != VoiceAnalysisStatus.FAILED and (command.provider_metadata or {}).get("replyTo"):
+        return _command(db, UUID(command.provider_metadata["replyTo"]), current_user, owner_only=True)
+    return command
+
+
 @router.post("/commands/{command_id}/reply", response_model=VoiceCommandOut)
 async def reply_to_voice_conversation(
     command_id: UUID, data: VoiceConversationReply,
@@ -229,7 +286,6 @@ async def create_voice_command_from_transcript(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Run the production interpretation/draft pipeline without pretending audio was recorded."""
     if not settings.VOICE_TRANSCRIPT_SIMULATION_ENABLED:
         raise HTTPException(status_code=404, detail="Transcript simulation is disabled")
     transcript = payload.transcript.strip()
@@ -366,15 +422,6 @@ def voice_task_candidates(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Rank the tasks this user may act on against what they said.
-
-    Backs the "choose another task" path, and any client that wants to show
-    alternatives before confirming. It ranks *only* what
-    `authorized_voice_tasks` already returned, so no query string can widen the
-    set beyond this user's role, project, and assignment scope — an empty
-    result for an inaccessible project is indistinguishable from an empty one
-    for an accessible project with no tasks, which is the intended behaviour.
-    """
     tasks = authorized_voice_tasks(db, current_user, project_id)
     outcome = match_task(q, tasks, limit=limit)
     return VoiceTaskCandidatesOut(
@@ -403,12 +450,6 @@ def voice_report_readiness(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The day's confirmed voice updates, shaped for the report agent.
-
-    Only executed actions appear. An unconfirmed draft or a rejected one is not
-    project knowledge, and letting either reach a report — or later, a RAG
-    index — would make a spoken guess indistinguishable from a verified fact.
-    """
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="Project access is not available")
     day = report_date or datetime.now(timezone.utc).date()
@@ -449,9 +490,6 @@ def voice_report_readiness(
     return VoiceReportReadinessOut(
         project_id=project_id,
         report_date=day,
-        # Two independent updates is the point at which a day's activity is
-        # worth a report rather than a note. The threshold lives here, not in
-        # the client, so every surface offers the report at the same moment.
         ready=len(updates) >= 2,
         update_count=len(updates),
         task_count=len(task_ids),
@@ -510,13 +548,6 @@ async def save_voice_update(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Finalize a durable Voice Update after transcript review.
-
-    The raw transcript is never overwritten. A corrected transcript is
-    re-interpreted through the same validated voice schema before the update is
-    marked saved, so report fields can never silently lag behind the text the
-    engineer approved.
-    """
     command = _command(db, command_id, current_user, owner_only=True)
     assert_version(command, data.row_version)
     if command.status in {
@@ -602,7 +633,6 @@ def create_site_report_draft_from_voice(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Create one normal, editable SiteReport draft from a saved update."""
     command = _command(db, command_id, current_user, owner_only=True)
     if not command.is_saved_update:
         raise HTTPException(status_code=409, detail="Review and save the voice update before creating a report")
@@ -699,22 +729,6 @@ async def clarify_voice_command(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Answer one clarification, and always come back with the next state.
-
-    Two kinds of question end up here and they need different work:
-
-      * one attached to a **draft** — "أي مهمة تقصد؟", "لأي تاريخ؟" — where the
-        answer is a field, and `answer_clarification` fills it in;
-      * one attached to **nothing** — "ما فهمت قصدك، ممكن توضحيلي؟" — where the
-        answer is *more speech* and there is no field to put it in.
-
-    The second kind used to be a dead end: the answer was recorded, nothing
-    read it, and the response carried a command with no unanswered question, no
-    draft and a stale reply — so every client rendered nothing and the
-    conversation looked frozen. It is now re-interpreted together with the
-    original request, exactly as if the engineer had said both sentences in one
-    breath, which is what they meant.
-    """
     command = _command(db, command_id, current_user, owner_only=True)
     clarification = db.get(VoiceClarification, data.clarification_id)
     if not clarification:
@@ -743,12 +757,6 @@ async def _interpret_clarified_request(
     original: str,
     answer: str,
 ) -> None:
-    """Read the request and its clarification together, as one request.
-
-    Failure here must never be silent either: the engineer answered a question
-    and is waiting. A provider outage becomes a sentence saying so, the details
-    go to the log, and the command still carries something to render.
-    """
     combined = " ".join(part.strip() for part in (original, answer) if part.strip())
     language = str(
         (command.provider_metadata or {}).get("replyLanguage")
@@ -761,8 +769,6 @@ async def _interpret_clarified_request(
         context = VoiceContextBuilder().build(
             db, user=user, project_id=command.project_id,
             task_id=command.task_id, pending=command,
-            # The question this answer answers, so a two-word reply is read as
-            # the reply it is.
             pending_open_question=True,
         )
         result = await run_in_threadpool(
@@ -917,10 +923,6 @@ def confirm_voice_command(
             draft.selected_for_execution
             and SuggestedActionType(draft.action_type) in DESTRUCTIVE
         ):
-            # A deletion carries its acknowledgement in its own payload, so the
-            # rules engine can refuse one that never had it — including on a
-            # replayed or forged execute call, which never passes through this
-            # endpoint's checkbox at all.
             draft.user_edited_payload = {
                 **dict(draft.user_edited_payload or draft.extracted_payload or {}),
                 "confirmDeletion": True,

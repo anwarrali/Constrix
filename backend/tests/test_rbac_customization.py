@@ -1,25 +1,3 @@
-"""Permission customization, end to end through the API (2026-10-23).
-
-What an administrator configures has to be what the server enforces, at the
-next request, for the right people and nobody else:
-
-* a role edit reaches everyone the role governs — including people who still
-  point at the shared template the office copied — and only them;
-* a per-person override grants, denies, or (when removed) inherits, without
-  touching anybody else on the same role;
-* the editor's explanation is derived from, and never disagrees with, the one
-  resolver (`effective_permissions`);
-* the four module view permissions that used to be enforced only by route
-  guards now close the API too;
-* in development and QA, permission edits no longer ask for a verification
-  code; production refuses to start with that switch on, and every other
-  step-up purpose still asks.
-
-Fixtures are the shared `site` (one office, one project, engineers, a manager,
-a contractor) plus an office administrator; everything is created with unique
-names and removed afterwards.
-"""
-
 from __future__ import annotations
 
 import json
@@ -48,14 +26,12 @@ API = "/api/v1"
 
 @pytest.fixture()
 def no_bypass(monkeypatch):
-    """Production-like step-up: the code is required."""
     monkeypatch.setattr(settings, "STEP_UP_PERMISSION_EDIT_BYPASS", False)
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
 
 
 @pytest.fixture()
 def dev_bypass(monkeypatch):
-    """The development / QA workflow the bypass exists for."""
     monkeypatch.setattr(settings, "STEP_UP_PERMISSION_EDIT_BYPASS", True)
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")
 
@@ -84,12 +60,9 @@ def _override(client, admin, user, code, allowed, project_id=None):
                             "projectId": str(project_id) if project_id else None})
 
 
-
-
 def test_a_role_grant_reaches_its_holders_and_its_revocation_takes_it_away(
     client, db, site, office_admin, dev_bypass,
 ):
-    """Scenario A: grant Create Project to Engineers, create one, revoke, refused."""
     admin, created = office_admin
     engineer = site["civil"]
     assert client.post(f"{API}/projects", headers=_auth(client, engineer),
@@ -98,7 +71,6 @@ def test_a_role_grant_reaches_its_holders_and_its_revocation_takes_it_away(
     copy = _set_role(client, admin, "engineer", add={"platform.create_project"})
     assert copy["isTemplate"] is False
     assert "platform.create_project" in copy["permissions"]
-    # Read back: the persisted configuration, not the PUT's echo.
     listed = client.get(f"{API}/organization/roles", headers=_auth(client, admin)).json()
     assert "platform.create_project" in next(r for r in listed if r["code"] == "engineer")["permissions"]
 
@@ -117,7 +89,7 @@ def test_a_role_grant_reaches_its_holders_and_its_revocation_takes_it_away(
 def test_a_role_edit_does_not_reach_another_role(client, site, office_admin):
     admin, _ = office_admin
     _set_role(client, admin, "engineer", add={"platform.create_project"})
-    assert "platform.create_project" not in _mine(client, site["reviewer"])  # senior_engineer
+    assert "platform.create_project" not in _mine(client, site["reviewer"])
 
 
 def test_the_role_list_says_which_roles_are_still_shared_templates(client, site, office_admin):
@@ -129,12 +101,10 @@ def test_the_role_list_says_which_roles_are_still_shared_templates(client, site,
     after = next(item for item in client.get(f"{API}/organization/roles", headers=_auth(client, admin)).json()
                  if item["code"] == "engineer")
     assert after["isTemplate"] is False
-    # Either it was the template and is now the copy, or the office already had one.
     assert template in (True, False)
 
 
 def test_an_office_role_edit_leaves_another_office_untouched(client, db, site, office_admin):
-    """Scenario E: tenant isolation of a role change."""
     admin, _ = office_admin
     _set_role(client, admin, "engineer", add={"platform.create_project"})
     other = Company(name=f"Isolated office {uuid.uuid4().hex[:8]}", kind="CONSULTING_OFFICE", is_active=True)
@@ -152,14 +122,11 @@ def test_an_office_role_edit_leaves_another_office_untouched(client, db, site, o
         db.rollback()
 
 
-
-
 def test_a_person_grant_reaches_that_person_only_and_removing_it_restores_the_role(
     client, site, office_admin, dev_bypass,
 ):
-    """Scenario B."""
     admin, created = office_admin
-    rana, colleague = site["civil"], site["bim"]  # both on the Engineer role
+    rana, colleague = site["civil"], site["bim"]
 
     response = _override(client, admin, rana, "platform.create_project", True)
     assert response.status_code == 200, response.text
@@ -177,7 +144,6 @@ def test_a_person_grant_reaches_that_person_only_and_removing_it_restores_the_ro
     assert client.post(f"{API}/projects", headers=_auth(client, colleague),
                        json={"name": "Colleague"}).status_code == 403
 
-    # Read back from a fresh GET: persisted.
     reread = client.get(f"{API}/access-control/users/{rana.id}", headers=_auth(client, admin)).json()
     assert any(row["permissionCode"] == "platform.create_project" and row["allowed"]
                for row in reread["overrides"])
@@ -191,7 +157,6 @@ def test_a_person_grant_reaches_that_person_only_and_removing_it_restores_the_ro
 def test_a_person_denial_beats_the_role_and_removing_it_resumes_inheritance(
     client, site, office_admin, dev_bypass,
 ):
-    """Scenario C: inherited, denied for one person, inherited again."""
     admin, _ = office_admin
     rana, colleague = site["civil"], site["bim"]
     project_id = site["project"].id
@@ -225,7 +190,6 @@ def test_a_project_override_applies_on_that_project_only(client, db, site, offic
 
 
 def test_a_grant_does_not_open_a_project_the_person_is_not_on(client, db, site, office_admin, dev_bypass):
-    """The non-overridable boundary: a grant never brings project access with it."""
     from app.models.enums import ProjectStatus
     from app.models.project import Project
 
@@ -283,16 +247,12 @@ def test_the_editor_names_the_office_copy_that_governs(client, site, office_admi
 
 
 def test_only_a_permission_administrator_may_edit_permissions(client, site, dev_bypass):
-    """The bypass removes the code, never the authorization check."""
     engineer = site["civil"]
     assert _override(client, engineer, site["bim"], "platform.create_project", True).status_code == 403
     roles = client.get(f"{API}/organization/roles", headers=_auth(client, engineer)).json()
     role = next(item for item in roles if item["code"] == "engineer")
     assert client.put(f"{API}/organization/roles/{role['id']}/permissions", headers=_auth(client, engineer),
                       json={"permissions": role["permissions"] + ["platform.create_project"]}).status_code == 403
-
-
-# --- View permissions are enforced by the API, not only by route guards ------------
 
 
 VIEW_ENDPOINTS = {
@@ -305,7 +265,6 @@ VIEW_ENDPOINTS = {
 
 @pytest.mark.parametrize("code", sorted(VIEW_ENDPOINTS))
 def test_revoking_a_view_permission_closes_its_api(client, site, office_admin, dev_bypass, code):
-    """Scenario D: the next request after a revocation is refused, no restart."""
     admin, _ = office_admin
     rana = site["civil"]
     path = API + VIEW_ENDPOINTS[code].format(project_id=site["project"].id)
@@ -338,7 +297,6 @@ def test_the_cross_project_issue_list_leaves_out_projects_where_viewing_is_denie
 
 
 def test_adding_an_outside_party_member_needs_invite_external(client, db, site, office_admin, dev_bypass):
-    """`project.invite_external` was registered and checked nowhere."""
     from app.models.rbac import ProjectParty
 
     admin, _ = office_admin
@@ -372,9 +330,6 @@ def test_adding_an_outside_party_member_needs_invite_external(client, db, site, 
         db.commit()
 
 
-# --- Step-up: development / QA bypass, production policy ----------------------------
-
-
 def test_development_edits_permissions_without_a_code(client, site, office_admin, dev_bypass):
     admin, _ = office_admin
     response = _override(client, admin, site["civil"], "platform.create_project", True)
@@ -397,7 +352,6 @@ def test_production_still_asks_for_a_code(client, site, office_admin, no_bypass)
 
 
 def test_a_runtime_switch_cannot_bypass_in_production(monkeypatch):
-    """Defence in depth: the per-request check re-reads the environment."""
     monkeypatch.setattr(settings, "STEP_UP_PERMISSION_EDIT_BYPASS", True)
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     assert step_up_service.permission_edit_bypass_active() is False
@@ -454,21 +408,14 @@ def test_a_bypassed_edit_is_recorded_as_bypassed(client, db, site, office_admin,
 
 
 def test_role_edits_reach_the_template_holders_after_the_role_is_copied(client, db, site, office_admin):
-    """The resolver uses the copy the editor shows, not the template the account names."""
     admin, _ = office_admin
     template = db.query(Role).filter(Role.code == "engineer", Role.organization_id.is_(None)).one()
     assert db.get(User, site["civil"].id).org_role_id == template.id
     _set_role(client, admin, "engineer", add={"platform.create_project"})
     db.expire_all()
     civil = db.get(User, site["civil"].id)
-    assert civil.org_role_id == template.id  # the account still names the template…
-    assert "platform.create_project" in effective_permissions(db, civil)  # …the copy governs
-
-
-# --- Messaging and task discussion: the REST operations enforce their codes --------
-# Until 2026-10-23 `message.send`, `message.send_client` and `task.comment` were
-# checked by voice and the AI layer only; the REST endpoints asked for project
-# access, so a revocation hid the web button and the API still sent.
+    assert civil.org_role_id == template.id
+    assert "platform.create_project" in effective_permissions(db, civil)
 
 
 def _start_conversation(client, sender, recipient, project_id):
@@ -486,8 +433,6 @@ def test_revoking_message_send_stops_starting_a_conversation(client, site, offic
 
     _override(client, admin, rana, "message.send", False)
     assert _start_conversation(client, rana, colleague, project_id).status_code == 403
-    # Answering a conversation one is already part of is participation, not
-    # `message.send`: the reply path is unchanged.
     reply = client.post(f"{API}/messages/conversations/{first.json()['id']}/messages",
                         headers=_auth(client, rana), json={"content": "Still able to reply"})
     assert reply.status_code == 201, reply.text
@@ -519,7 +464,6 @@ def test_writing_to_the_client_needs_message_send_client(client, db, site, offic
         _override(client, admin, manager, "message.send_client", False)
         refused = _start_conversation(client, manager, client_rep, project_id)
         assert refused.status_code == 403, refused.text
-        # Messaging office colleagues is unaffected by the client code.
         assert _start_conversation(client, manager, site["civil"], project_id).status_code == 201
     finally:
         db.rollback()
@@ -527,8 +471,6 @@ def test_writing_to_the_client_needs_message_send_client(client, db, site, offic
         db.query(UserPermissionOverride).filter(
             UserPermissionOverride.user_id == manager.id).delete(synchronize_session=False)
         db.commit()
-        # Conversations go with the project in the site teardown; the account
-        # has messages addressed to it, so it is removed after that cascade.
         from app.models.message import Conversation
 
         db.query(Conversation).filter(Conversation.project_id == project_id).delete(synchronize_session=False)
@@ -554,7 +496,6 @@ def test_revoking_task_comment_stops_posting_on_a_task(client, site, office_admi
 
 
 def test_task_add_note_gates_its_only_write_path(db, site):
-    """Notes are written only through a confirmed voice action, which asks the capability's code."""
     from app.schemas.voice_analysis import SuggestedActionType
     from app.services.voice_capabilities import capability_for, is_available
 
@@ -572,13 +513,6 @@ def test_task_add_note_gates_its_only_write_path(db, site):
 
 
 def test_a_legacy_consultant_keeps_messaging_and_is_refused_comments(client, db, site, office_admin):
-    """The intended Consultant policy, now enforced on REST as well as voice.
-
-    The retired catalogue gave CONSULTANT `message.send` and deliberately left
-    it out of `task.comment`, `task.add_note` and `message.send_client`
-    (defaults {ADMIN, PM, ENGINEER}); `LEGACY_CONSULTANT_GRANTS` froze exactly
-    that in 3f87492. Before 2026-10-23 the REST comment endpoint ignored it.
-    """
     from app.core.security import hash_password
     from app.models.project import ProjectMember
 

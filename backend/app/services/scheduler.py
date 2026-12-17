@@ -1,24 +1,3 @@
-"""Background scheduler for recurring platform jobs.
-
-Deliberately built on asyncio and a PostgreSQL advisory lock rather than a new
-broker or scheduler dependency: the API already runs with several uvicorn
-workers, and the advisory lock is what stops every worker from dispatching the
-same reminder. If the lock is held elsewhere the tick is skipped, not queued.
-
-Two sweeps run on the one loop:
-
-  * **reminders** — `services/reminder_service.py`, every
-    `REMINDER_SCHEDULER_INTERVAL_SECONDS`;
-  * **the RAG reaper** — `services/rag/maintenance.py`, every
-    `RAG_REAPER_INTERVAL_MINUTES`, taking back rows left in INDEXING by a
-    worker that died.
-
-One loop rather than two, because a second asyncio task and a second sleep
-schedule is a second thing to reason about for work that is measured in
-milliseconds. They hold **different** advisory locks, so a slow reminder
-sweep on one worker cannot stop the reaper running on another.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,12 +11,8 @@ from app.core.config import settings
 from app.db.database import SessionLocal, engine
 from app.services.reminder_service import evaluate_all_projects
 
-# Uvicorn configures this logger, so scheduler activity is visible in container
-# logs without the app installing its own logging configuration.
 logger = logging.getLogger("uvicorn.error").getChild("scheduler")
 
-# Arbitrary but stable keys so every worker competes for the same lock.
-# Separate keys on purpose: a slow reminder sweep must not delay the reaper.
 REMINDER_LOCK_KEY = 776_120_431
 RAG_REAPER_LOCK_KEY = 776_120_432
 DOMAIN_EVENT_LOCK_KEY = 776_120_433
@@ -52,12 +27,6 @@ _stop_requested = threading.Event()
 
 
 def run_reminder_tick() -> dict:
-    """One reminder sweep. Returns a result dict, or a skip marker if another worker holds the lock.
-
-    The lock lives on its own connection: a PostgreSQL session advisory lock is
-    bound to the backend connection, and the ORM session commits once per
-    project, which would hand its connection back to the pool mid-sweep.
-    """
     lock_connection = engine.connect()
     try:
         acquired = lock_connection.execute(
@@ -79,17 +48,6 @@ def run_reminder_tick() -> dict:
 
 
 def run_rag_reaper_tick() -> dict:
-    """One stale-index sweep, guarded by its own advisory lock.
-
-    Same shape as the reminder tick and for the same reason: several uvicorn
-    workers each run this loop, and exactly one should do the work. The lock
-    lives on its own connection because the ORM session commits inside the
-    sweep, which would hand its connection back to the pool mid-run.
-
-    Deferred import: `rag.maintenance` pulls in the models and the processing
-    pool, and the scheduler module is imported at application start whether or
-    not RAG is enabled.
-    """
     from app.services.rag.maintenance import recover_stale_jobs
 
     lock_connection = engine.connect()
@@ -121,7 +79,6 @@ def run_rag_reaper_tick() -> dict:
 
 
 def run_domain_event_tick() -> dict:
-    """One durable event batch, guarded across all API worker processes."""
     from app.services.domain_event_worker import DomainEventWorker
 
     lock_connection = engine.connect()
@@ -157,8 +114,6 @@ async def _loop() -> None:
     since_reminder = reminder_interval
     since_reaper = 0.0
     since_events = event_interval
-    # Stagger the first sweep so a rolling restart does not have every worker
-    # wake at the same instant.
     await asyncio.sleep(min(30, interval))
     while True:
         if settings.REMINDER_SCHEDULER_ENABLED and since_reminder >= reminder_interval:
@@ -176,7 +131,6 @@ async def _loop() -> None:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                # A failed sweep must never kill the loop; the next tick retries.
                 logger.exception("reminder sweep failed")
 
         if settings.RAG_REAPER_ENABLED and since_reaper >= reaper_interval:
@@ -200,7 +154,6 @@ async def _loop() -> None:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                # Same rule as above: a failed sweep must not kill the loop.
                 logger.exception("RAG stale-index sweep failed")
 
         if settings.DOMAIN_EVENT_WORKER_ENABLED and since_events >= event_interval:

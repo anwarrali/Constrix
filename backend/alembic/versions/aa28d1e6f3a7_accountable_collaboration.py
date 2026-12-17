@@ -1,9 +1,3 @@
-"""accountable collaboration owner requests and site visits
-
-Revision ID: aa28d1e6f3a7
-Revises: e32a1b4c5d67
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

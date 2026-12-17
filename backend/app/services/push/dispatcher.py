@@ -1,22 +1,3 @@
-"""Turns a persisted notification into push deliveries.
-
-Two rules shape everything here:
-
-1. **The database notification must never be lost because push failed.** Push
-   is dispatched *after* the caller's transaction commits, on a background
-   thread with its own session. An FCM outage, a DNS failure or a 30-second
-   timeout therefore cannot roll back the business write that produced the
-   notification, and cannot stall the HTTP response either.
-
-2. **A dead token is retired, a sick network is not.** Only the failures FCM
-   states are permanent deactivate a device row; everything else leaves the
-   token alone so the next notification retries it.
-
-The queue is attached to the SQLAlchemy session rather than to a global, so
-concurrent requests cannot leak each other's pending pushes, and a rollback
-discards them — a notification that was never committed must never be pushed.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -35,19 +16,10 @@ from app.services.push.fcm import get_provider
 
 logger = logging.getLogger("uvicorn.error").getChild("push")
 
-#: Key under which pending pushes ride along on `Session.info`.
 _QUEUE_KEY = "_pending_push_messages"
 
 
-
-
 def queue_push(db: Session, user_id: uuid.UUID, message: PushMessage) -> None:
-    """Remember to push this once the caller's transaction commits.
-
-    Callers keep their own transaction boundary (see `notification_service`),
-    so this cannot send immediately: the notification row it refers to may
-    still be rolled back.
-    """
     if not settings.PUSH_ENABLED:
         return
     if message.data.get("entityType") == "AI_INSIGHT" and message.notification_id:
@@ -78,8 +50,6 @@ def _dispatch_after_commit(session: Session) -> None:
 def _discard_after_rollback(session: Session) -> None:
     if session.in_nested_transaction():
         return
-    # The notifications these referred to no longer exist. Pushing them would
-    # tell a user about something that did not happen.
     _drain(session)
 
 
@@ -87,8 +57,6 @@ def _spawn(user_id: uuid.UUID, message: PushMessage) -> None:
     if not settings.PUSH_ENABLED:
         return
     if settings.PUSH_SYNCHRONOUS:
-        # Tests and one-off scripts want the delivery to have happened by the
-        # time the call returns. Never enabled in a served process.
         send_to_user(user_id, message)
         return
     thread = threading.Thread(
@@ -104,10 +72,7 @@ def _send_guarded(user_id: uuid.UUID, message: PushMessage) -> None:
         logger.exception("push dispatch failed for user %s", user_id)
 
 
-
-
 def active_tokens_for_users(db: Session, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
-    """Every live delivery address per user. One user, many devices."""
     if not user_ids:
         return {}
     rows = db.execute(
@@ -121,11 +86,6 @@ def active_tokens_for_users(db: Session, user_ids: list[uuid.UUID]) -> dict[uuid
 
 
 def send_to_user(user_id: uuid.UUID, message: PushMessage) -> list[PushResult]:
-    """Deliver to every active device of one user, on a fresh session.
-
-    A fresh session because this normally runs on a background thread after the
-    request's session has already been returned to the pool.
-    """
     db = SessionLocal()
     try:
         if message.notification_id:
@@ -159,12 +119,6 @@ def send_to_user(user_id: uuid.UUID, message: PushMessage) -> list[PushResult]:
 
 
 def apply_results(db: Session, results: list[PushResult]) -> None:
-    """Retire tokens FCM called dead; keep the rest alive.
-
-    Deactivation is recorded with a reason rather than deleting the row, so
-    "this device was never registered" stays distinguishable from "this device
-    was dropped by FCM" when a missing notification is investigated.
-    """
     now = datetime.now(timezone.utc)
     dead = [result.token for result in results if result.should_deactivate]
     alive = [result.token for result in results if result.status is DeliveryStatus.SENT]

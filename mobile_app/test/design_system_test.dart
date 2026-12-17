@@ -1,10 +1,3 @@
-/// The Constrix design system on mobile.
-///
-/// These tests pin the things that made the app drift from the web in the
-/// first place: a stale accent colour, a rounding scale from a different
-/// design language, and status colours chosen per-screen. They assert
-/// against the web token values directly, so if the web rebrands again the
-/// failure lands here rather than in a screenshot review months later.
 library;
 
 import 'dart:io';
@@ -24,8 +17,6 @@ import 'package:construction_field/l10n/app_localizations.dart';
 Widget _host(Widget child, {TextDirection direction = TextDirection.ltr}) =>
     MaterialApp(
       theme: AppTheme.light,
-      // The shared widgets read their copy from the message catalogue now, so
-      // the host has to be a localized app rather than a bare MaterialApp.
       locale: direction == TextDirection.rtl
           ? const Locale('ar')
           : const Locale('en'),
@@ -44,27 +35,48 @@ Widget _host(Widget child, {TextDirection direction = TextDirection.ltr}) =>
 
 void main() {
   group('brand tokens match the web', () {
-    test('the accent is Verdant Data, not the retired bronze', () {
-      // The pre-rebrand app used #DD922C. Anything in that hue range means
-      // the stale palette has come back.
-      expect(AppColors.brandAccent, const Color(0xFF4F8C5D));
-      expect(AppColors.accent, const Color(0xFF447E52));
-      expect(AppColors.accent.r, lessThan(AppColors.accent.g));
+    test('the brand pair is the one the logo is drawn in', () {
+      expect(AppColors.brandInk, const Color(0xFF10233F));
+      expect(AppColors.brandAccent, const Color(0xFF4E8B5C));
     });
 
-    test('architectural navy is the brand ink', () {
-      expect(AppColors.brandInk, const Color(0xFF0F2340));
+    test('the interface action colour is steel, never the logo verdant', () {
+      expect(AppColors.primary, const Color(0xFF235385));
+      expect(AppColors.accent, const Color(0xFF2970AE));
+      for (final steel in [AppColors.primary, AppColors.accent]) {
+        expect(
+          steel.b,
+          greaterThan(steel.g),
+          reason: 'an action colour that is greener than it is blue is the '
+              'verdant creeping back into the interface',
+        );
+      }
+      expect(AppColors.accent, isNot(AppColors.brandAccent));
     });
 
-    test('focus is verdant, the same signal the web uses', () {
-      expect(AppColors.ring, AppColors.accent);
+    test('focus is steel, and its own token rather than the accent', () {
+      expect(AppColors.ring, const Color(0xFF1D78C9));
+      expect(AppColors.ring, isNot(AppColors.accent));
     });
 
-    test('radii are the web scale, not the old consumer rounding', () {
-      expect(AppRadius.chip, 3);
-      expect(AppRadius.control, 5);
-      expect(AppRadius.panel, 8);
-      expect(AppRadius.sheet, 12);
+    test('verdant survives in exactly one interface role: verified', () {
+      expect(AppColors.stateVerified.g, greaterThan(AppColors.stateVerified.b));
+      final elsewhere = [
+        AppColors.primary,
+        AppColors.accent,
+        AppColors.ring,
+        AppColors.navMark,
+      ];
+      for (final colour in elsewhere) {
+        expect(colour.g, lessThan(colour.b));
+      }
+    });
+
+    test('the geometry is square, as the web tokens are', () {
+      expect(AppRadius.chip, 0);
+      expect(AppRadius.control, 0);
+      expect(AppRadius.panel, 0);
+      expect(AppRadius.sheet, 0);
     });
 
     test('the semantic ramp has one hue per meaning', () {
@@ -81,7 +93,7 @@ void main() {
   });
 
   group('theme', () {
-    testWidgets('primary is navy and the nav surface is the dark edge', (
+    testWidgets('primary is steel and the nav surface is the dark edge', (
       tester,
     ) async {
       await tester.pumpWidget(_host(const SizedBox()));
@@ -121,8 +133,6 @@ void main() {
     });
 
     testWidgets('the lockup stays left-to-right in Arabic', (tester) async {
-      // The Latin wordmark is the brand in both locales; a mirrored lockup
-      // would read as a different logo.
       await tester.pumpWidget(
         _host(const ConstrixLogo(), direction: TextDirection.rtl),
       );
@@ -139,14 +149,11 @@ void main() {
       expect(StatusTone.of('blocked'), StatusTone.blocked);
     });
 
-    // These four are the ones the web's own `statusVariant` table in
-    // TaskCard.tsx pins down, and mobile was reading three of them
-    // differently. Naming them here stops the two drifting apart again.
     test('agrees with the web task table', () {
       expect(StatusTone.of('todo'), StatusTone.idle);
-      expect(StatusTone.of('under_review'), StatusTone.review); // warning
-      expect(StatusTone.of('rework_required'), StatusTone.overdue); // danger
-      expect(StatusTone.of('cancelled'), StatusTone.idle); // neutral
+      expect(StatusTone.of('under_review'), StatusTone.review);
+      expect(StatusTone.of('rework_required'), StatusTone.overdue);
+      expect(StatusTone.of('cancelled'), StatusTone.idle);
     });
 
     test('an unknown status is idle rather than an invented colour', () {
@@ -154,8 +161,6 @@ void main() {
       expect(StatusTone.of(null), StatusTone.idle);
     });
 
-    // Task 6 moved the wording into the message catalogue, so the badge no
-    // longer humanises the raw value — it translates it.
     testWidgets('shows the translated status, not the raw value', (
       tester,
     ) async {
@@ -244,7 +249,6 @@ void main() {
         },
       });
       expect(message.isForward, isTrue);
-      // The origin is the root of the chain, not the person who forwarded it.
       expect(message.forwardOrigin!.sender.fullName, 'Architect Anwar');
       expect(message.sender.fullName, 'Civil Engineer Bilal');
     });
@@ -309,9 +313,6 @@ void main() {
 
   group('branding is applied everywhere, not per screen', () {
     test('no source file still carries the retired product name', () {
-      // The login screen shipped its own hand-rolled "CONSTRUCTION FIELD"
-      // lockup, which survived the first rename because the casing differed.
-      // This walks the tree so a stray copy cannot come back unnoticed.
       final offenders = <String>[];
       for (final entity in Directory('lib').listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -327,11 +328,6 @@ void main() {
   });
 
   group('priority styling renders rather than throwing', () {
-    // Regression: the priority accent was first drawn as a non-uniform
-    // `Border` on a decoration that also had a `borderRadius`. That
-    // combination is invalid in Flutter and rendered every IMPORTANT and
-    // CRITICAL notification as a blank box — visible only on a device,
-    // because the analyzer and the model tests were both perfectly happy.
     for (final priority in ['CRITICAL', 'IMPORTANT', 'NORMAL']) {
       testWidgets('a $priority card paints without an exception', (
         tester,

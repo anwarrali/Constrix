@@ -1,3 +1,5 @@
+import { localizeServerText } from "../../../i18n/serverText";
+import i18next from "i18next";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,16 +20,11 @@ import type { Task } from "../../../types/task";
 import { useProjectWorkspace } from "../../projects/context/ProjectWorkspaceContext";
 import { useRole } from "../../../hooks/useRole";
 
-
 export const MilestonesPage = () => {
   const { t } = useTranslation();
   const vocabulary = useVocabulary();
   const { projectId, id } = useParams<{ projectId?: string; id?: string }>();
   const workspace = useProjectWorkspace();
-  // Writing a milestone is a schedule change, which is what the server now
-  // requires. The page is reachable on `schedule.view`, so without this the
-  // Add/Edit/Delete controls render for a consultant or the client and fail
-  // with a 403 when pressed.
   const { hasCapability } = useRole();
   const canEditSchedule = hasCapability("schedule.edit");
   const activeProjectId = projectId || id || workspace.projectId;
@@ -94,18 +91,18 @@ export const MilestonesPage = () => {
       description={t("milestonesPage.link_scheduled_work_to_measurable")}
       actions={canEditSchedule && <Button leftIcon={<Plus size={15} />} onClick={() => openForm()}>{t("milestonesPage.add_milestone")}</Button>}
     />
-    {error && <Card><p className="text-sm text-destructive">{error}</p></Card>}
+    {error && <Card><p className="text-sm text-destructive">{localizeServerText(error, i18next.language)}</p></Card>}
     {loading ? <p className="text-sm text-muted-foreground">{t("milestonesPage.loading_milestones")}</p> : <div className="grid gap-4 lg:grid-cols-2">
       {milestones.map((milestone) => <Card key={milestone.id} className="space-y-4">
         <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-primary">{milestone.milestoneCode}</p><h2 className="font-semibold">{milestone.name}</h2><p className="text-sm text-muted-foreground">Due {milestone.plannedDate}</p></div><Badge variant={milestone.status === "completed" ? "success" : milestone.status === "delayed" ? "danger" : "warning"}>{vocabulary.milestoneStatus(milestone.status)}</Badge></div>
         {milestone.description && <p className="text-sm text-muted-foreground">{milestone.description}</p>}
         <div><div className="mb-1 flex justify-between text-xs"><span>{milestone.completedTaskCount}/{milestone.taskCount} tasks completed</span><span>{milestone.progressPercentage}%</span></div><div className="gauge gauge-ticked"><div className="gauge-fill" style={{ width: `${milestone.progressPercentage}%` }} /></div></div>
-        <div className="flex flex-wrap gap-1">{milestone.taskIds.map((taskId) => <span key={taskId} className="border bg-well px-1.5 py-0.5 text-xs">{linkedNames.get(taskId) || "Linked task"}</span>)}{!milestone.taskIds.length && <span className="text-xs text-muted-foreground">{t("milestonesPage.no_tasks_linked_yet")}</span>}</div>
-        {canEditSchedule && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => openForm(milestone)}>{t("milestonesPage.edit")}</Button><Button size="sm" variant="destructive" onClick={async () => { if (!window.confirm(`Delete ${milestone.milestoneCode}? Linked tasks will be preserved.`)) return; await api.milestones.delete(milestone.id); toast.success("Milestone deleted."); load(); }}>{t("milestonesPage.delete")}</Button></div>}
+        <div className="flex flex-wrap gap-1">{milestone.taskIds.map((taskId) => <span key={taskId} className="border bg-well px-1.5 py-0.5 text-xs">{linkedNames.get(taskId) || i18next.t("milestones.linkedTask")}</span>)}{!milestone.taskIds.length && <span className="text-xs text-muted-foreground">{t("milestonesPage.no_tasks_linked_yet")}</span>}</div>
+        {canEditSchedule && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => openForm(milestone)}>{t("milestonesPage.edit")}</Button><Button size="sm" variant="destructive" onClick={async () => { if (!window.confirm(i18next.t("milestones.confirmDelete", { code: milestone.milestoneCode }))) return; await api.milestones.delete(milestone.id); toast.success("Milestone deleted."); load(); }}>{t("milestonesPage.delete")}</Button></div>}
       </Card>)}
       {!milestones.length && <Card><p className="text-sm text-muted-foreground">{t("milestonesPage.no_milestones_have_been_created_for_this")}</p></Card>}
     </div>}
-    <Modal isOpen={open} onClose={() => setOpen(false)} title={editing ? `Edit ${editing.milestoneCode}` : "Create Milestone"} size="xl">
+    <Modal isOpen={open} onClose={() => setOpen(false)} title={editing ? i18next.t("milestones.editTitle", { code: editing.milestoneCode }) : i18next.t("milestones.createTitle")} size="xl">
       <form className="space-y-4" onSubmit={save}>
         <div className="grid gap-4 sm:grid-cols-2"><Input label={t("milestonesPage.milestone_name")} value={name} onChange={(event) => setName(event.target.value)} required /><Input label={t("milestonesPage.planned_date")} type="date" value={plannedDate} onChange={(event) => setPlannedDate(event.target.value)} required /></div>
         <Input label={t("milestonesPage.description")} value={description} onChange={(event) => setDescription(event.target.value)} />

@@ -1,9 +1,3 @@
-"""add task voice evidence policy
-
-Revision ID: a28d1b6f3e57
-Revises: z27c0a5e2d46
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

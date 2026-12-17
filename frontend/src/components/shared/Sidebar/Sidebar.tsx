@@ -24,14 +24,10 @@ import {
 
 interface SidebarProps {
   className?: string;
-  /** Called after a destination is chosen — the mobile drawer closes itself. */
   onNavigate?: () => void;
-  /** Icon-only rail. Ignored in the mobile drawer, which always has room. */
   collapsed?: boolean;
 }
 
-/* One entry. In the icon rail the label moves to the tooltip and to the
-   accessible name, so the destination is never conveyed by the icon alone. */
 const NavEntry = ({
   item,
   active,
@@ -64,13 +60,6 @@ const NavEntry = ({
   );
 };
 
-/**
- * The navigation rail. It draws the model from `navigation.ts`, already
- * filtered by the person's capabilities; it decides nothing about access.
- *
- * The same component serves a permanent rail from `lg` up — optionally
- * narrowed to icons — and an overlay drawer below it.
- */
 export const Sidebar = ({
   className = "",
   onNavigate,
@@ -84,10 +73,6 @@ export const Sidebar = ({
   const navigate = useNavigate();
   const { foldedGroups, toggleGroup, toggleRail } = useLayoutStore();
 
-  /* Show a link until we positively know the capability is revoked. Before the
-     permission list has arrived, hiding would make navigation flicker away and
-     back; the pages and endpoints behind each link remain the real boundary
-     either way. */
   const can = (code?: string) =>
     !code || !permissionsReady || hasCapability(code);
 
@@ -103,8 +88,6 @@ export const Sidebar = ({
       className={`flex h-full shrink-0 flex-col overflow-hidden border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 ${collapsed ? "w-rail-collapsed" : "w-rail max-w-[85vw]"} ${className}`}
       aria-label={t("nav.menu")}
     >
-      {/* Identity strip — the same height as the top bar, so the two read as
-          one frame around the working sheet. */}
       <div
         className={`flex h-bar shrink-0 items-center border-b border-sidebar-border ${collapsed ? "justify-center" : "gap-2.5 px-3.5"}`}
       >
@@ -123,8 +106,6 @@ export const Sidebar = ({
       </div>
 
       {workspace.isProjectWorkspace && !collapsed && (
-        /* The project title block: which job this is, its state, and the
-           switch to another one. Switching keeps you in the same module. */
         <div className="shrink-0 border-b border-sidebar-border px-3.5 py-3">
           <div className="flex items-center justify-between">
             <p className="label-caps text-[10px] text-sidebar-foreground/50">
@@ -149,7 +130,6 @@ export const Sidebar = ({
               }}
               className="h-8 w-full cursor-pointer appearance-none truncate border border-sidebar-border bg-sidebar-accent pe-7 ps-2.5 text-[13px] font-semibold text-sidebar-accent-foreground outline-none hover:border-sidebar-foreground/40 focus-visible:border-sidebar-mark"
             >
-              {/* Until the list arrives, the current project is still named. */}
               {!workspace.assignedProjects.some(
                 (p) => p.id === workspace.projectId,
               ) && (
@@ -216,8 +196,6 @@ export const Sidebar = ({
       >
         {groups.map((group, index) => {
           const hasActive = group.items.some(active);
-          // A folded group still opens while you are inside it — the current
-          // location is never hidden from you.
           const folded =
             Boolean(group.label) &&
             foldedGroups.includes(group.id) &&
@@ -280,7 +258,6 @@ export const Sidebar = ({
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
-        {/* Narrowing the rail is a desktop affordance; the drawer has no use for it. */}
         {!onNavigate && (
           <button
             type="button"

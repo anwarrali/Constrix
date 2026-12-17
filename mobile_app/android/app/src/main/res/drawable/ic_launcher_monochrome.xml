@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  The themed-icon variant. Identical geometry to ic_launcher_foreground, but
-  drawn in a single colour: Android 13+ tints this to the wallpaper palette,
-  so the brand colours cannot be carried here — only the silhouette.
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

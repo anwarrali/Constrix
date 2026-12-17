@@ -1,9 +1,3 @@
-"""add deterministic voice action risk and evidence metadata
-
-Revision ID: z27c0a5e2d46
-Revises: y26b9f4d1c35
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

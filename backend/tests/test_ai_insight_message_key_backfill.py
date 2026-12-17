@@ -1,15 +1,3 @@
-"""The `cff92f4479c8` data migration: backfilling ai_insights.message_key.
-
-`ae32c1d7e043` added the column but left existing rows NULL. Those rows never
-picked up Arabic, because the frontend only translates through `message_key`
-and falls back to the stored English sentence when it is missing.
-
-These tests exercise the migration's logic directly — both the pure mapping
-function and the same SQL `run_backfill()` runs under Alembic — against rows
-built the way the real detectors (`ifc_compatibility_service.py`) actually
-write them, not guessed shapes.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -58,8 +46,6 @@ def db():
         session.close()
 
 
-# --- Pure mapping: no database involved -------------------------------------
-
 def test_discipline_family_reproduces_the_live_params():
     key, params = migration.derive_backfill(
         "DISCIPLINE_PLUMBING_NOT_IN_IFC",
@@ -99,19 +85,15 @@ def test_project_name_family_reproduces_the_live_params():
 
 
 def test_a_type_outside_the_known_families_derives_nothing():
-    """No translation family exists for this yet; the caller falls back to
-    the code-as-key rule rather than inventing one."""
     assert migration.derive_backfill("IFC_MAJOR_REVISION_DRIFT", {"storeys": {"before": 1, "after": 9}}) is None
     assert migration.derive_backfill("IFC_ASSET_TYPE_MISMATCH", {"projectType": "villa"}) is None
     assert migration.derive_backfill("IFC_PROJECT_IDENTITY_MISSING", {}) is None
 
 
 def test_a_discipline_shaped_type_with_untrusted_evidence_derives_nothing():
-    """Evidence that does not match the expected shape is not guessed at."""
     assert migration.derive_backfill("DISCIPLINE_PLUMBING_NOT_IN_IFC", {"discipline": "ELECTRICAL"}) is None
     assert migration.derive_backfill("DISCIPLINE_PLUMBING_NOT_IN_IFC", {}) is None
     assert migration.derive_backfill("TASK_BEAM_ELEMENTS_MISSING", {}) is None
-
 
 
 @pytest.fixture()
@@ -213,9 +195,6 @@ def test_legacy_project_name_row_is_backfilled(world):
 
 
 def test_a_type_with_no_translation_family_gets_the_code_as_key_fallback(world):
-    """Matches the data gap, doesn't paper over it: message_key becomes
-    consistent with what live code would write, but no localized string
-    exists for it yet, so this alone does not make it render in Arabic."""
     row = _insight(world, insight_type="IFC_MAJOR_REVISION_DRIFT",
                    evidence={"storeys": {"before": 2, "after": 9}})
     migration.run_backfill(world["db"].connection())
@@ -225,7 +204,6 @@ def test_a_type_with_no_translation_family_gets_the_code_as_key_fallback(world):
 
 
 def test_already_localized_rows_are_left_exactly_as_they_are(world):
-    """A row a modern write already localized must not be touched."""
     row = _insight(world, insight_type="DISCIPLINE_ELECTRICAL_NOT_IN_IFC",
                    evidence={"discipline": "ELECTRICAL", "matchedTaskCount": 9},
                    message_key="DISCIPLINE_NOT_IN_IFC",

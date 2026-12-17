@@ -2,18 +2,6 @@ import { useTranslation } from "react-i18next";
 import { ImageOff } from "lucide-react";
 import { useAuthedFile } from "../../../hooks/useAuthedFile";
 
-/**
- * An `<img>` for a file that requires the caller's credentials.
- *
- * Every evidence photo in the product used to be `<img src={attachment.fileUrl}>`
- * against a public mount. The bytes are now behind an authenticated route, and
- * the browser will not attach a bearer token to an `<img>` request, so the file
- * is fetched with the app's own client and rendered from an object URL.
- *
- * The three states are rendered rather than collapsed into one: a photo that is
- * still loading and a photo the caller may not see look identical if both render
- * as an empty box, and on a photo archive that difference is the whole message.
- */
 export const AuthedImage = ({
   url,
   alt,

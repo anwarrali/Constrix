@@ -107,11 +107,6 @@ class VoiceSuggestedAction {
       );
 }
 
-/// One reviewed action, addressed by the identity the server assigned it.
-///
-/// Deliberately carries no index. An index is a position in a list, and the
-/// pipeline has three lists (the model's suggestions, the server's drafts,
-/// the execution results) that are only *usually* in the same order.
 class VoiceDraftConfirmation {
   const VoiceDraftConfirmation({
     required this.draftId,
@@ -139,15 +134,8 @@ class VoiceActionDraftItem {
     this.requiredEvidence = const [],
   });
 
-  /// The draft's own identifier — the only thing that identifies an action
-  /// across the review/confirm/execute round trip. Positions must never be
-  /// used: the server's draft list and the model's `suggestedActions` are two
-  /// different lists, and binding one to the other by position is exactly
-  /// what wrote a review payload onto a progress action.
   final String id;
 
-  /// Position in the analysis's `suggestedActions`, supplied by the server.
-  /// Used only to pair a draft with its human-readable reason.
   final int sequence;
 
   final String actionType;
@@ -200,12 +188,6 @@ class VoiceClarificationItem {
   final String expectedAnswerType;
   final List<Map<String, dynamic>> options;
 
-  /// The question in one language — the one that was spoken.
-  ///
-  /// Both halves used to be shown, one under the other, which is a translation
-  /// exercise rather than a conversation. The backend writes the naturally
-  /// phrased question into the half matching the speaker's language and leaves
-  /// the plain template in the other, so showing one is showing the good one.
   String questionFor(String languageCode) {
     final arabic = languageCode.startsWith('ar');
     final preferred = arabic ? questionAr : questionEn;
@@ -224,12 +206,6 @@ class VoiceClarificationItem {
       );
 }
 
-/// A direct answer to a spoken question.
-///
-/// Present only when the backend decided the utterance was a question and could
-/// answer it from project data. Its existence is what tells the UI to show a
-/// sentence instead of a confirmation card: an answer proposes nothing, so
-/// there is nothing to confirm or cancel.
 class VoiceAnswer {
   const VoiceAnswer({
     required this.topic,
@@ -244,24 +220,13 @@ class VoiceAnswer {
   final String textEn;
   final String textAr;
 
-  /// The sentence the backend actually composed for this question, already in
-  /// the language the person spoke. Preferred over the two template fields,
-  /// which remain as the fallback for an older backend or a provider outage.
   final String text;
 
-  /// The language that sentence is written in — the language of the *speech*,
-  /// not of the interface. Someone working with an English UI who asks a
-  /// question in Arabic is answered in Arabic.
   final String language;
   final Map<String, dynamic> data;
 
-  /// True when there is a sentence to show. A question the backend understood
-  /// but could not pin to one task arrives with every text empty and a
-  /// clarification alongside it.
   bool get hasText => text.isNotEmpty || textEn.isNotEmpty || textAr.isNotEmpty;
 
-  /// What to display. `languageCode` is the interface language and is used only
-  /// when the backend supplied no composed sentence of its own.
   String textFor(String languageCode) {
     if (text.isNotEmpty) return text;
     final arabic = (language.isNotEmpty ? language : languageCode).startsWith(
@@ -355,7 +320,26 @@ class VoiceAnalysis {
     this.actionDrafts = const [],
     this.clarifications = const [],
     this.rowVersion = 1,
+    this.reportDocument,
+    this.normalizedTranscript,
+    this.isSavedUpdate = false,
+    this.messages = const [],
   });
+
+  final List<Map<String, dynamic>> messages;
+
+  String? get lastUserMessage {
+    for (final message in messages.reversed) {
+      if (message['role'] == 'user') return '${message['text'] ?? ''}';
+    }
+    return rawTranscript;
+  }
+
+  final Map<String, dynamic>? reportDocument;
+  final String? normalizedTranscript;
+  final bool isSavedUpdate;
+  bool get hasReportDraft =>
+      reportDocument != null && (reportDocument!['sections'] as List?)?.isNotEmpty == true;
 
   final String id;
   final String projectId;
@@ -369,15 +353,8 @@ class VoiceAnalysis {
   final String? errorDetail;
   final ConstructionVoiceResult? result;
   final VoiceAnswer? answer;
-  /// ANSWER | ACTION | COMMUNICATION | CLARIFICATION, decided by the backend
-  /// router. The client renders from this rather than inferring intent from
-  /// `status`, which is why the action-review card is no longer the universal
-  /// voice result screen.
   final String route;
 
-  /// The language the backend replied in, which is the language that was
-  /// spoken. Empty from an older backend, in which case the interface language
-  /// decides.
   final String replyLanguage;
   final List<Map<String, dynamic>> actionResults;
   final List<VoiceActionDraftItem> actionDrafts;
@@ -390,50 +367,20 @@ class VoiceAnalysis {
   bool get isAnswerRoute => route == 'ANSWER';
   bool get isClarificationRoute => route == 'CLARIFICATION';
 
-  /// True when there is a mutation to review. The action-review card renders
-  /// on this and nothing else, so a question or an unclassified utterance can
-  /// never raise "Select a task / No safe executable action was suggested".
   bool get hasProposal => actionDrafts.isNotEmpty;
 
-  /// True when every proposed action is fully specified.
-  ///
-  /// A half-specified proposal is not something a person can review — a card
-  /// reading "Task: unknown, Progress: 50%" asks them to confirm a blank. While
-  /// anything is outstanding the assistant asks about it in words instead, and
-  /// the review card waits.
   bool get hasCompleteProposal =>
       actionDrafts.isNotEmpty &&
       actionDrafts.every((draft) => draft.missingFields.isEmpty);
 
-
-  /// True when the reply is information rather than a proposal.
-  ///
-  /// An answered question also reaches COMPLETED — it is a terminal state —
-  /// but it proposes nothing, so the screen shows the sentence and suppresses
-  /// the confirmation card. `completed` deliberately keeps its original
-  /// meaning of "terminal and reviewable"; deciding what to *render* belongs to
-  /// the screen, not to this predicate.
   bool get answered => answer?.hasText == true;
   bool get needsClarification => status == 'NEEDS_CLARIFICATION';
   bool get failed => status == 'FAILED';
 
-  /// True when the assistant is waiting on an answer it can still show.
-  ///
-  /// `needsClarification` alone is not that: once the question has been
-  /// answered it stays in that status while the backend works out what the
-  /// answer meant, and `clarifications` — which the parser trims to the
-  /// *unanswered* ones — is empty. Gating the other cards on the status rather
-  /// than on this is what left the screen with a question card that had gone,
-  /// an answer card suppressed, and nothing in between.
   bool get isAsking => clarifications.isNotEmpty;
 
-  /// True when there is nothing at all to render.
-  ///
-  /// Should never happen — the backend guarantees a question, a proposal or a
-  /// sentence on every path — but a client that silently shows nothing is
-  /// indistinguishable from a broken one, so the screen checks and says so.
   bool get hasNothingToShow =>
-      !isAsking && !hasCompleteProposal && !answered && !failed;
+      !isAsking && !hasCompleteProposal && !answered && !failed && !hasReportDraft;
 
   factory VoiceAnalysis.fromJson(Map<String, dynamic> json) => VoiceAnalysis(
     id: '${json['id']}',
@@ -444,6 +391,19 @@ class VoiceAnalysis {
     confirmationStatus: '${json['confirmationStatus'] ?? 'PENDING'}',
     retryCount: json['retryCount'] as int? ?? 0,
     rowVersion: json['rowVersion'] as int? ?? 1,
+    reportDocument:
+        json['structuredResult'] is Map &&
+            (json['structuredResult'] as Map)['reportDocument'] is Map
+        ? Map<String, dynamic>.from(
+            (json['structuredResult'] as Map)['reportDocument'] as Map,
+          )
+        : null,
+    normalizedTranscript: json['normalizedTranscript'] as String?,
+    isSavedUpdate: json['isSavedUpdate'] == true,
+    messages: ((json['providerMetadata'] as Map?)?['messages'] as List? ?? const [])
+        .whereType<Map>()
+        .map((value) => Map<String, dynamic>.from(value))
+        .toList(),
     rawTranscript: json['rawTranscript'] as String?,
     detectedLanguage: json['detectedLanguage'] as String?,
     errorDetail: json['errorDetail'] as String?,
@@ -452,8 +412,6 @@ class VoiceAnalysis {
             Map<String, dynamic>.from(json['structuredResult'] as Map),
           )
         : null,
-    // The backend writes the answer into `structuredResult` rather than a
-    // column of its own; it is derived output belonging to one analysis.
     answer:
         json['structuredResult'] is Map &&
             (json['structuredResult'] as Map)['answer'] is Map

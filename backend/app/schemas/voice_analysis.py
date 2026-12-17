@@ -20,16 +20,6 @@ class StrictVoiceModel(CamelModel):
 
 
 class SuggestedActionType(str, Enum):
-    """Every operation voice can propose.
-
-    One entry per *user-visible operation*, not per phrasing: "خلّي موعدها
-    الأسبوع الجاي", "أجّل المهمة", "خلي التسليم 15 سبتمبر" and "move the
-    deadline" are all `UPDATE_TASK_SCHEDULE`. Each one is bound to the same
-    backend operation the web UI calls — see `app.services.voice_capabilities`,
-    which is the registry that maps them to permissions, required fields and
-    the service that performs them.
-    """
-
     CREATE_TASK = "CREATE_TASK"
     CREATE_PROJECT = "CREATE_PROJECT"
     START_TASK = "START_TASK"
@@ -54,8 +44,6 @@ class SuggestedActionType(str, Enum):
 
 
 class VoiceIntent(str, Enum):
-    """Semantic taxonomy. Only SuggestedActionType values are executable handlers."""
-
     START_TASK = "START_TASK"
     PAUSE_TASK = "PAUSE_TASK"
     RESUME_TASK = "RESUME_TASK"
@@ -140,43 +128,14 @@ class ConfidenceModel(StrictVoiceModel):
 
 
 class VoiceRequestKind(str, Enum):
-    """What the speaker wants to happen — the first decision the pipeline makes.
-
-    The taxonomy in `VoiceIntent` describes *meaning*; this describes *routing*.
-    They are separate because a sentence can be about a task without asking for
-    the task to change: "شو حالة الحفر؟" and "ابدأ الحفر" share a subject and
-    share nothing else.
-
-    `ACTION` is the default on purpose. Anything the model does not positively
-    classify keeps the pre-existing mutation behaviour, so an unclassified
-    utterance can never silently lose its confirmation step.
-    """
-
-    #: Wants project data changed. Goes through drafts → confirm → execute.
     ACTION = "ACTION"
-    #: Wants information back. Answered from the database; nothing to confirm.
     QUESTION = "QUESTION"
-    #: Wants to say something to a person, not to record it against a task.
     COMMUNICATION = "COMMUNICATION"
-    #: Asserts a fact about the world, which may or may not match the record.
     STATEMENT = "STATEMENT"
-    #: Wants an explanation rather than a value. "ليش ما بنقدر نبدأ؟" cannot be
-    #: answered by reading one column: it needs the dependency graph, the open
-    #: issues and the schedule read together. Routed like a question — it
-    #: changes nothing — but answered with reasoning and, where useful, a
-    #: recommendation.
     REASONING = "REASONING"
 
 
 class VoiceQueryTopic(str, Enum):
-    """The bounded set of questions the backend can answer from project data.
-
-    Deliberately small and about *shape of answer* rather than wording: the
-    model maps any Arabic, English, or mixed phrasing onto one of these, and the
-    backend supplies the facts. Adding a phrasing never requires a code change;
-    adding a genuinely new kind of answer does.
-    """
-
     TASK_STATUS = "TASK_STATUS"
     TASK_PROGRESS = "TASK_PROGRESS"
     TASK_ASSIGNEE = "TASK_ASSIGNEE"
@@ -192,16 +151,8 @@ class VoiceQueryTopic(str, Enum):
     PROJECT_PROGRESS = "PROJECT_PROGRESS"
     OPEN_ISSUES = "OPEN_ISSUES"
     REPORT_READINESS = "REPORT_READINESS"
-    #: Site reports — the filed record, not a summary of the project. "اعطيني
-    #: آخر تقرير موقع" used to have nowhere to go: the nearest topics were
-    #: PROJECT_PROGRESS and REPORT_READINESS, so a request for a specific
-    #: document came back as a project summary or as "you have enough updates
-    #: to write one". Both are answers to a question nobody asked.
     LATEST_SITE_REPORT = "LATEST_SITE_REPORT"
     SITE_REPORTS = "SITE_REPORTS"
-    #: Reasoning topics. These need several facts combined and an explanation,
-    #: which is why they are answered differently from a status lookup even
-    #: though both are read-only.
     WHY_BLOCKED = "WHY_BLOCKED"
     WHY_DELAYED = "WHY_DELAYED"
     PRIORITY_FOCUS = "PRIORITY_FOCUS"
@@ -210,13 +161,6 @@ class VoiceQueryTopic(str, Enum):
 
 
 class DetectedQuery(StrictVoiceModel):
-    """A question, reduced to a topic and (optionally) a subject.
-
-    `task_reference` is free spoken text, never an ID: the model has no
-    authority to name a task, and the same authorization-scoped matcher that
-    resolves action targets resolves this too.
-    """
-
     topic: VoiceQueryTopic = VoiceQueryTopic.UNKNOWN
     task_reference: str | None = Field(default=None, max_length=250)
     confidence: float = Field(default=0, ge=0, le=1)
@@ -230,10 +174,6 @@ class DetectedTask(ConfidenceModel):
 class DetectedProgress(ConfidenceModel):
     mentioned: bool = False
     percentage: float | None = Field(default=None, ge=0, le=100)
-    #: True when the figure was inferred from words rather than spoken as a
-    #: number — "خلصنا نص الشغل" is a defensible 50%, "خلص تقريباً كله" is not a
-    #: defensible 95%. Approximate figures are proposed but never executed
-    #: without the engineer editing or confirming them explicitly.
     approximate: bool = False
 
     @model_validator(mode="after")
@@ -264,8 +204,6 @@ class DetectedMaterial(StrictVoiceModel):
 
 
 class SuggestedActionPayload(StrictVoiceModel):
-    """Closed schema shared by every supported voice-action proposal."""
-
     progress_percentage: float | None = Field(default=None, ge=0, le=100)
     note: str | None = Field(default=None, max_length=2000)
     correction_confirmed: bool | None = None
@@ -300,39 +238,19 @@ class SuggestedActionPayload(StrictVoiceModel):
     crew: str | None = Field(default=None, max_length=200)
     quantity: float | None = Field(default=None, ge=0)
     quantity_unit: str | None = Field(default=None, max_length=40)
-    #: Schedule fields. Spoken wording, not a date: "الأسبوع الجاي" is what the
-    #: model heard, and `app.services.voice_dates` turns it into a day. The
-    #: resolved ISO date is written back into `due_date` / `start_date` before
-    #: the engineer ever sees the confirmation card, so the card shows a real
-    #: date and the model never does arithmetic.
     due_date: str | None = Field(default=None, max_length=60)
     start_date: str | None = Field(default=None, max_length=60)
     priority: str | None = Field(
         default=None, pattern="^(low|medium|high|critical)$"
     )
-    #: People, always as identifiers the backend supplied — never names.
     assignee_ids: list[UUID] | None = Field(default=None, max_length=20)
-    #: Issue workflow.
     issue_status: str | None = Field(
         default=None, pattern="^(open|in_progress|resolved|closed)$"
     )
     resolution_notes: str | None = Field(default=None, max_length=4000)
-    #: Set only by the engineer's explicit confirmation of a destructive
-    #: action. The model may never set it, and the rules engine refuses to
-    #: delete without it.
     confirm_deletion: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        """The payload as plain JSON-safe values.
-
-        `mode="json"` matters: recipients and assignees are UUIDs, and a raw
-        `UUID` survives every in-process hop right up to the moment something
-        writes it into a JSONB column — where it fails the insert and takes the
-        surrounding request with it. That is what used to make a *sent* message
-        look like a failed one: the conversation was created, the audit row that
-        followed it could not be serialized, and the engineer saw an error for
-        something that had already happened.
-        """
         return self.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
@@ -350,26 +268,7 @@ class SuggestedAction(ConfidenceModel):
 
     @model_validator(mode="after")
     def validate_payload(self):
-        """Keep the safety invariants; let incompleteness through as a question.
-
-        This validator used to reject any proposal whose payload was missing a
-        required field — no task on a progress update, no title on an issue —
-        by raising. Raising here does not produce a helpful message: it fails
-        the *whole* structured parse, so an engineer who said "بدي أرفع مشكلة"
-        without saying what the problem was got "AI analysis is temporarily
-        unavailable" instead of "شو المشكلة؟". A field the speaker did not say
-        is a conversational gap, and the pipeline now asks for it — see
-        `app.services.voice_action_requirements`, which computes exactly the
-        same requirements and turns each one into a question, and the rules
-        engine, which still refuses to execute a draft that has any outstanding.
-
-        What stays enforced here is the one class of rule that is not about
-        completeness: a value the model must never be allowed to assert at all.
-        """
         if self.type == SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT:
-            # Voice can propose a design change; it can never record one as
-            # already approved. Corrected rather than rejected so the proposal
-            # still reaches the engineer for review.
             if self.payload.approved is True:
                 self.payload.approved = False
                 self.warnings = [
@@ -379,8 +278,6 @@ class SuggestedAction(ConfidenceModel):
         if self.type == SuggestedActionType.PREPARE_CONSULTANT_REVIEW:
             decision = str(self.payload.decision or "").upper()
             if decision and decision not in {"APPROVE", "REJECT", "NOTE"}:
-                # An unrecognised decision is treated as unsaid, which makes it
-                # a question. Never inferred: nobody's approval is guessed.
                 self.payload.decision = None
         return self
 
@@ -399,16 +296,9 @@ class ConstructionVoiceResult(StrictVoiceModel):
     human_summary_ar: str | None = Field(default=None, max_length=3000)
     human_summary_en: str | None = Field(default=None, max_length=3000)
     summary: str = Field(min_length=1, max_length=3000)
-    #: The routing decision. Defaults to ACTION so every previously-working
-    #: utterance keeps its existing path through drafts and confirmation.
     request_kind: VoiceRequestKind = VoiceRequestKind.ACTION
     query: DetectedQuery = Field(default_factory=DetectedQuery)
     detected_intents: list[VoiceIntent] = Field(default_factory=list, max_length=10)
-    #: The operation this request maps to when the speaker is **not** allowed to
-    #: perform it. Set instead of proposing, so the assistant can decline in a
-    #: sentence — "ما عندك صلاحية تعدّل مواعيد المهام" — rather than pretending
-    #: not to have understood, which is what an unclassifiable-utterance reply
-    #: looks like to somebody who spoke perfectly clearly.
     blocked_capability: SuggestedActionType | None = None
     clarification_questions: list[str] = Field(default_factory=list, max_length=10)
     detected_task: DetectedTask
@@ -432,15 +322,6 @@ class ConfirmVoiceActionsRequest(StrictVoiceModel):
 
 
 class ActionExecutionResult(StrictVoiceModel):
-    """What happened to one confirmed action.
-
-    `message` is the backend's own words and stays in English for logs and
-    support. `user_message` is what the engineer hears — their language, no
-    field names, no status codes — and `error_code` is the stable classification
-    behind it. Clients render `user_message` and never `message`; see
-    `app.services.voice_action_errors` for how a raised failure becomes both.
-    """
-
     action_index: int
     type: SuggestedActionType
     success: bool

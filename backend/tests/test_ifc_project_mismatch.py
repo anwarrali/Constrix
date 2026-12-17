@@ -1,10 +1,3 @@
-"""IFC ↔ project mismatch detection.
-
-The acceptance case is an IFC sample that has nothing to do with the project's
-actual work: the platform must say *what* does not line up and *why*, not print
-a tidy element count.
-"""
-
 from uuid import uuid4
 
 from app.services.ifc_compatibility_service import (
@@ -44,7 +37,7 @@ def test_electrical_tasks_without_electrical_model_elements_are_flagged():
     ])
     finding = _by_code(findings)["DISCIPLINE_ELECTRICAL_NOT_IN_IFC"]
     assert finding.category == "DISCIPLINE_MISMATCH"
-    assert finding.severity == "CRITICAL"  # three or more matched tasks
+    assert finding.severity == "CRITICAL"
     assert finding.evidence["matchedTaskCount"] == 3
     assert set(finding.affected["tasks"]) == set(task_ids)
     assert "IfcLightFixture" in finding.evidence["expectedIfcClasses"]
@@ -91,7 +84,6 @@ def test_no_discipline_work_means_no_discipline_finding():
 def test_every_configured_discipline_can_produce_a_finding():
     for discipline, (terms, _classes, _label) in DISCIPLINE_TERMS.items():
         term = sorted(terms)[0]
-        # No elements at all, so no discipline can be considered represented.
         findings = _evaluate(task_texts=[(str(uuid4()), f"Works involving {term} on site")],
                              element_types=set())
         assert f"DISCIPLINE_{discipline}_NOT_IN_IFC" in _by_code(findings), discipline
@@ -103,7 +95,6 @@ def test_a_villa_project_with_a_tower_model_raises_a_scale_anomaly():
     assert finding.severity == "WARNING"
     assert finding.evidence["modelStoreys"] == 14
     assert finding.evidence["expectedStoreyRange"] == [1, 4]
-    # The check is an inference, and says so rather than claiming certainty.
     assert "assumption" in finding.evidence
 
 
@@ -142,7 +133,6 @@ def test_scheduled_work_inside_the_model_is_not_reported():
 
 
 def test_acceptance_unrelated_sample_ifc_produces_several_explained_mismatches():
-    """§28: an obviously unrelated model must not come back as 'looks fine'."""
     task_ids = [str(uuid4()) for _ in range(4)]
     findings = evaluate_ifc_compatibility(
         project_name="Al Quds Residential Villa",
@@ -168,7 +158,6 @@ def test_acceptance_unrelated_sample_ifc_produces_several_explained_mismatches()
         }],
     )
     codes = _by_code(findings)
-    # Identity, disciplines, elements, spaces and schedule all disagree.
     assert "IFC_PROJECT_NAME_MISMATCH" in codes
     assert "IFC_ASSET_TYPE_MISMATCH" in codes
     assert "DISCIPLINE_ELECTRICAL_NOT_IN_IFC" in codes
@@ -177,7 +166,6 @@ def test_acceptance_unrelated_sample_ifc_produces_several_explained_mismatches()
     assert "TASK_WINDOW_ELEMENTS_MISSING" in codes
     assert "TASK_ROOM_NOT_IN_IFC" in codes
     assert "SCHEDULED_WORK_NOT_MAPPABLE_TO_IFC" in codes
-    # Every finding carries the evidence behind it.
     for finding in findings:
         assert finding.evidence, finding.code
         assert finding.reason, finding.code

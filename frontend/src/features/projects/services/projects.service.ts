@@ -29,7 +29,6 @@ export const projectsService = {
   delete: async (id: string): Promise<void> => {
     return api.projects.delete(id);
   },
-  /** What a deletion removes, for the confirmation dialog (`project.delete`). */
   deletionImpact: async (id: string): Promise<ProjectDeletionImpact> => {
     return api.projects.deletionImpact(id);
   },

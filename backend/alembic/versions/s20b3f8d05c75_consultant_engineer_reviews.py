@@ -1,9 +1,3 @@
-"""consultant engineer review gates and traceable submissions
-
-Revision ID: s20b3f8d05c75
-Revises: r19a2e7c94b64
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -16,8 +10,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Consultant Engineers use the unified Engineer role. Their project role
-    # remains CONSULTANT so a membership explicitly grants review authority.
     op.execute("UPDATE users SET role = 'ENGINEER' WHERE role = 'CONSULTANT'")
 
     op.add_column("tasks", sa.Column("review_required", sa.Boolean(), server_default="true", nullable=False))

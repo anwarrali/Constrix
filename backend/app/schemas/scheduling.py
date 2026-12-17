@@ -16,7 +16,7 @@ class GanttTaskSchema(BaseModel):
     start: Optional[date] = None
     end: Optional[date] = None
     progress: float
-    dependencies: List[str]  # string IDs of depends_on_task_id
+    dependencies: List[str]
     type: str = "task"
     is_critical: bool = False
     status: str

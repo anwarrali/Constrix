@@ -1,4 +1,3 @@
-"""Pure policy helpers for category normalization and archive query boundaries."""
 from __future__ import annotations
 
 import re
@@ -31,17 +30,7 @@ def normalized_page(page: int, page_size: int) -> tuple[int, int, int]:
     return safe_page, safe_size, (safe_page - 1) * safe_size
 
 
-# `archive_scope` and `human_tagging_allowed` lived here and were removed.
-# Both answered "what may this role see / tag" from a role name, both had no
-# production caller — the shipped gates are `photo_archive._scope_archive` and
-# `field_submission_authorization.can_categorize_field_photo`, which ask
-# `has_permission` — and one of their three branches was the retired Worker
-# role. A reference implementation that disagrees with the real one is worse
-# than none, so they are gone rather than partially corrected.
-
-
 def matches_archive_filters(record: dict, *, project_id, **filters) -> bool:
-    """Reference filter semantics used by unit tests and non-SQL consumers."""
     if str(record["project_id"]) != str(project_id):
         return False
     exact_fields = ("task_id", "uploader_id", "submitted_by_id", "engineer_id", "status", "direction")

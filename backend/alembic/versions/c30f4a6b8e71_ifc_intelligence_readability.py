@@ -1,8 +1,3 @@
-"""Add IFC version type and processing duration.
-
-Revision ID: c30f4a6b8e71
-Revises: b29e2c7d4f60
-"""
 from alembic import op
 import sqlalchemy as sa
 

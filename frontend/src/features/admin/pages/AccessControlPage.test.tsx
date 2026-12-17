@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The per-person permission editor shows the server's truth (2026-10-23).
- *
- * Each row separates three things an administrator kept confusing: the
- * effective answer (the server's resolved set), the explicit decision for this
- * person (allow / deny / inherits), and *why* — granted by the role, directly,
- * denied by an override, blocked because they are not on the project. After
- * a save the row shows what the server returned, and a failed save leaves the
- * previous state with an error rather than a success message.
- */
 
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -24,8 +14,6 @@ const toast = { success: vi.fn(), error: vi.fn() };
 
 vi.mock("../services/accessControl.service", () => ({ accessControlService, default: accessControlService }));
 vi.mock("react-hot-toast", () => ({ default: toast }));
-// One stable `t`, as react-i18next provides: the page's loaders depend on it,
-// so a new function per render would reload forever.
 const t = (key: string, values?: Record<string, unknown>) =>
   values && "role" in values ? `${key}:${values.role}` : values && "name" in values ? `${key}:${values.name}` : key;
 const translation = { t, i18n: { language: "en" } };
@@ -41,7 +29,6 @@ vi.mock("../../../services/api", () => ({
 }));
 const role = { refreshPermissions: vi.fn() };
 vi.mock("../../../hooks/useRole", () => ({ useRole: () => role }));
-// No step-up in this environment: the call goes straight through.
 vi.mock("../../../hooks/useStepUp", () => ({ useStepUp: () => ({ run: (action: () => unknown) => action(), dialog: null }) }));
 vi.mock("../../../utils/vocabulary", () => ({ useVocabulary: () => ({ orgRole: () => "Engineer" }) }));
 vi.mock("../../../app/store/auth.store", () => ({

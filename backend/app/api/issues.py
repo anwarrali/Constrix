@@ -30,7 +30,6 @@ from app.models.task import Task
 
 router = APIRouter(prefix="/issues", tags=["Issues"])
 
-#: Reading issues — enforced here, not only by the route guard.
 VIEW = "issue.view"
 
 @router.get("", response_model=List[IssueOut])
@@ -46,20 +45,11 @@ def list_issues(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # See the note in `app.api.site_reports.list_site_reports`: the retired
-    # organization-side refusal blocked the office's own engineers.
     if project_id and not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     if project_id:
         require(db, current_user, VIEW, project_id)
     query = db.query(Issue)
-    # "Works in every project" is `platform.work_in_all_projects` (QA-06B), which
-    # `accessible_project_ids` already answers by returning None. Reading the
-    # role instead meant two things went wrong: an administrator whose
-    # permission had been explicitly revoked still bypassed the filter, and a
-    # non-administrator who had been *granted* it got `None or []` — an empty
-    # list, so they saw nothing at all. Narrowed again to the projects where the
-    # person may view issues.
     query = query.filter(Issue.project_id.in_(projects_with_permission(
         db, current_user, VIEW, accessible_project_ids(db, current_user),
     )))
@@ -68,13 +58,11 @@ def list_issues(
     if status:
         query = query.filter(Issue.status == status)
     if discipline:
-        # An explicitly requested filter, from the caller.
         discipline_task_ids = db.query(Task.id).filter(
             Task.project_id == project_id, Task.discipline == discipline,
         ) if project_id else db.query(Task.id).filter(Task.discipline == discipline)
         query = query.filter((Issue.task_id.is_(None)) | Issue.task_id.in_(discipline_task_ids))
     if project_id:
-        # The caller's own scope, which they cannot widen by asking.
         query = work_scope.narrow_to_disciplines(
             query, Issue.task_id, db, current_user, project_id,
         )
@@ -147,11 +135,6 @@ def create_issue(
         ).first()
         if not task:
             raise HTTPException(status_code=400, detail="taskId must belong to the selected project")
-        # You may raise an issue against work you can actually see: your own
-        # assignments, or work you review. Both halves of the retired check
-        # said that in role terms; `can_see_task` says it in terms of the
-        # assignments themselves, and `task_is_in_scope` keeps the discipline
-        # boundary for a narrowed reviewer.
         if not work_scope.can_see_task(db, current_user, task):
             raise HTTPException(
                 status_code=403,
@@ -162,9 +145,6 @@ def create_issue(
                 status_code=403,
                 detail="You cannot create observations for another discipline",
             )
-    # Choosing who resolves an issue is `issue.resolve`. Raising one is
-    # `issue.create`, which is wider — so somebody who may only raise issues
-    # may not also decide who fixes them.
     if issue_data.assigned_to_id and not has_permission(
         db, current_user, "issue.resolve", issue_data.project_id
     ):
@@ -194,10 +174,6 @@ def create_issue(
             profile = member.user.engineer_profile
             if (profile and profile.discipline.value == issue_data.category) or member.is_site_engineer:
                 recipients.add(member.user_id)
-    # Through the service (rather than one hand-built row each) so the issue
-    # also reaches these people's phones, and so the duplicate-recipient case
-    # — a project manager who is also the discipline engineer — is collapsed
-    # in one place instead of relying on `recipients` being a set here.
     notify_users(
         db,
         user_ids=recipients,
@@ -209,10 +185,6 @@ def create_issue(
         entity_id=new_issue.id,
     )
     record_audit(db, actor_id=current_user.id, action="created", entity_type="issue", entity_id=new_issue.id, project_id=new_issue.project_id)
-    # No agent subscribes to this today; it is emitted because the event log is
-    # also the project's activity record, and an issue appearing is exactly the
-    # kind of thing a later subscriber will want. Emitted after notification and
-    # audit, so an event is never written for an issue that failed to be raised.
     from app.services.domain_event_dispatcher import emit_domain_event
     emit_domain_event(
         db, project_id=new_issue.project_id, event_type="ISSUE_CREATED",
@@ -224,9 +196,6 @@ def create_issue(
         correlation_id=f"issue:{new_issue.id}",
         idempotency_key=f"ISSUE_CREATED:{new_issue.id}",
     )
-    # Project-scoped: an issue list shows every issue in the project, so
-    # anyone viewing one needs the hint. Ids only — the refetch supplies the
-    # detail, through the same endpoint that already filters by role.
     publish_event(
         db, event_type=EventType.ISSUE_CREATED, project_id=new_issue.project_id,
         entity_type="ISSUE", entity_id=new_issue.id,
@@ -247,15 +216,9 @@ def update_issue(
         raise HTTPException(status_code=404, detail="Issue not found")
     if not user_has_project_access(db, current_user, issue.project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this issue")
-    # Managing somebody else's issue is `issue.resolve` ("Close or resolve a
-    # project issue"). It was the assigned-manager id, so neither a grant nor
-    # a revocation of `issue.resolve` changed who could edit an issue.
     can_manage = has_permission(db, current_user, "issue.resolve", issue.project_id)
     if not can_manage and current_user.id not in {issue.raised_by_id, issue.assigned_to_id}:
         raise HTTPException(status_code=403, detail="You cannot update this issue")
-    # Reassigning an issue and closing one are both `issue.resolve`, which is
-    # `office_only` — so an external participant never reaches either, however
-    # their project role is configured.
     if not has_permission(db, current_user, "issue.resolve", issue.project_id):
         if issue_data.assigned_to_id is not None:
             raise HTTPException(status_code=403, detail="You cannot reassign issue ownership")
@@ -291,8 +254,6 @@ def update_issue(
             issue.resolved_at = datetime.now(timezone.utc)
     newly_assigned_to = None
     if issue_data.assigned_to_id is not None:
-        # Captured before the write: after the assignment there is no longer
-        # any way to tell a new assignee from a resave of the same one.
         if issue_data.assigned_to_id != issue.assigned_to_id:
             newly_assigned_to = issue_data.assigned_to_id
         issue.assigned_to_id = issue_data.assigned_to_id
@@ -316,11 +277,6 @@ def update_issue(
             entity_id=issue.id,
         )
 
-    # The assignee was never told. `assigned_to_id` has been settable since the
-    # issue workflow migration, but the only notification on this path went to
-    # whoever *raised* the issue — so the person expected to act on it learned
-    # about it by noticing it in a list. Fired only when the assignee actually
-    # changes, so repeated saves of an unrelated field stay silent.
     if newly_assigned_to and newly_assigned_to != current_user.id:
         notify(
             db,
@@ -335,7 +291,6 @@ def update_issue(
             task_id=issue.task_id,
             entity_type="ISSUE",
             entity_id=issue.id,
-            # One notification per assignment, not per subsequent edit.
             dedupe_key=f"issue-assigned:{issue.id}:{newly_assigned_to}",
             message_key="issue.assigned",
             message_params={"title": issue.title},
@@ -362,12 +317,6 @@ def delete_issue(
         raise HTTPException(status_code=404, detail="Issue not found")
     project = db.get(Project, issue.project_id)
     require(db, current_user, "issue.resolve", issue.project_id)
-    # `require` above already demanded `issue.resolve` *on this project*, and
-    # a project-scoped permission carries project access with it, so being on
-    # the project is settled. The extra refusal this replaces asked whether the
-    # account was a PROJECT_MANAGER running a different project — a confinement
-    # on one job title that never applied to an identically-permissioned role
-    # the office had created itself.
     db.delete(issue)
     db.commit()
     return {"message": "Issue deleted successfully"}

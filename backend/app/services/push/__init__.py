@@ -1,12 +1,3 @@
-"""Push delivery.
-
-`notification_service` imports only from here, so the rest of the application
-never names FCM. Importing this package also installs the session listeners in
-`dispatcher` that flush queued pushes after a commit — which is why
-`app.main` imports it at startup rather than relying on the first notification
-to pull it in.
-"""
-
 from app.services.push.base import (
     DeliveryStatus,
     PushMessage,

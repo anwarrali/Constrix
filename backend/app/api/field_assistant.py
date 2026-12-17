@@ -32,19 +32,12 @@ def get_mobile_field_context(db: Session = Depends(get_db), current_user: User =
 def _validate_proposal(db: Session, user: User, proposal: ActionProposal) -> str | None:
     if not user_has_project_access(db, user, proposal.project_id):
         raise HTTPException(status_code=403, detail="The authenticated user is not assigned to this project")
-    # Nobody acts outside the disciplines they were assigned. Somebody who is
-    # not narrowed (an administrator, a project manager, an office engineer with
-    # `project.view_all_disciplines`) is unaffected.
     if proposal.discipline:
         scoped = work_scope.scoped_discipline_codes(db, user, proposal.project_id)
         if scoped is not None and proposal.discipline not in scoped:
             raise HTTPException(
                 status_code=403, detail="You cannot act outside your assigned disciplines",
             )
-    # Each proposal routes to the endpoint that will execute it, so the
-    # capability asked for here is the one that endpoint checks. Was three
-    # role-name comparisons, which meant an office that granted `issue.create`
-    # to a role it created still had the assistant refuse.
     if proposal.action_type == "ISSUE":
         require(db, user, "issue.create", proposal.project_id)
         return "/api/v1/issues"
@@ -53,8 +46,6 @@ def _validate_proposal(db: Session, user: User, proposal: ActionProposal) -> str
         return "/api/v1/design-changes"
     if proposal.action_type == "SITE_REPORT":
         require(db, user, "site_report.submit", proposal.project_id)
-        # And the same site-responsibility narrowing the endpoint applies, so
-        # the assistant cannot route somebody past it.
         if not work_scope.sees_all_tasks(db, user, proposal.project_id) and not work_scope.is_site_engineer(
             db, user, proposal.project_id
         ):

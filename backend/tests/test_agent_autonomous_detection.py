@@ -1,10 +1,3 @@
-"""Analysis that starts because something happened.
-
-Three things have to hold at once for this to be safe: it must trigger, it must
-not be able to break the operation that triggered it, and it must never read or
-notify beyond what a real accountable person is entitled to.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -141,7 +134,6 @@ def notifications(db, world):
     ).all()
 
 
-
 def test_an_event_starts_an_analysis_pass(db, world):
     event = emit_and_process(db, world)
     runs = db.query(AgentRunRecord).filter(
@@ -169,7 +161,6 @@ def test_only_subscribed_agents_are_woken(db, world):
 
 
 def test_nothing_runs_when_the_feature_is_off(db, world, monkeypatch):
-    """Off by default; this proves the switch actually gates it."""
     monkeypatch.setattr(settings, "AGENT_AUTO_ANALYSIS_ENABLED", False)
     emit(db, world)
     db.commit()
@@ -186,10 +177,8 @@ def test_the_feature_is_off_by_default():
 
 def test_an_event_nobody_subscribes_to_starts_nothing(db, world):
     result = handle_event(db, emit(db, world, "DOCUMENT_UPLOADED"))
-    # Document Consistency subscribes to this, so use one that nobody wants.
     other = emit(db, world, "PROJECT_STRUCTURE_CHANGED")
     assert handle_event(db, other)["ran"] is False
-
 
 
 def test_analysis_runs_as_the_accountable_project_manager(db, world):
@@ -199,7 +188,6 @@ def test_analysis_runs_as_the_accountable_project_manager(db, world):
 
 
 def test_it_does_not_run_as_whoever_happened_to_trigger_it(db, world):
-    """A narrow participant's action must not give analysis their narrow visibility."""
     emit(db, world, actor=world["site_engineer"])
     db.commit()
     process_committed_events(db)
@@ -210,7 +198,6 @@ def test_it_does_not_run_as_whoever_happened_to_trigger_it(db, world):
 
 
 def test_a_project_without_a_manager_is_skipped_rather_than_escalated(db, world):
-    """No accountable person is a reason not to analyse, not to analyse harder."""
     world["project"].project_manager_id = None
     db.commit()
     result = handle_event(db, emit(db, world))
@@ -226,10 +213,7 @@ def test_an_inactive_manager_does_not_lend_authority(db, world):
     assert _analysis_principal(db, world["project"].id) is None
 
 
-# --- It cannot break what triggered it --------------------------------------
-
 def test_an_analysis_failure_does_not_fail_the_originating_operation(db, world, monkeypatch):
-    """An upload that succeeded must not fail because analysis of it did."""
     import app.services.agents.event_subscriber as subscriber
 
     def explode(*_args, **_kwargs):
@@ -239,8 +223,6 @@ def test_an_analysis_failure_does_not_fail_the_originating_operation(db, world, 
     event = emit(db, world)
     db.commit()
     report = process_committed_events(db)
-    # The originating commit happened before analysis. The failed handler is
-    # durable and retryable rather than changing the API operation's outcome.
     assert db.get(DomainEvent, event.id) is not None
     assert report.retried == 1
     assert db.query(DomainEventDelivery).filter(
@@ -254,8 +236,7 @@ def test_safe_handle_event_never_raises(db, world, monkeypatch):
 
     monkeypatch.setattr(subscriber, "handle_event",
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    safe_handle_event(db, emit(db, world))  # must not raise
-
+    safe_handle_event(db, emit(db, world))
 
 
 @pytest.mark.parametrize("certainty, confidence, severity, expected", [
@@ -278,7 +259,6 @@ def test_a_confident_finding_about_something_trivial_is_not_urgent():
 
 
 def test_an_uncertain_finding_is_never_pushed():
-    """"I could not tell" must not arrive as an alert."""
     decision = decide_notification(certainty="UNCERTAIN", confidence=0.3, severity="CRITICAL")
     assert decision.notify is False
     assert "could not" in decision.reason
@@ -305,7 +285,6 @@ def test_the_thresholds_are_ordered():
     assert REVIEW_CONFIDENCE < URGENT_CONFIDENCE
 
 
-
 def test_a_notification_is_sent_for_a_qualifying_finding(db, world):
     emit_and_process(db, world)
     sent = notifications(db, world)
@@ -330,7 +309,6 @@ def test_the_notification_links_to_the_finding_it_is_about(db, world):
 
 
 def test_the_same_finding_never_notifies_twice(db, world):
-    """Re-analysis refreshes a finding; it does not re-announce it."""
     emit_and_process(db, world)
     first = len(notifications(db, world))
     assert first
@@ -339,7 +317,6 @@ def test_the_same_finding_never_notifies_twice(db, world):
 
 
 def test_a_dismissed_finding_does_not_notify_again(db, world):
-    """Being told twice about something you dismissed teaches people to ignore it."""
     emit_and_process(db, world)
     before = len(notifications(db, world))
     for insight in db.query(AIInsight).filter(
@@ -357,8 +334,6 @@ def test_a_dismissed_finding_does_not_notify_again(db, world):
 def test_settled_statuses_cover_the_review_outcomes():
     assert {"RESOLVED", "DISMISSED", "FALSE_POSITIVE"} <= SETTLED_STATUSES
 
-
-# --- Still nothing is done to the project -----------------------------------
 
 def test_automatic_analysis_changes_no_project_data(db, world):
     before = (

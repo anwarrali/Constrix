@@ -1,4 +1,3 @@
-"""Durable IFC processing, comparison, coordination and impact services."""
 from __future__ import annotations
 
 from collections import Counter
@@ -51,16 +50,6 @@ VERSION_TRANSITIONS = {
 
 
 def _limit_worker_memory() -> None:
-    """Cap the parser process's address space at the processing budget.
-
-    The pre-flight estimate (`check_processing_memory`) keeps a model that is
-    clearly too large from starting; this is the backstop for one that grows
-    past it anyway. An allocation the cap refuses surfaces as `MemoryError` or
-    as ifcopenshell's `bad_alloc`, both reported as out-of-memory below,
-    instead of the OS killing whichever process it chooses. The headroom covers
-    the interpreter and the native libraries mapped before any model is read
-    (about 0.9 GB of address space for an empty parse).
-    """
     try:
         import resource
     except ImportError:  # pragma: no cover - not a POSIX host
@@ -82,18 +71,12 @@ def _parse_worker(path: str, output) -> None:
     except MemoryError:
         output.put(("error", ("IFC_PARSER_OUT_OF_MEMORY", "MemoryError")))
     except Exception as exc:
-        # The class and message are for the server log only — never the user —
-        # and contain no file content, only what the parser said went wrong.
         text = f"{type(exc).__name__}: {exc}"[:500]
         code = "IFC_PARSER_OUT_OF_MEMORY" if "bad_alloc" in text else "IFC_PROCESSING_FAILED"
         output.put(("error", (code, text)))
 
 
-#: Address space the parser needs before it reads a model: interpreter plus
-#: native libraries, measured at ~0.9 GB for an empty parse.
 PARSE_ADDRESS_SPACE_HEADROOM_MB = 1024
-#: Resident memory a parse needs, measured on real models: a fixed ~0.2 GB plus
-#: ~16 MB per MB of IFC (a 112.7 MB model peaked at 1.98 GB resident).
 PARSE_MEMORY_FIXED_MB = 200
 PARSE_MEMORY_PER_FILE_MB = 16.5
 
@@ -103,17 +86,10 @@ def estimated_parse_memory_mb(file_size_bytes: int) -> int:
 
 
 def max_processable_file_mb() -> int:
-    """The largest IFC this host's processing budget can parse."""
     return max(1, int((settings.IFC_PARSE_MEMORY_MB - PARSE_MEMORY_FIXED_MB) / PARSE_MEMORY_PER_FILE_MB))
 
 
 def check_processing_memory(file_size_bytes: int) -> None:
-    """Refuse, before opening the file, a model this host cannot parse.
-
-    ifcopenshell loads the whole file into memory, so the requirement is known
-    from the size alone. Failing here takes a second and says why; letting the
-    parse start would spend minutes and then be killed by the OS.
-    """
     needed = estimated_parse_memory_mb(file_size_bytes)
     if needed > settings.IFC_PARSE_MEMORY_MB:
         raise IFCParseError(
@@ -126,26 +102,11 @@ def check_processing_memory(file_size_bytes: int) -> None:
         )
 
 
-#: How often the parent re-checks whether the parser worker is still alive.
 PARSE_POLL_SECONDS = 0.5
-#: After the worker exits, how long to keep draining the queue. `Queue.put` is
-#: served by a background feeder thread, so a result can still be in flight for
-#: a moment after the child has already gone.
 PARSE_EXIT_GRACE_SECONDS = 2.0
 
 
 def parse_with_timeout(storage_key: str):
-    """Parse untrusted IFC in an isolated process with a hard wall-clock limit.
-
-    IfcOpenShell is a native library, and some malformed input takes it down
-    with a signal instead of an exception — a truncated upload, which is what
-    an interrupted export or transfer produces, segfaults it outright. A
-    crashed worker never answers, so waiting on the queue alone would block for
-    the entire window (ten minutes by default) and then blame a timeout,
-    telling the user to upload a smaller discipline model when the real problem
-    is a broken file. The worker's liveness is therefore polled alongside the
-    queue, so a crash is reported as a crash, immediately.
-    """
     context = get_context("spawn")
     output = context.Queue(maxsize=1)
     process = context.Process(target=_parse_worker, args=(storage_key, output), daemon=True)
@@ -178,16 +139,6 @@ def parse_with_timeout(storage_key: str):
 
 
 def _worker_death_code(exitcode: int | None) -> str:
-    """Explain a parser worker that died without reporting anything itself.
-
-    The exit code is the only evidence available, and it separates the two
-    causes that need opposite advice: the OS reclaiming memory from a model
-    too large for the host, versus the native parser falling over on malformed
-    input. Anything else is treated as a bad file, which is both the common
-    case and the safely retryable one.
-    """
-    # Windows has no SIGKILL; the constant is only ever matched against an
-    # exit code produced on the POSIX hosts the parser actually runs on.
     if exitcode == -getattr(signal, "SIGKILL", 9):
         return "IFC_PARSER_OUT_OF_MEMORY"
     return "IFC_FILE_CORRUPTED"
@@ -394,9 +345,6 @@ def process_version(db: Session, version_id, actor_id=None) -> None:
         version.asset_type_confidence = parsed.summary["assetType"]["confidence"]
         version.geometry_status = "GEOMETRY_PROCESSING" if settings.IFC_GEOMETRY_ENABLED else "GEOMETRY_NOT_GENERATED"
         version.analysis_status = "READY"
-        # A retry that succeeds replaces the earlier failure; leaving its code,
-        # message and support ID on a READY version showed a model as both
-        # imported and failed.
         version.parsing_error_code = None
         version.parsing_error_message = None
         version.support_log_id = None
@@ -428,23 +376,13 @@ def process_version(db: Session, version_id, actor_id=None) -> None:
                 related_entity_type="IFC_MODEL_VERSION", related_entity_id=version.id,
             ))
         db.commit()
-        # Intelligence and geometry are secondary products. A failure in either
-        # must never turn successfully extracted IFC metadata into a failed model.
         try:
             run_project_intelligence(db, version.project_id, version.id)
         except Exception:
             db.rollback()
         if settings.IFC_GEOMETRY_ENABLED:
-            # `generate_geometry` records its own GEOMETRY_FAILED state for the
-            # failures it can see. This catches the ones it cannot — a lost
-            # connection while it commits, or the row disappearing underneath
-            # it — because the outer handler would otherwise mark a model that
-            # is already committed READY as FAILED over a viewer artefact.
             try:
                 generate_geometry(db, version.id)
-                # Interference needs the per-element boxes tessellation just
-                # produced, so it runs here rather than with the metadata rules
-                # at QUALITY_CHECKS, where no geometry exists yet.
                 run_interference_analysis(db, version.id)
             except Exception:
                 db.rollback()
@@ -452,8 +390,6 @@ def process_version(db: Session, version_id, actor_id=None) -> None:
         db.rollback(); version = db.get(IFCModelVersion, version_id); job = db.get(IFCProcessingJob, job.id)
         code = str(exc) if isinstance(exc, IFCParseError) else "IFC_PROCESSING_FAILED"
         support_id = uuid4().hex
-        # The support ID shown to the user finds this line. It carries the
-        # failure class and the parser's own message, never file content.
         logger.warning(
             "IFC processing failed support_id=%s version=%s project=%s code=%s detail=%s",
             support_id, version_id, version.project_id if version else None, code,
@@ -541,7 +477,6 @@ def compare_versions(db: Session, comparison: IFCComparison) -> IFCComparison:
 
 
 def _build_coordination_findings(db: Session, version: IFCModelVersion) -> None:
-    """Create one evidence-backed aggregate per rule; never infer unsupported engineering claims."""
     reviewed_types = {
         item.finding_type
         for item in db.query(IFCCoordinationFinding).filter(
@@ -613,17 +548,6 @@ INTERFERENCE_FINDING_TYPE = "INTERFERENCE_STRUCTURAL_SERVICE"
 
 
 def run_interference_analysis(db: Session, version_id) -> dict:
-    """Detect structural/service interference, once real geometry exists.
-
-    Separate from `_build_coordination_findings` because it runs at a different
-    time and on different evidence. The metadata-quality rules run during
-    extraction and need only the parsed records; this needs the per-element
-    bounding boxes, which only exist after tessellation.
-
-    Re-running is safe. Pending findings for the revision are rebuilt, and any
-    pair a person has already ruled on keeps their decision — including the
-    false-positive marks, which is how this rule is meant to be corrected.
-    """
     version = db.get(IFCModelVersion, version_id)
     if not version or not settings.IFC_COORDINATION_CHECKS_ENABLED:
         return {"analysed": False, "skippedReason": "DISABLED_OR_MISSING_VERSION"}

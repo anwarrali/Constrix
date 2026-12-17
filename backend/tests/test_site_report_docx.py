@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import asyncio
 from datetime import date, datetime, timezone
 from io import BytesIO
@@ -237,6 +238,60 @@ def test_docx_upload_creates_an_immutable_template_version():
     db.commit.assert_called_once()
 
 
+@contextmanager
+def _export_access(*, client=False):
+    with patch("app.api.site_reports.require"), patch(
+        "app.api.site_reports.user_has_project_access", return_value=True,
+    ), patch(
+        "app.api.site_reports.rbac.is_client_participant", return_value=client,
+    ):
+        yield
+
+
+def _draft_report(author_id):
+    return SimpleNamespace(
+        id=uuid4(), project_id=uuid4(), submitted_by_id=author_id,
+        review_status="draft", acknowledged_by_id=None, acknowledged_at=None,
+        template_id=None, task_id=None,
+        structured_data={"workCompleted": "Slab B2 poured"},
+        issues_summary=None, delays=None, summary_text="AI draft",
+        report_date=date(2026, 12, 16), report_version=1,
+        template_snapshot={"name": "Daily Site Report"},
+        weather_conditions=None, workers_count=None, equipment=None,
+        work_completed=None, work_in_progress=None, notes=None,
+    )
+
+
+def _db_for(report):
+    project = SimpleNamespace(id=report.project_id, company_id=None, name="P", location="L")
+    engineer = SimpleNamespace(id=report.submitted_by_id, full_name="Site Engineer")
+    db = MagicMock()
+    db.get.side_effect = lambda model, identity: {
+        SiteReport: report, Project: project, User: engineer,
+    }.get(model)
+    return db
+
+
+def test_the_author_can_take_their_own_draft_into_word():
+    author = uuid4()
+    report = _draft_report(author)
+    with _export_access():
+        response = download_site_report_word(
+            report_id=report.id, db=_db_for(report), current_user=SimpleNamespace(id=author),
+        )
+    assert response.media_type == DOCX_MEDIA_TYPE
+    assert "-draft.docx" in response.headers["content-disposition"]
+
+
+def test_someone_elses_draft_cannot_be_exported():
+    report = _draft_report(uuid4())
+    with _export_access(), pytest.raises(HTTPException) as raised:
+        download_site_report_word(
+            report_id=report.id, db=_db_for(report), current_user=SimpleNamespace(id=uuid4()),
+        )
+    assert raised.value.status_code == 403
+
+
 def test_download_endpoint_generates_a_reopenable_confirmed_docx():
     report_id, project_id, company_id, engineer_id = (
         uuid4(), uuid4(), uuid4(), uuid4(),
@@ -245,7 +300,7 @@ def test_download_endpoint_generates_a_reopenable_confirmed_docx():
     report = SimpleNamespace(
         id=report_id, project_id=project_id, submitted_by_id=engineer_id,
         review_status="submitted", acknowledged_by_id=engineer_id,
-        acknowledged_at=acknowledged_at, template_id=None,
+        acknowledged_at=acknowledged_at, template_id=None, task_id=None,
         structured_data={"workCompleted": "First-floor electrical installation"},
         issues_summary=None, delays=None, summary_text="Site visit complete",
         report_date=date(2026, 11, 13), report_version=1,
@@ -269,7 +324,7 @@ def test_download_endpoint_generates_a_reopenable_confirmed_docx():
         }.get(model)
 
     db.get.side_effect = get
-    with patch("app.api.site_reports.require"):
+    with _export_access():
         response = download_site_report_word(
             report_id=report_id, db=db, current_user=SimpleNamespace(id=uuid4()),
         )
@@ -297,7 +352,7 @@ def test_download_rejects_a_template_owned_by_another_company():
     report = SimpleNamespace(
         id=report_id, project_id=project_id, submitted_by_id=engineer_id,
         review_status="submitted", acknowledged_by_id=engineer_id,
-        template_id=template_id,
+        template_id=template_id, task_id=None,
     )
     project = SimpleNamespace(id=project_id, company_id=company_id)
     company = SimpleNamespace(id=company_id)
@@ -316,7 +371,7 @@ def test_download_rejects_a_template_owned_by_another_company():
         }.get(model)
 
     db.get.side_effect = get
-    with patch("app.api.site_reports.require"), pytest.raises(HTTPException) as raised:
+    with _export_access(), pytest.raises(HTTPException) as raised:
         download_site_report_word(
             report_id=report_id, db=db, current_user=SimpleNamespace(id=uuid4()),
         )

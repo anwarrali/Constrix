@@ -19,9 +19,6 @@ class VoiceDraftUpdate(StrictVoiceModel):
 class VoiceDraftOut(StrictVoiceModel):
     id: UUID
     client_action_id: str
-    #: Position in the analysis's `suggestedActions`. Clients must bind a
-    #: reviewed action to its draft by this (or by `id`), never by the
-    #: draft's position in the serialized list.
     sequence: int
     action_type: SuggestedActionType
     target_entity_type: str | None = None
@@ -71,14 +68,21 @@ class VoiceExecuteRequest(StrictVoiceModel):
 
 
 class VoiceTranscriptCommandCreate(StrictVoiceModel):
-    """Authenticated test/development input; identity and permissions stay server-derived."""
-
     transcript: str = Field(min_length=2, max_length=20000)
     project_id: UUID
     task_id: UUID | None = None
     source: Literal["mobile_voice_simulation", "api_json_test"] = "mobile_voice_simulation"
     idempotency_key: str = Field(min_length=8, max_length=100)
     client_context: dict[str, Any] = Field(default_factory=dict)
+
+
+class VoiceTextMessageCreate(StrictVoiceModel):
+    project_id: UUID
+    text: str = Field(min_length=2, max_length=20000)
+    task_id: UUID | None = None
+    conversation_id: UUID | None = None
+    output_language: Literal["ar", "en"] = "en"
+    idempotency_key: str = Field(min_length=8, max_length=100)
 
 
 class VoiceConversationReply(StrictVoiceModel):
@@ -99,13 +103,6 @@ class VoiceUpdateSaveRequest(StrictVoiceModel):
 
 
 class VoiceTaskCandidateOut(StrictVoiceModel):
-    """One ranked task the engineer may have meant.
-
-    `reasons` is deliberately part of the contract: a candidate list the user
-    cannot explain to themselves is a list they have to read in full, and the
-    point of ranking is that they do not.
-    """
-
     task_id: UUID
     task_code: str | None = None
     name: str
@@ -117,16 +114,12 @@ class VoiceTaskCandidateOut(StrictVoiceModel):
 
 
 class VoiceTaskCandidatesOut(StrictVoiceModel):
-    #: Set only when one task is unambiguously the answer; the client may then
-    #: pre-select it, but the confirmation step is unchanged either way.
     resolved_task_id: UUID | None = None
     confidence: float
     candidates: list[VoiceTaskCandidateOut] = Field(default_factory=list)
 
 
 class VoiceReportUpdateOut(StrictVoiceModel):
-    """One confirmed, already-executed voice update, in report-agent shape."""
-
     voice_command_id: UUID
     action_type: str
     task_id: UUID | None = None
@@ -141,14 +134,6 @@ class VoiceReportUpdateOut(StrictVoiceModel):
 
 
 class VoiceReportReadinessOut(StrictVoiceModel):
-    """Whether the day's confirmed voice activity is enough to draft a report.
-
-    This is the hand-off surface for the future report-generation agent, and it
-    carries no PDF, template, or delivery concern on purpose — the voice
-    feature must stay usable if reporting is never built, and the report agent
-    must be able to consume this without reaching back into voice internals.
-    """
-
     project_id: UUID
     report_date: date
     ready: bool

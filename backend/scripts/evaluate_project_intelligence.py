@@ -1,21 +1,3 @@
-"""Measure the Project Intelligence Agent against problems we planted ourselves.
-
-Builds a throwaway project with a specification document (indexed into
-pgvector with real embeddings), tasks, site reports and a design change. Eight
-problems are planted, each tied to one record that a correct finding must cite.
-Two clean reports are added as controls. The agent runs in preview mode
-(nothing stored, nobody notified), findings are matched to planted problems by
-the records they cite, and the project is deleted afterwards.
-
-    PYTHONPATH=. python scripts/evaluate_project_intelligence.py [--runs 3] [--json out.json]
-
-Recall    = planted problems found / planted problems
-Precision = findings that match a planted problem / all findings
-A finding that matches no planted problem is not necessarily wrong (the model
-may notice something real we did not plant), so precision here is a floor.
-Needs OPENAI_API_KEY and network access to the provider.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -169,7 +151,6 @@ def build(db, today: date) -> dict:
     )
     db.commit()
 
-    # Each planted problem is identified by the record a correct finding must cite.
     planted = {
         "Concrete grade C25 used where the spec requires C35": {str(r["grade"].id)},
         "Blockwork reported complete while the task says 10%": {str(r["progress"].id)},
@@ -205,9 +186,8 @@ def cleanup(db, project_id, user_ids) -> None:
         try:
             db.execute(text(statement), params)
             db.commit()
-        except Exception as error:  # a table absent in this schema is not fatal
+        except Exception as error:
             db.rollback()
-            # Only a table or column absent from this schema is expected.
             if not re.search(r'(relation|column) "[^"]+" does not exist', str(error)):
                 print(f"cleanup warning: {statement[:60]}… {str(error)[:120]}", file=sys.stderr)
 

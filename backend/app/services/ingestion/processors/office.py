@@ -1,28 +1,3 @@
-"""Bounded Word and Excel extraction for file intelligence and retrieval.
-
-`docs/FILE_INTELLIGENCE.md` recorded DOCX and XLSX as "stored and downloadable
-only — no reader is installed". That was true, and it was also a bigger
-limitation than it needed to be: both formats are ZIP archives of XML, and the
-two facts the platform actually wants from them — the body text of a
-specification, the sheet names of a bill of quantities — are readable with
-`zipfile` and no dependency at all.
-
-Word stays a deliberately small XML reader. Excel uses openpyxl in read-only
-mode after the shared archive guards: values, headers, formulas and stored
-cached formula results are extracted, but formulas are never executed and
-visual layout, charts and macros are not interpreted.
-
-The legacy binary formats — `.doc` and `.xls`, both OLE2 — are stored and not
-parsed. There is no standard-library path into them at all.
-
-## Security
-
-A DOCX is an archive, so every archive protection applies to it: the entry is
-size-bounded on read, the compression ratio is checked, and nothing is written
-to disk. A "Word document" that is really a zip bomb is refused by the same
-code that refuses one calling itself a design package.
-"""
-
 from __future__ import annotations
 
 import re
@@ -35,24 +10,16 @@ from app.services.ingestion.errors import (
     EXTRACTION_FAILED, FORMAT_NOT_PARSED, IngestionRejected, ProcessingError,
 )
 
-#: The part of a .docx that holds the body. Headers, footers and footnotes live
-#: in sibling parts and are deliberately not read — they are boilerplate, and
-#: including them would put a page number in front of every classification.
 DOCX_BODY_PART = "word/document.xml"
 
-#: How much decompressed XML one part may produce. A specification is large;
-#: a bomb is larger.
 MAX_PART_BYTES = 24 * 1024 * 1024
 SAMPLE_CHARACTERS = 4000
 
 _TAG = re.compile(rb"<[^>]+>")
-#: Word marks paragraph and line breaks with these; turning them into newlines
-#: before stripping tags is what stops every heading running into its body.
 _BREAKS = re.compile(rb"</w:p>|<w:br\b[^>]*/?>|</w:tr>")
 
 
 def _entry(archive: zipfile.ZipFile, part: str) -> bytes | None:
-    """Read one named part through the archive guard, or None if absent."""
     inspection = archives.inspect(archive)
     for entry in inspection.entries:
         if entry.name == part:
@@ -84,9 +51,6 @@ class DocxProcessor(BaseProcessor):
             raise ProcessingError(EXTRACTION_FAILED, f"{type(exc).__name__}: {exc}") from exc
 
         if payload is None:
-            # A ZIP whose extension says .docx but which holds no Word body.
-            # Not necessarily hostile — some tools emit flat OPC — but nothing
-            # here can read it, and saying so beats returning empty text.
             return {"text": "", "body_present": False, "paragraphs": 0}
 
         spaced = _BREAKS.sub(b"\n", payload)
@@ -167,14 +131,6 @@ class XlsxProcessor(BaseProcessor):
 
 
 class LegacyOfficeProcessor(BaseProcessor):
-    """`.doc` and `.xls`: stored, downloadable, and not read.
-
-    A processor that does nothing is still worth writing down. Without it,
-    "why is there no text from this file?" has no answer in the code, and the
-    file falls through to a generic fallback that cannot say which format's
-    limitation it hit.
-    """
-
     name = "legacy-office"
     categories = frozenset({FileCategory.DOC, FileCategory.XLS})
     extracts_text = False

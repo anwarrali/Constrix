@@ -1,5 +1,3 @@
-"""Accountable project communication and multi-project field coordination."""
-
 import uuid
 from datetime import datetime, time
 
@@ -43,7 +41,6 @@ class OwnerRequest(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class MessageRecipientState(Base, UUIDPrimaryKeyMixin):
-    """Per-recipient read/acknowledgement/response state; opening is not acknowledgement."""
     __tablename__ = "message_recipient_states"
     __table_args__ = (
         UniqueConstraint("message_id", "user_id", name="uq_message_recipient_state"),
@@ -131,7 +128,6 @@ class SiteVisitParticipant(Base, UUIDPrimaryKeyMixin):
 
 
 class AIInsightSource(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Normalized traceability and validity state for an AI insight source."""
     __tablename__ = "ai_insight_sources"
     __table_args__ = (
         UniqueConstraint("insight_id", "source_type", "source_id", name="uq_ai_insight_source"),

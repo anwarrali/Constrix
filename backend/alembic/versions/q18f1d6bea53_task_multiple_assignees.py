@@ -1,9 +1,3 @@
-"""Replace the single task assignee with many-to-many task assignments.
-
-Revision ID: q18f1d6bea53
-Revises: p17e0c5ad9f42
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

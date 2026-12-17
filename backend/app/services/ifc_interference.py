@@ -1,73 +1,27 @@
-"""Deterministic structural/MEP interference detection from real IFC geometry.
-
-Until now the platform could describe a model and check its metadata quality,
-but it could not answer the question a coordinator actually asks: *does this
-duct run through that beam?* The module docs record why — a geometric claim was
-refused outright while nothing supplied geometric evidence, which is the right
-call. Guessing a clash from names would be inventing engineering findings.
-
-What changed is the evidence, not the willingness to claim: the tessellation
-worker now records each element's real world-coordinate extent, so overlap is
-arithmetic on measured boxes rather than inference from text.
-
-The limit of that evidence is stated in every finding this produces. An
-axis-aligned bounding box is the smallest upright box containing an element,
-not the element. Two boxes can overlap while the solids inside them never
-touch — a diagonal brace beside a duct is the standard example. So the claim
-is always "potential interference, verify in the model", never "clash", and
-confidence is capped well below certainty no matter how deep the overlap is.
-Solid-geometry intersection would be needed to promote that to a fact.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-#: Metres per unit, by the length-unit label the parser records. A model whose
-#: unit is not in here is not analysed at all: every threshold below is a real
-#: distance, and applying "10 mm" to unknown units would silently mean 10 km.
 UNIT_SCALE_TO_METRES = {"m": 1.0, "mm": 0.001, "cm": 0.01, "dm": 0.1, "km": 1000.0}
 
-#: The one pairing this rule makes. `discipline` comes from the parser's own
-#: evidence-backed classification, where STRUCTURAL is exactly the load-bearing
-#: set (beams, columns, footings, piles, members, plates) — walls and slabs are
-#: classified ARCHITECTURAL. That matters: services routinely pass through
-#: walls and slabs by design, through sleeves and openings, so pairing against
-#: those would bury the real signal in routine penetrations. Passing through a
-#: beam or a column is the case that needs an engineer to look.
 STRUCTURAL_DISCIPLINE = "STRUCTURAL"
 SERVICE_DISCIPLINES = frozenset({"MECHANICAL", "ELECTRICAL", "PLUMBING", "FIRE_PROTECTION"})
 
-#: Overlap below this is contact or modelling noise, not interference. Elements
-#: that merely touch — a duct resting on a support — overlap by ~0.
 MINIMUM_PENETRATION_METRES = 0.01
-#: Penetration depth at which a service passing through structure stops being a
-#: detail and starts being a design question.
 HIGH_SEVERITY_PENETRATION_METRES = 0.10
 MEDIUM_SEVERITY_PENETRATION_METRES = 0.03
 
-#: Confidence is a property of the *method*, not of how bad the overlap looks.
-#: A box overlap is evidence of a candidate, never proof of a clash, so this
-#: never approaches 1.0 — Phase 8 policy keys off these numbers and must not be
-#: handed false certainty.
 BASE_CONFIDENCE = 0.55
 DEEP_OVERLAP_CONFIDENCE_BONUS = 0.15
 MAXIMUM_CONFIDENCE = 0.70
 
-#: Grid cell edge, in metres, for the broad-phase index.
 CELL_SIZE_METRES = 2.0
-#: A single element spanning more cells than this is checked against every
-#: service element instead of being smeared across the grid.
 MAX_CELLS_PER_ELEMENT = 512
-#: Ceiling on reported pairs. A badly coordinated federated model can produce
-#: tens of thousands; a review queue that long is not reviewable.
 MAX_FINDINGS = 500
 
 
 @dataclass(frozen=True)
 class InterferenceElement:
-    """One element as this rule needs to see it. No database types."""
-
     element_id: str
     global_id: str
     name: str
@@ -96,13 +50,11 @@ class InterferenceFinding:
 
 
 def unit_scale(units: dict | None) -> float | None:
-    """Metres per model unit, or None when the model does not say."""
     label = (units or {}).get("LENGTHUNIT")
     return UNIT_SCALE_TO_METRES.get(str(label).strip()) if label else None
 
 
 def _overlap(left: InterferenceElement, right: InterferenceElement):
-    """Per-axis intersection extent, or None if the boxes miss on any axis."""
     low, high, extent = [], [], []
     for axis in range(3):
         start = max(left.minimum[axis], right.minimum[axis])
@@ -116,7 +68,6 @@ def _overlap(left: InterferenceElement, right: InterferenceElement):
 
 
 def _cells(item: InterferenceElement, cell_size: float):
-    """Grid cells a box touches, or None when it covers too many to be worth indexing."""
     ranges = []
     total = 1
     for axis in range(3):
@@ -145,7 +96,6 @@ def _confidence(penetration_metres: float) -> float:
 
 
 def _location(structural: InterferenceElement, service: InterferenceElement) -> dict:
-    """Where a person should go to look. Only what the model actually stated."""
     return {
         "storey": structural.storey or service.storey,
         "space": structural.space or service.space,
@@ -160,12 +110,6 @@ def detect_interferences(
     units: dict | None = None,
     max_findings: int = MAX_FINDINGS,
 ) -> tuple[list[InterferenceFinding], dict]:
-    """Find service elements whose measured extent overlaps structural elements.
-
-    Returns the findings and a report of what was analysed — including the
-    reasons analysis was limited or skipped, because "no findings" and "could
-    not look" must never be presented as the same answer.
-    """
     scale = unit_scale(units)
     report = {
         "method": "AXIS_ALIGNED_BOUNDING_BOX_OVERLAP",
@@ -179,8 +123,6 @@ def detect_interferences(
         "truncated": False,
     }
     if scale is None:
-        # Every threshold here is a real distance. Without a known unit the
-        # analysis cannot be performed honestly, so it is not performed.
         report["skippedReason"] = "UNKNOWN_LENGTH_UNIT"
         return [], report
 
@@ -196,9 +138,6 @@ def detect_interferences(
     report["structuralElements"] = len(structural)
     report["serviceElements"] = len(services)
     if not structural and not services and report["elementsWithoutGeometry"]:
-        # Distinct from "this model has no services": geometry is disabled, or
-        # tessellation failed, so nothing could be measured. Collapsing the two
-        # would let a model report a clean result it was never able to check.
         report["skippedReason"] = "NO_ELEMENT_GEOMETRY_AVAILABLE"
         return [], report
     if not structural or not services:
@@ -284,8 +223,6 @@ def detect_interferences(
         if report["truncated"]:
             break
 
-    # Worst first, and stable: equal findings keep a repeatable order so the
-    # same model produces the same queue every run.
     order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
     findings.sort(key=lambda item: (
         order[item.severity], -item.penetration_metres,

@@ -1,22 +1,3 @@
-"""Voice as an interface to the platform, not as a list of commands.
-
-The rule this file defends: *anything a person can do through the UI, they can
-ask for in their own words — and nothing else.* Both halves matter. A
-capability the speaker holds must be reachable by however they phrase it; a
-capability they do not hold must be refused in a sentence, not by letting them
-confirm something the backend will reject a second later.
-
-The cases are grouped by the thing that used to go wrong:
-
-  * capabilities the registry must cover, and the permission it is bound to;
-  * spoken values — dates, people, priorities — becoming real ones;
-  * corrections rewriting the proposal on screen instead of stacking a second;
-  * failures reaching the engineer as an explanation rather than a status code.
-
-The phrasing model is absent throughout: every assertion holds on the
-deterministic fallbacks.
-"""
-
 from datetime import date
 from types import SimpleNamespace
 from unittest import TestCase
@@ -55,8 +36,6 @@ from tests.test_voice_conversation import command, interpret, project_tasks, res
 
 
 class RegistryCoversThePlatform(TestCase):
-    """Every proposable operation is described, permissioned and executable."""
-
     def test_every_action_type_is_a_registered_capability(self):
         for action in SuggestedActionType:
             self.assertIn(action, BY_ACTION, f"{action.value} has no capability entry")
@@ -79,10 +58,6 @@ class RegistryCoversThePlatform(TestCase):
             SuggestedActionType.DELETE_TASK,
         ):
             capability = capability_for(action)
-            # The registry no longer carries a role vocabulary of its own. What
-            # made these "manager only" is expressed as the permission that
-            # governs them plus the rule that holding it elsewhere is not
-            # enough — you have to be running *this* project.
             self.assertEqual(capability.permission_code, "task.edit")
             self.assertTrue(capability.requires_project_management)
 
@@ -158,8 +133,6 @@ class SpokenValuesBecomeRealOnes(TestCase):
         )
         self.assertEqual(subject.status, VoiceAnalysisStatus.READY_FOR_CONFIRMATION)
         stored = subject.action_drafts[0].extracted_payload["dueDate"]
-        # A real date, not the words — and one the engineer can check on the
-        # card before anything is written.
         self.assertRegex(stored, r"^\d{4}-\d{2}-\d{2}$")
         self.assertGreater(date.fromisoformat(stored), date.today())
 
@@ -186,21 +159,12 @@ class SpokenValuesBecomeRealOnes(TestCase):
         self.assertNotIn("dueDate", subject.action_drafts[0].extracted_payload)
 
     def test_an_ambiguous_weekday_offers_both_days_instead_of_choosing(self):
-        # A bare weekday on that same weekday could be today or next week.
-        today = date(2026, 8, 26)  # a Wednesday
+        today = date(2026, 8, 26)
         spoken = resolve_spoken_date("الأربعاء", today=today)
         self.assertFalse(spoken.is_resolved)
         self.assertEqual(spoken.options, (today, date(2026, 9, 2)))
 
     def test_a_date_is_never_written_onto_an_action_that_has_no_date_field(self):
-        """An issue that mentions "اليوم" is not a schedule change.
-
-        Resolution hunts the whole sentence for a due date, because people say
-        "خلّي المهمة السادسة الأسبوع الجاي" without repeating it into a field.
-        Doing that for every capability would put `dueDate` on an issue report,
-        whose contract forbids it — and the rules engine would then reject the
-        whole action at execution for a field nobody asked for.
-        """
         tasks = project_tasks()
         subject = interpret(
             command(raw_transcript="سجل مشكلة إن المواد ما وصلت اليوم"),
@@ -309,7 +273,6 @@ class PermissionIsAnswerdInWords(TestCase):
         answer = subject.structured_result["answer"]
         self.assertEqual(answer["topic"], "NOT_PERMITTED")
         self.assertIn("صلاحية", answer["text"])
-        # Nothing internal in the refusal: no action name, no permission code.
         self.assertNotIn("DELETE_TASK", answer["text"])
         self.assertNotIn("task.edit", answer["text"])
 
@@ -350,7 +313,6 @@ class CorrectionsRewriteTheProposalOnScreen(TestCase):
         self.assertEqual(len(subject.action_drafts), 1)
         draft = subject.action_drafts[0]
         self.assertEqual(draft.target_entity_id, tasks[2].id)
-        # The value that was *not* corrected survives untouched.
         self.assertEqual(draft.extracted_payload["progressPercentage"], 50)
         self.assertEqual(reviewed.status, VoiceAnalysisStatus.CANCELLED)
         self.assertEqual(subject.status, VoiceAnalysisStatus.READY_FOR_CONFIRMATION)
@@ -420,7 +382,6 @@ class QuestionsDoNotCancelWhatIsInFlight(TestCase):
         )
         text = subject.structured_result["answer"]["text"]
         self.assertIn("لأي تاريخ", text)
-        # The pending request is untouched: a question is a read.
         self.assertEqual(pending.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
 
 
@@ -439,7 +400,6 @@ class FailuresAreExplainedNotPrinted(TestCase):
             self.assertEqual(failure.error_code, expected)
             self.assertTrue(failure.text_ar.strip())
             self.assertTrue(failure.text_en.strip())
-            # The backend's own words are kept for the log and never shown.
             self.assertEqual(failure.detail, "internal wording")
             self.assertNotIn("internal wording", failure.text_for("ar"))
             self.assertNotIn("internal wording", failure.text_for("en"))
@@ -461,7 +421,6 @@ class FailuresAreExplainedNotPrinted(TestCase):
     def test_success_is_narrated_per_capability(self):
         self.assertIn("موعد", voice_action_errors.success_message("UPDATE_TASK_SCHEDULE", "ar"))
         self.assertIn("sent", voice_action_errors.success_message("SEND_OWNER_UPDATE", "en"))
-        # Every capability has a sentence rather than falling back to "Done".
         for action in SuggestedActionType:
             self.assertNotEqual(
                 voice_action_errors.success_message(action.value, "en"), "Done.",

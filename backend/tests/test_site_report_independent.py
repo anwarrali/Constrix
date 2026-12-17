@@ -1,5 +1,3 @@
-"""Endpoint regressions for Site Reports on projects with no company."""
-
 import asyncio
 import json
 from datetime import date

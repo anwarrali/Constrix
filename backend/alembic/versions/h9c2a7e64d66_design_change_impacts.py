@@ -1,8 +1,3 @@
-"""add design change impact fields
-
-Revision ID: h9c2a7e64d66
-Revises: g8b1f6d53c55
-"""
 from alembic import op
 import sqlalchemy as sa
 

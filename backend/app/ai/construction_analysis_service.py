@@ -14,6 +14,7 @@ from openai import (
 from app.ai.action_payload_contract import render_prompt_contract
 from app.ai.exceptions import AIConfigurationError, AIProviderError, AIProviderTimeoutError
 from app.core.config import settings
+from app.ai.model_options import parse_fast
 from app.schemas.voice_analysis import (
     ConstructionVoiceResult,
     DetectedProgress,
@@ -222,8 +223,6 @@ of the user interface tells you nothing about the language of the speech.
 
 {action_payload_contract}"""
 
-# Rendered once at import from `action_payload_contract`, which the rules
-# engine validates against. The prompt and the validator cannot drift.
 SYSTEM_PROMPT = _SYSTEM_PROMPT_TEMPLATE.format(
     action_payload_contract=render_prompt_contract()
 )
@@ -252,7 +251,8 @@ class ConstructionVoiceAnalysisService:
             ),
         }
         try:
-            response = client.responses.parse(
+            response = parse_fast(
+                client,
                 model=settings.OPENAI_ANALYSIS_MODEL,
                 input=[
                     {"role": "system", "content": SYSTEM_PROMPT},
@@ -304,7 +304,7 @@ class ConstructionVoiceAnalysisService:
         return OpenAI(
             api_key=settings.OPENAI_API_KEY,
             timeout=settings.OPENAI_TIMEOUT_SECONDS,
-            max_retries=1,  # bounded: see app/api/ai.py voice failure notes
+            max_retries=1,
         )
 
 
@@ -313,14 +313,6 @@ def validate_task_scope(
     authorized_task_ids: set[str],
     authorized_issue_ids: set[str] | None = None,
 ) -> None:
-    """Every entity the model named must be one this project actually contains.
-
-    An action's `target_id` is a task for most capabilities and an *issue* for
-    the issue ones, so each is checked against its own authorized list — see
-    `app.services.voice_capabilities`. Checking an issue id against the task
-    list is not a stricter rule, it is the wrong one: it fails the whole
-    analysis for a request that was perfectly legitimate.
-    """
     from app.services.voice_capabilities import capability_for
 
     issue_ids = authorized_issue_ids or set()
@@ -345,14 +337,6 @@ def validate_task_scope(
 def scrub_unauthorized_people(
     result: ConstructionVoiceResult, authorized_ids: set[str]
 ) -> ConstructionVoiceResult:
-    """Drop people the project does not contain, keeping the rest of the action.
-
-    Recipients and assignees are the two fields where a hallucinated identifier
-    is both plausible and dangerous. Neither is ever executed unscrubbed: this
-    removes them here, `voice_command_service` re-resolves whoever was actually
-    named against the project team, and the messaging and task services check
-    again before anything is sent or assigned.
-    """
     changed = False
     actions = []
     for action in result.suggested_actions:
@@ -397,7 +381,6 @@ def validate_recipient_scope(
 def guard_measurements(
     transcript: str, result: ConstructionVoiceResult
 ) -> ConstructionVoiceResult:
-    """A deterministic last-line safeguard; semantic interpretation remains provider-driven."""
     progress = result.progress
     if not progress.mentioned or progress.percentage is None:
         return result

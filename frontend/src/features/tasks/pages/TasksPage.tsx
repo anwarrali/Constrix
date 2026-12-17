@@ -1,3 +1,5 @@
+import { localizeServerText } from "../../../i18n/serverText";
+import i18next from "i18next";
 import { useDisciplineOptions } from "../../../hooks/useDisciplineOptions";
 import { useState, useEffect, useCallback, useRef } from "react";
 import i18n from "../../../i18n";
@@ -102,12 +104,12 @@ const EngineerTasksPage = () => {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={criticalOnly} onChange={(event) => setCriticalOnly(event.target.checked)} /> {t("tasksPage.critical_only")}</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overdueOnly} onChange={(event) => setOverdueOnly(event.target.checked)} /> {t("tasksPage.overdue_only")}</label>
     </Card>
-    {error && <Card className="border-destructive/30 p-4 text-destructive">{error}</Card>}
+    {error && <Card className="border-destructive/30 p-4 text-destructive">{localizeServerText(error, i18next.language)}</Card>}
     {isLoading ? <Card className="p-8 text-center text-muted-foreground">{t("tasksPage.loading_assigned_tasks")}</Card> : !filtered.length ? <Card className="p-10 text-center"><p className="font-medium">{t("tasksPage.no_tasks_assigned")}</p><p className="mt-1 text-sm text-muted-foreground">{t("tasksPage.no_authorized_tasks_match_the_selected")}</p></Card> : <div className="grid gap-4 lg:grid-cols-2">
       {filtered.map((task) => <Card key={task.id} isHoverable className="cursor-pointer p-4" onClick={() => navigate(workspace.path(`tasks/${task.id}`))}>
-        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-mono text-xs font-semibold text-primary">{task.taskCode}</p><h2 className="truncate font-semibold">{task.name}</h2><p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{task.description || "No description"}</p></div><Badge variant={task.priority === "critical" || task.priority === "high" ? "danger" : task.priority === "medium" ? "warning" : "neutral"}>{task.priority}</Badge></div>
-        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4"><div><p className="text-muted-foreground">{t("tasksPage.status")}</p><p className="font-medium capitalize">{task.status.replaceAll("_", " ")}</p></div><div><p className="text-muted-foreground">{t("tasksPage.discipline")}</p><p className="font-medium capitalize">{task.discipline || "General"}</p></div><div><p className="text-muted-foreground">{t("tasksPage.progress")}</p><p className="font-medium">{task.progressPercentage}%</p></div><div><p className="text-muted-foreground">{t("tasksPage.timing")}</p><p className={timing(task).includes("overdue") ? "font-medium text-destructive" : "font-medium"}>{timing(task)}</p></div></div>
-        <div className="mt-4 flex flex-wrap gap-2 border-t pt-3 text-xs text-muted-foreground"><span>Start: {task.plannedStartDate || "—"}</span><span>Due: {task.plannedEndDate || "—"}</span><span>Assigned by: {task.createdBy?.fullName || "Project Manager"}</span><span>Dependencies: {task.dependencies?.length || 0}</span>{task.isCriticalPath && <Badge size="sm" variant="danger">{t("tasksPage.critical_path")}</Badge>}{task.status === "blocked" && <Badge size="sm" variant="danger">{t("tasksPage.blocked")}</Badge>}{task.reviewStatus && <Badge size="sm" variant="warning">Review: {task.reviewStatus}</Badge>}</div>
+        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-mono text-xs font-semibold text-primary">{task.taskCode}</p><h2 className="truncate font-semibold">{task.name}</h2><p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{task.description || i18next.t("tasks.noDescription")}</p></div><Badge variant={task.priority === "critical" || task.priority === "high" ? "danger" : task.priority === "medium" ? "warning" : "neutral"}>{task.priority}</Badge></div>
+        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4"><div><p className="text-muted-foreground">{t("tasksPage.status")}</p><p className="font-medium capitalize">{task.status.replaceAll("_", " ")}</p></div><div><p className="text-muted-foreground">{t("tasksPage.discipline")}</p><p className="font-medium capitalize">{task.discipline || i18next.t("engineerDash.general")}</p></div><div><p className="text-muted-foreground">{t("tasksPage.progress")}</p><p className="font-medium">{task.progressPercentage}%</p></div><div><p className="text-muted-foreground">{t("tasksPage.timing")}</p><p className={timing(task).includes("overdue") ? "font-medium text-destructive" : "font-medium"}>{timing(task)}</p></div></div>
+        <div className="mt-4 flex flex-wrap gap-2 border-t pt-3 text-xs text-muted-foreground"><span>{i18next.t("tasks.start", { date: task.plannedStartDate || "—" })}</span><span>{i18next.t("tasks.due", { date: task.plannedEndDate || "—" })}</span><span>Assigned by: {task.createdBy?.fullName || i18next.t("tasks.projectManager")}</span><span>{i18next.t("tasks.dependencies", { count: task.dependencies?.length || 0 })}</span>{task.isCriticalPath && <Badge size="sm" variant="danger">{t("tasksPage.critical_path")}</Badge>}{task.status === "blocked" && <Badge size="sm" variant="danger">{t("tasksPage.blocked")}</Badge>}{task.reviewStatus && <Badge size="sm" variant="warning">{i18next.t("tasks.review", { status: i18next.t(`review.status.${task.reviewStatus}`, { defaultValue: task.reviewStatus }) })}</Badge>}</div>
       </Card>)}
     </div>}
   </div>;
@@ -130,9 +132,6 @@ const ManagedTasksPage = () => {
   const activeProjectId = workspace.projectId;
   const canCreate = hasCapability("task.create");
   const isFirstRender = useRef(true);
-  /* Each fetch is numbered and only the latest may write the list. Switching
-     filters quickly sends several requests; without this a slower, older one
-     could land last and show results for a filter no longer selected. */
   const latestRequest = useRef(0);
   const [loadFailure, setLoadFailure] = useState<{ denied: boolean; message: string } | null>(null);
 
@@ -153,9 +152,6 @@ const ManagedTasksPage = () => {
       setTasks(Array.isArray(response) ? response : response.data || response.items || []);
     } catch (err: any) {
       if (request !== latestRequest.current) return;
-      /* A failed load is not an empty project. Clearing the list used to
-         draw every column as "no tasks" for somebody the server had refused
-         (QA 2026-10-22); the board now says which of the two happened. */
       setTasks([]);
       setLoadFailure({
         denied: err?.response?.status === 403,
@@ -164,10 +160,6 @@ const ManagedTasksPage = () => {
     } finally { if (request === latestRequest.current) setIsLoading(false); }
   }, [activeProjectId, debouncedSearch, statusFilter, priorityFilter, t]);
 
-  // Task boards are shared: a status change made by one person needs to appear
-  // on everyone else's board. Scoped to the open project so activity elsewhere
-  // does not trigger a needless refetch — the server has already limited these
-  // events to projects this user may see.
   useRealtimeRefresh(["TASK_CREATED", "TASK_UPDATED"], fetchTasks, {
     projectId: activeProjectId || undefined,
   });
@@ -285,7 +277,6 @@ const ManagedTasksPage = () => {
   );
 };
 
-/** Same split as the task detail page: managing work, or doing it. */
 export const TasksPage = () => {
   const { hasCapability, permissionsReady } = useRole();
   if (!permissionsReady) return null;

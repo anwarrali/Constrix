@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Whether the findings tab tells the truth about what was checked.
- *
- * The interference rule distinguishes "measured and found nothing" from "could
- * not measure", and stores the second as `analysed: false` with a
- * `skippedReason`. The workspace used to throw that away at the last hop: both
- * arrived at the same "No model quality findings" card, so a revision whose
- * geometry was never tessellated read as a clean bill of health.
- *
- * Every assertion here is a variation on one property: **an empty list must
- * never be presented as a clean result unless the rule actually ran.**
- */
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,8 +17,6 @@ const ifcApi = {
 vi.mock("../../../services/api", () => ({ default: { ifc: ifcApi } }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
-// Stable across renders: the tab reloads its findings whenever `t` changes
-// identity, so a fresh function each render would refetch on every state change.
 const translate = (key: string) => key;
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
@@ -56,7 +42,6 @@ const finding = (overrides: Partial<IFCFinding> = {}): IFCFinding => ({
 const summaryWith = (interference?: IFCInterferenceReport): IFCSummary =>
   interference ? { interference } : {};
 
-/** The paged envelope `GET /ifc/findings` returns. */
 const page = (items: IFCFinding[]) => ({ items, total: items.length, page: 1, pageSize: 50 });
 const show = (summary?: IFCSummary) =>
   render(
@@ -66,7 +51,6 @@ const show = (summary?: IFCSummary) =>
     />,
   );
 
-/** Resolved once the tab has finished its initial load. */
 const settled = () => screen.findByText("ifcActions.model_quality_findings");
 
 beforeEach(() => {
@@ -118,13 +102,10 @@ describe("analysis skipped", () => {
     await settled();
     expect(screen.getByText("ifcActions.absence_is_not_a_clean_result")).toBeInTheDocument();
     expect(screen.getByText("ifcActions.no_findings_recorded")).toBeInTheDocument();
-    // The reassuring wording must be absent, not merely accompanied.
     expect(screen.queryByText("ifcActions.no_model_quality_findings")).toBeNull();
   });
 
   it("explains that the metadata-quality checks are unaffected", async () => {
-    // Otherwise the warning reads as "nothing was checked at all", which would
-    // be its own false statement — the rules below it did run.
     show(summaryWith({ analysed: false, skippedReason: "UNKNOWN_LENGTH_UNIT" }));
     await settled();
     expect(screen.getByText("ifcActions.metadata_checks_still_ran")).toBeInTheDocument();
@@ -142,8 +123,6 @@ describe("analysis skipped", () => {
   });
 
   it("still reports a reason code it does not recognise", async () => {
-    // A reason this client has never heard of is still a reason the model was
-    // not checked, so it must surface rather than silently degrade to "clean".
     show(summaryWith({ analysed: false, skippedReason: "SOME_FUTURE_REASON" }));
     await settled();
     expect(screen.getByText("ifcActions.analysis_skipped_unspecified")).toBeInTheDocument();
@@ -158,8 +137,6 @@ describe("analysis skipped", () => {
   });
 
   it("keeps listing the findings that were produced", async () => {
-    // Skipped interference does not hide the metadata-quality results; the
-    // warning is about what is *missing* from the list, not the list itself.
     ifcApi.findings.mockResolvedValue(page([finding()]));
     show(summaryWith({ analysed: false, skippedReason: "UNKNOWN_LENGTH_UNIT" }));
     await settled();

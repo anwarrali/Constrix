@@ -14,6 +14,7 @@ import '../field_evidence/field_submissions_screen.dart';
 import '../../core/l10n/l10n_formats.dart';
 import '../../core/l10n/l10n_labels.dart';
 import '../../core/auth/capabilities.dart';
+import '../../core/theme/app_colors.dart';
 
 class TaskDetailScreen extends ConsumerStatefulWidget {
   const TaskDetailScreen({super.key, required this.taskId});
@@ -51,8 +52,6 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         final task = snapshot.data!;
         final user = ref.watch(sessionProvider).user!;
         final permission = const PermissionService();
-        // Resolved for this project: the same person can be office staff
-        // on one and a contractor's representative on another.
         final capabilities = capabilitiesOf(ref, projectId: task.projectId);
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -98,7 +97,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             ),
             if (task.hasIncompleteDependencies)
               Card(
-                color: Colors.orange.shade50,
+                color: AppColors.stateBlockedWash,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -141,9 +140,6 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 minimumSize: const Size.fromHeight(52),
               ),
             ),
-            // Consultation, not handoff: asking a colleague to advise on a
-            // task creates a message and changes nothing about who owns it.
-            // Deliberately never labelled "Forward" — see `ShareIntent`.
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () => showShareSheet(
@@ -158,10 +154,6 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 minimumSize: const Size.fromHeight(52),
               ),
             ),
-            // Voice was gated on `canExecuteTask || isWorker`, which took it
-            // away from Project Managers, Consultants, Owners and every
-            // engineer not affiliated to the main contractor. It is a general
-            // interaction layer for every role but Admin.
             if (canUseVoice(capabilities)) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -212,10 +204,6 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 label: Text(context.l10n.taskSubmitForReview),
               ),
             ],
-            // Filing field evidence follows `field_evidence.submit` — the
-            // same code the server checks — rather than a job title. A
-            // Site Engineer normally holds it; so may anyone else the
-            // office decided should.
             if (permission.canSubmitFieldEvidence(capabilities)) ...[
               const SizedBox(height: 12),
               FilledButton.icon(

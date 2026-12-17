@@ -5,12 +5,10 @@ interface EmptyStateProps {
   title: ReactNode;
   description?: ReactNode;
   icon?: ElementType;
-  /** The action that would fill this space, when the person may take it. */
   action?: ReactNode;
   className?: string;
 }
 
-/** A drawn placeholder for a list with nothing in it — no illustration, no emoji. */
 export const EmptyState = ({ title, description, icon: Icon = Inbox, action, className = "" }: EmptyStateProps) => (
   <div className={`empty-state ${className}`}>
     <Icon size={22} strokeWidth={1.5} className="empty-state-icon" aria-hidden />

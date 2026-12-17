@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
@@ -54,8 +55,21 @@ interface CriticalPathResult {
   reason?: string | null;
 }
 
-export const ProjectSchedulePage = () => {
+const GanttListHeader = ({ headerHeight, rowWidth, fontFamily, fontSize }: {
+  headerHeight: number; rowWidth: string; fontFamily: string; fontSize: string;
+}) => {
   const { t } = useTranslation();
+  return (
+    <div className="flex border-b bg-muted/40 font-medium text-muted-foreground" style={{ height: headerHeight - 2, fontFamily, fontSize }}>
+      {[t("schedule.gantt.name"), t("schedule.gantt.from"), t("schedule.gantt.to")].map((label) => (
+        <div key={label} className="flex items-center px-2" style={{ minWidth: rowWidth, maxWidth: rowWidth }}>{label}</div>
+      ))}
+    </div>
+  );
+};
+
+export const ProjectSchedulePage = () => {
+  const { t, i18n } = useTranslation();
   const { id, projectId } = useParams<{ id?: string; projectId?: string }>();
   const workspace = useProjectWorkspace();
   const activeProjectId = projectId || id || workspace.projectId;
@@ -71,18 +85,12 @@ export const ProjectSchedulePage = () => {
   const toApiDate = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 
   const taskColor = (task: ScheduleTask, criticalIds?: Set<string>) => {
-    // Critical must win over status colours so every activity in the returned
-    // ordered CPM sequence is visibly highlighted.
     if (criticalIds?.has(task.id) || task.is_critical) return "--state-overdue";
     if (task.status.toLowerCase() === "done") return "--state-verified";
     if (task.end && new Date(task.end) < new Date(new Date().toDateString())) return "--state-review";
     return "--state-progress";
   };
 
-  /* The chart draws in SVG attributes, where CSS variables do not resolve, so
-     the state token is read once per bar. The bar itself is a tint and the
-     progress is solid, so percent complete reads at a glance — the same four
-     states the legend names. */
   const barStyles = (token: string) => {
     const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim() || "208 62% 38%";
     const solid = `hsl(${value})`;
@@ -219,7 +227,6 @@ export const ProjectSchedulePage = () => {
         )}
       />
 
-      {/* The schedule's own controls: scale, analysis, reload. */}
       <div className="toolbar">
         <div className="segmented" role="group" aria-label={t("projectSchedule.week_view")}>
           {([
@@ -273,6 +280,8 @@ export const ProjectSchedulePage = () => {
             fontSize="12px"
             fontFamily="var(--font-sans)"
             listCellWidth="155px"
+            locale={i18n.language?.startsWith("ar") ? "ar" : "en-GB"}
+            TaskListHeader={GanttListHeader}
             columnWidth={viewMode === ViewMode.Month ? 150 : 60}
           />
         ) : (
@@ -282,11 +291,10 @@ export const ProjectSchedulePage = () => {
       {criticalPath && <div className="bg-card border rounded-xl p-5">
         <div className="flex items-center gap-2"><Route size={18} className="text-state-overdue" /><h2 className="font-semibold">{t("projectSchedule.dependency_based_critical_path_cpm")}</h2></div>
         <p className="mt-1 text-sm text-muted-foreground">
-          Forward pass (ES/EF) + backward pass (LS/LF) across {criticalPath.dependencyCount} stored dependencies.
-          Isolated tasks are excluded; the longest individual task is never used as a fallback.
+          {t("schedule.cpm.method", { count: criticalPath.dependencyCount })}
         </p>
         {criticalPath.criticalTaskIds.length > 0 ? <>
-          <p className="mt-3 text-sm font-medium">Ordered driving sequence · {criticalPath.projectDurationDays} days</p>
+          <p className="mt-3 text-sm font-medium">{t("schedule.cpm.sequence", { count: criticalPath.projectDurationDays })}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm" aria-label={t("projectSchedule.ordered_critical_path_task_ids")}>
             {criticalPath.criticalTasks.map((task, index) => <div key={task.taskId} className="contents">
               {index > 0 && <span className="font-bold text-state-overdue">→</span>}
@@ -299,27 +307,31 @@ export const ProjectSchedulePage = () => {
               const relation = task.drivingDependencyType?.replaceAll("_", " ").toUpperCase();
               return <li key={task.taskId} className="rounded-lg border border-state-overdue/30 p-3">
                 <p className="font-medium text-state-overdue">{index + 1}. {task.taskCode} — {task.name}</p>
-                <p className="mt-2">ES {task.earliestStart} · EF {task.earliestFinish} · LS {task.latestStart} · LF {task.latestFinish} · Float {task.totalFloatDays}</p>
+                <p className="mt-2" dir="ltr">ES {task.earliestStart} · EF {task.earliestFinish} · LS {task.latestStart} · LF {task.latestFinish} · {t("schedule.cpm.float")} {task.totalFloatDays}</p>
                 <p className="mt-1 text-muted-foreground">
                   {predecessor
-                    ? `Driven by ${predecessor} through ${relation}${task.drivingLagDays ? ` with ${task.drivingLagDays} day lag` : ""}; the constraint is tight and total float is zero.`
-                    : "Starts the driving dependency chain; forward and backward passes both place it at the same start (zero float)."}
+                    ? (task.drivingLagDays
+                      ? t("schedule.cpm.drivenByLag", { predecessor, relation, count: task.drivingLagDays })
+                      : t("schedule.cpm.drivenBy", { predecessor, relation }))
+                    : t("schedule.cpm.chainStart")}
                 </p>
               </li>;
             })}
           </ol>
         </> : <div className="mt-4 rounded-lg border border-state-review/30 bg-wash-review p-3 text-sm text-state-review">
-          {criticalPath.reason || "No connected dependency chain drives the project finish."}
+          {criticalPath.reason?.startsWith("No task dependencies exist")
+            ? t("schedule.cpm.noDependencies")
+            : t("schedule.cpm.noChain")}
         </div>}
       </div>}
       <div className="bg-card border rounded-xl p-5">
         <div className="flex items-center gap-2"><Link2 size={18} /><h2 className="font-semibold">{t("projectSchedule.task_dependencies")}</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Arrows are rendered between scheduled Gantt bars. The list below also exposes every stored predecessor → successor relation; red rows are edges in the calculated critical sequence.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{i18next.t("schedule.arrowsHint")}</p>
         {dependencyEdges.length ? <div className="mt-3 grid gap-2 md:grid-cols-2">
           {dependencyEdges.map((edge) => <div key={`${edge.predecessorId}:${edge.successorId}`} className={`rounded border p-2 text-sm ${edge.isCritical ? "border-state-overdue/30 bg-wash-overdue text-state-overdue" : ""}`}>
             <span className="font-medium">{edge.predecessorName}</span> <span aria-hidden>→</span> <span className="font-medium">{edge.successorName}</span>
           </div>)}
-        </div> : <p className="mt-3 text-sm text-muted-foreground">No dependencies are defined. Add finish-to-start predecessors from a task’s detail page before calculating CPM.</p>}
+        </div> : <p className="mt-3 text-sm text-muted-foreground">{i18next.t("schedule.noDependenciesHint")}</p>}
       </div>
     </div>
   );

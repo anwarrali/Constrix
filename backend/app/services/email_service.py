@@ -1,5 +1,3 @@
-"""Email delivery through optional production SMTP configuration."""
-
 import logging
 import smtplib
 from email.message import EmailMessage
@@ -40,11 +38,10 @@ def send_invitation_email(
     invited_by: str,
     login_url: str | None = None,
 ) -> bool:
-    """Send account invitation with temporary credentials."""
-    subject = "Your Construction Platform account invitation"
+    subject = "Your Constrix account invitation"
     body = (
         f"Hello {full_name},\n\n"
-        f"You have been invited to the Construction Platform as {role_label} by {invited_by}.\n\n"
+        f"You have been invited to Constrix as {role_label} by {invited_by}.\n\n"
         f"Login URL: {login_url or settings.FRONTEND_URL + '/auth/login'}\n"
         f"Email: {to_email}\n"
         f"Temporary password: {temporary_password}\n\n"
@@ -61,13 +58,7 @@ def send_step_up_code_email(
     code: str,
     expires_minutes: int,
 ) -> bool:
-    """Send a step-up verification code.
-
-    The code is passed straight to SMTP and never returned, stored or logged
-    by this function — `_deliver` logs only the recipient on failure, never
-    the body.
-    """
-    subject = "Your Struct IQ verification code"
+    subject = "Your Constrix verification code"
     body = (
         f"Hello {full_name},\n\n"
         f"A verification code was requested to confirm this action: {action_label}.\n\n"
@@ -86,8 +77,7 @@ def send_password_reset_email(
     reset_url: str,
     expires_minutes: int = 60,
 ) -> bool:
-    """Send password reset link."""
-    subject = "Reset your Construction Platform password"
+    subject = "Reset your Constrix password"
     body = (
         f"Hello {full_name},\n\n"
         f"Use the link below to reset your password. This link expires in {expires_minutes} minutes.\n\n"

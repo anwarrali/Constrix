@@ -1,12 +1,3 @@
-"""Preview what the Project Intelligence Agent finds, without storing anything.
-
-Usage (inside the backend container, where the model provider is reachable):
-
-    PYTHONPATH=. python scripts/preview_project_intelligence.py <pm-email> [project-name-fragment]
-
-Runs with the given project manager's authority and `persist=False`, so no
-finding is stored and nobody is notified. Prints the verified findings.
-"""
 import json
 import sys
 
@@ -32,7 +23,7 @@ def main() -> int:
             print("No such user or project")
             return 1
         agent = registry.PROJECT_INTELLIGENCE_AGENT
-        registry.BY_NAME.setdefault(agent.name, agent)  # preview works with the flag off
+        registry.BY_NAME.setdefault(agent.name, agent)
         run = run_agent(db, user=manager, project_id=project.id, name=agent.name, persist=False)
         db.rollback()
         out = run.as_json()

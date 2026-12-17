@@ -1,12 +1,3 @@
-"""Configuring the office through the API.
-
-"Configurable" is only true if an administrator can actually do it without a
-developer, so these drive the real endpoints rather than the service layer.
-They also pin the three rules that no amount of configuration may break: a role
-can only hold permissions the application checks, an external role can never
-hold office-wide authority, and somebody must always be able to administer.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -83,10 +74,6 @@ def office(db):
         project_id=project.id, user_id=admin.id,
         project_role_id=roles["org_admin"].id, is_active=True,
     ))
-    # Committed on purpose. These tests drive the real endpoints, and those
-    # commit — a rollback-only fixture would leave the handler writing into a
-    # transaction the test had already abandoned. The teardown below is what
-    # keeps the shared development database clean instead.
     db.commit()
 
     yield {
@@ -99,15 +86,6 @@ def office(db):
 
 
 def _purge(db, *, company_id, project_id, user_ids):
-    """Remove everything this fixture and its endpoints created.
-
-    The suite runs against the live development database rather than an
-    isolated one, so anything committed here outlives the test. That matters
-    more than usual for this module: `test_rbac_redesign` walks *every* account
-    in the database to prove the migration changed nobody's permissions, and a
-    leftover engineer sitting on a half-edited role makes that gate fail for a
-    reason that has nothing to do with the migration.
-    """
     db.rollback()
     params = {
         "company": company_id, "project": project_id, "users": list(user_ids),
@@ -137,9 +115,7 @@ def _purge(db, *, company_id, project_id, user_ids):
     db.commit()
 
 
-
 def test_an_administrator_creates_a_role_and_it_grants_immediately(db, office):
-    """The acceptance criterion, driven through the endpoints."""
     created = create_role(
         RoleCreate(
             code=f"resident_engineer_{office['suffix']}",
@@ -197,7 +173,6 @@ def test_an_external_role_cannot_be_given_office_wide_authority(db, office):
 
 
 def test_renaming_a_shared_template_does_not_rename_it_for_everyone(db, office):
-    """Copy-on-write: one office's wording is not another's."""
     shared = office["roles"]["site_engineer"]
     assert shared.organization_id is None
 
@@ -212,7 +187,6 @@ def test_renaming_a_shared_template_does_not_rename_it_for_everyone(db, office):
         Role.organization_id == office["company"].id, Role.code == "site_engineer",
     ).first()
     assert own is not None and own.name_en == "Resident Site Engineer"
-    # And the copy carries the template's permissions rather than starting empty.
     assert rbac.role_permission_codes(db, own.id) == rbac.role_permission_codes(db, shared.id)
 
 
@@ -277,8 +251,6 @@ def test_removing_a_permission_takes_effect_for_everybody_holding_the_role(db, o
     )
     db.flush()
     db.refresh(person)
-    # The office now has its own copy of the role; the person must be moved to
-    # it for the change to reach them, which is what the endpoint does.
     own = db.query(Role).filter(
         Role.organization_id == office["company"].id, Role.code == "engineer",
     ).first()
@@ -288,7 +260,6 @@ def test_removing_a_permission_takes_effect_for_everybody_holding_the_role(db, o
     )
     db.flush()
     assert "document.upload" not in effective_permissions(db, person)
-
 
 
 def test_a_project_records_a_contractor_and_its_subcontractor(db, office):
@@ -339,7 +310,6 @@ def test_an_unknown_party_kind_is_refused(db, office):
 
 
 def test_the_role_list_is_readable_by_ordinary_staff(db, office):
-    """Team screens render role names; the vocabulary is not sensitive."""
     listed = list_roles(db=db, current_user=office["engineer"])
     codes = {item["code"] for item in listed}
     assert "site_engineer" in codes

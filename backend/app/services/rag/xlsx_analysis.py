@@ -1,12 +1,3 @@
-"""Deterministic, read-only answers for common spreadsheet questions.
-
-Vector retrieval is useful for locating rows, but it cannot prove a maximum,
-minimum, or total over a table.  This module handles the small set of table
-operations the document assistant advertises.  It reads cached workbook
-values only; formulas are never evaluated and external links are never
-followed.
-"""
-
 from __future__ import annotations
 
 import re
@@ -38,7 +29,7 @@ class SpreadsheetAnswer:
 
 
 class SpreadsheetAnalysisError(Exception):
-    """A recognized spreadsheet question could not be answered safely."""
+    pass
 
 
 def _normal(value: object) -> str:
@@ -164,8 +155,6 @@ def _total_answer(workbook) -> SpreadsheetAnswer:
             continue
         labels = " ".join(_normal(cell.value) for cell in row[:total_col])
         if "contingency" in labels:
-            # An allowance contributes to a following estimate/grand total;
-            # it is not itself the requested total.
             continue
         if re.search(r"\bgrand total\b|\bestimat(?:e|ed)\b|\btotal project cost\b", labels):
             summaries.append((4, row_index, value))
@@ -284,9 +273,6 @@ def _schedule_answer(workbook) -> SpreadsheetAnswer:
                         outcome="SUPPORTED_CALCULATION",
                     )
 
-            # A milestone schedule often stores one date column and names the
-            # boundary in another row ("Start", "Project Completion").  It is
-            # still deterministic; there is simply no separate Finish column.
             milestone_col = _find_column(headers, "milestone", "activity", "task")
             date_col = _find_column(headers, "planned date", "date")
             if milestone_col is not None and date_col is not None:
@@ -356,14 +342,11 @@ def _materials_answer(workbook) -> SpreadsheetAnswer:
 
 
 def answer_workbook(path: str | Path, question: str) -> SpreadsheetAnswer | None:
-    """Answer a recognized structured question, or return ``None`` for RAG."""
     kind = _question_kind(question)
     if kind is None:
         return None
 
     path = Path(path)
-    # Reuse the same bounded archive and size checks as ingestion before a
-    # second parser pass performs deterministic table operations.
     try:
         extract_workbook(path)
         workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)

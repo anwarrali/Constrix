@@ -9,14 +9,6 @@ import { errorMessage } from "../../utils/errorMessage";
 import api from "../../services/api";
 import type { StepUpChallenge } from "../../types/stepUp";
 
-/**
- * The one verification dialog for every step-up-protected action.
- *
- * Pages never build their own: they call `useStepUp().run(...)`, which opens
- * this on a STEP_UP_REQUIRED response and retries the original call once the
- * code is accepted.
- */
-
 interface Props {
   purpose: string;
   label: string;
@@ -31,8 +23,6 @@ export const StepUpDialog = ({ purpose, label, onVerified, onCancel }: Props) =>
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  // Strict mode mounts effects twice in development; without this the dialog
-  // would request two codes and immediately invalidate the first.
   const requested = useRef(false);
 
   const request = useCallback(async () => {
@@ -42,9 +32,6 @@ export const StepUpDialog = ({ purpose, label, onVerified, onCancel }: Props) =>
       const value = await api.stepUp.request(purpose);
       setChallenge(value);
       setCooldown(value.resendAfterSeconds || 0);
-      // Present only on a backend started with OTP_DEV_ECHO_ENABLED in a
-      // declared development environment (it refuses to boot otherwise), so
-      // local QA can run without email. Never sent in production.
       setCode(value.devCode || "");
     } catch (err: unknown) {
       setError(errorMessage(err, t("stepUp.requestFailed")));
@@ -74,8 +61,6 @@ export const StepUpDialog = ({ purpose, label, onVerified, onCancel }: Props) =>
       await api.stepUp.verify(purpose, code.trim());
       onVerified();
     } catch (err: unknown) {
-      // The server answers every failure identically on purpose, so the
-      // dialog does not try to guess a more specific reason than it was told.
       setError(errorMessage(err, t("stepUp.invalidCode")));
       setCode("");
     } finally {
@@ -90,7 +75,7 @@ export const StepUpDialog = ({ purpose, label, onVerified, onCancel }: Props) =>
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-primary" />
           <div className="text-sm">
             <p className="font-medium">{t("stepUp.protectedAction")}</p>
-            <p className="text-muted-foreground">{label}</p>
+            <p className="text-muted-foreground">{t(`stepUp.purpose.${purpose}`, { defaultValue: label })}</p>
           </div>
         </div>
 
@@ -120,8 +105,6 @@ export const StepUpDialog = ({ purpose, label, onVerified, onCancel }: Props) =>
           maxLength={10}
           autoFocus
           required
-          // Announced to assistive technology, and tied to the field so the
-          // error is read out rather than only seen.
           aria-invalid={!!error}
           aria-describedby={error ? "step-up-error" : undefined}
         />

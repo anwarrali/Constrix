@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useServerText } from "../../../i18n/serverText";
 import { errorMessage } from "../../../utils/errorMessage";
 import { AlertTriangle, Bot, CheckCircle2, ClipboardList, Eye, RefreshCw, ShieldAlert, Target } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -20,9 +21,6 @@ import { EvidenceSummary } from "../components/EvidenceSummary";
 const severityVariant=(severity:string)=>severity==="CRITICAL"?"danger":severity==="HIGH"?"danger":severity==="WARNING"?"warning":severity==="ATTENTION"?"info":"neutral";
 const selectClass="rounded-md border bg-background px-3 py-2 text-sm";
 
-/* Review states the API accepts, with the labels the §15 review centre uses.
-   The stored vocabulary is OPEN / ACKNOWLEDGED / RESOLVED / FALSE_POSITIVE;
-   older UI options such as "NEW" matched no stored row and filtered to nothing. */
 const REVIEW_STATES:{value:string;label:string}[]=[
   {value:"OPEN",label:"New / Open"},
   {value:"ACKNOWLEDGED",label:"Acknowledged / Under review"},
@@ -31,25 +29,16 @@ const REVIEW_STATES:{value:string;label:string}[]=[
 ];
 const SEVERITIES=["CRITICAL","HIGH","MEDIUM","LOW","WARNING","ATTENTION","SUGGESTION","INFORMATION","INFO"];
 
-/**
- * Render an AI insight in the reader's language.
- *
- * The engine stores the facts it used (`messageParamsJson`) alongside the
- * English sentence it composed. When a translation exists for the message
- * family we compose the same statement in the active language from those facts;
- * otherwise we show exactly what the engine wrote. The English text is never
- * machine-translated and the meaning is never altered.
- */
 const useInsightText = () => {
   const { t, i18n } = useTranslation();
-  return (item: AIInsight, part: "title" | "description" | "reason" | "recommendedAction") => {
-    const fallback = item[part];
-    /* The Project Intelligence Agent writes its own Arabic alongside the English. */
+  const serverText = useServerText();
+  return (item: AIInsight, part: "title" | "description" | "reason" | "recommendedAction" | "potentialImpact") => {
+    const fallback = serverText(item[part]);
     const arabic = (item.affectedJson as { ar?: Record<string, string> } | undefined)?.ar;
     if (i18n.language?.startsWith("ar") && arabic && (part === "title" || part === "description") && arabic[part]) {
       return arabic[part];
     }
-    if (!item.messageKey) return fallback;
+    if (!item.messageKey || (!i18n.language?.startsWith("ar") && item.messageKey.startsWith("AGENT_"))) return fallback;
     return t(`aiInsight.${item.messageKey}.${part}`, {
       ...(item.messageParamsJson || {}),
       defaultValue: fallback,
@@ -64,42 +53,29 @@ const severityRank=(value:string)=>{const index=SEVERITY_ORDER.indexOf(value);re
 
 export const AIIntelligencePage=()=>{
   const {t}=useTranslation();const vocabulary=useVocabulary();
-  /* Insight categories are stored enum values; show the catalogue label. */
   const insightCategory=(value:string)=>t("aiInsight.category."+String(value).toLowerCase(),{defaultValue:labelize(value)});
   const workspace=useProjectWorkspace();const params=useParams<{projectId?:string}>();const projectId=workspace.projectId||params.projectId;const navigate=useNavigate();const {hasCapability}=useRole();
-  /* Turning a suggestion into a task is the project's own manager's call (the
-     server checks `project_manager_id`); turning a finding into an issue is
-     `ai.promote_insight`. */
-  /* Creating a task from a suggestion is `task.create`, as on the server (was the assigned-manager id). */
   const managesThisProject=hasCapability("task.create");const canPromote=hasCapability("ai.promote_insight");
   const [overview,setOverview]=useState<AIIntelligenceOverview>();const [items,setItems]=useState<AIInsight[]>([]);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState("");
   const [filters,setFilters]=useState({status:"",severity:"",category:""});
   const [search,setSearch]=useState("");const [discipline,setDiscipline]=useState("");
-  /* "Could not assess" notes are kept for audit but hidden by default: they are
-     not problems, and a queue full of them buries the findings that are. */
   const [showInformational,setShowInformational]=useState(false);
   const [searchParams,setSearchParams]=useSearchParams();const focusedInsightId=searchParams.get("insightId");
   const severityOptions=useMemo(()=>SEVERITIES.filter(value=>items.some(item=>item.severity===value)),[items]);
   const categoryOptions=useMemo(()=>Array.from(new Set(items.map(item=>item.category))).sort(),[items]);
   const disciplineOptions=useMemo(()=>Array.from(new Set(items.flatMap(item=>item.affectedJson?.disciplines||[]))).sort(),[items]);
-  // Search and discipline are applied client-side; the API filters the rest.
   const visible=useMemo(()=>{
     const needle=search.trim().toLowerCase();
-    // A deep link from a notification or activity row opens that one finding.
     if(focusedInsightId){const match=items.filter(item=>item.id===focusedInsightId);if(match.length)return match;}
     return items.filter(item=>
       (showInformational||!isInformational(item))
       &&(!discipline||(item.affectedJson?.disciplines||[]).includes(discipline))
       &&(!needle||[item.title,item.description,item.reason,item.insightType].some(value=>(value||"").toLowerCase().includes(needle))))
-      /* AI reasoning findings first, then by severity. */
       .sort((a,b)=>Number(isReasoned(b))-Number(isReasoned(a))||severityRank(a.severity)-severityRank(b.severity));
   },[items,search,discipline,focusedInsightId,showInformational]);
   const hiddenInformational=useMemo(()=>showInformational?0:items.filter(isInformational).length,[items,showInformational]);
   const load=useCallback(async()=>{if(!projectId)return;setLoading(true);try{const [summary,insights]=await Promise.all([api.aiIntelligence.overview(projectId),api.aiIntelligence.insights(projectId,filters)]);setOverview(summary);setItems(insights);}catch(error){toast.error(errorMessage(error,t("errors.intelligenceLoadFailed")));}finally{setLoading(false);}},[filters,projectId]);
   useEffect(()=>{void load();},[load]);
-  // Matches the `action` handler below: the specific backend reason (e.g. a
-  // 403 from a revoked capability, or "no processed IFC revision") is more
-  // useful than one fixed sentence that hides it regardless of cause.
   const run=async()=>{if(!projectId)return;setBusy("run");try{await api.aiIntelligence.run(projectId,overview?.latestRevision?.id);toast.success(t("ai.refreshSucceeded"));await load();}catch(error){toast.error(errorMessage(error,t("errors.intelligenceRunFailed")));}finally{setBusy("");}};
   const insightText=useInsightText();
   const action=async(id:string,operation:()=>Promise<unknown>,message:string)=>{setBusy(id);try{await operation();toast.success(message);await load();}catch(error){toast.error(errorMessage(error,t("errors.reviewActionFailed")));}finally{setBusy("");}};
@@ -110,12 +86,11 @@ export const AIIntelligencePage=()=>{
   return <div className="page-container space-y-5"><div className="page-header"><div><p className="page-kicker">{t("ai.subtitle")}</p><h1 className="page-title">{t("ai.title")}</h1><p className="mt-1 text-sm text-muted-foreground">{t("ai.intro")}</p></div><Button disabled={busy==="run"} onClick={()=>void run()}><RefreshCw className={busy==="run"?"animate-spin":""} size={16}/> {t("ai.refreshAnalysis")}</Button></div>
     <Card className="border-state-review/30 bg-wash-review/40"><div className="flex gap-3"><ShieldAlert className="text-state-review"/><div><b>{t("ai.reviewRequired")}</b><p className="text-sm text-muted-foreground">{t("ai.reviewRequiredHint")}</p></div></div></Card>
     <div className="metric-row sm:grid-cols-2 xl:grid-cols-6"><div className="metric bg-card px-4 py-3"><p className="metric-label">{t("ai.openInsights")}</p><p className="metric-value">{overview?.openInsights||0}</p></div><div className="metric bg-card px-4 py-3"><p className="metric-label">{t("ai.critical")}</p><p className="metric-value text-state-overdue">{overview?.severityCounts.CRITICAL||0}</p></div><div className="metric bg-card px-4 py-3"><p className="metric-label">{t("ai.warnings")}</p><p className="metric-value text-state-review">{overview?.severityCounts.WARNING||0}</p></div><div className="metric bg-card px-4 py-3"><p className="metric-label">{t("ai.suggestions")}</p><p className="metric-value">{overview?.severityCounts.SUGGESTION||0}</p></div><div className="metric xl:col-span-2"><p className="metric-label">{t("ai.alignment")}</p><div className="mt-2 flex items-end gap-3"><p className="metric-value">{alignment?.overall??0}%</p><Badge variant={(alignment?.overall||0)<50?"warning":"success"}>{(alignment?.overall||0)<50?t("ai.alignmentReview"):t("ai.alignmentAligned")}</Badge></div><p className="mt-2 text-xs text-muted-foreground">{t("ai.latestRevision",{revision:overview?.latestRevision?.revisionCode||overview?.latestRevision?.title||t("common.notAvailable")})}</p></div></div>
-    {alignment&&<Card><div className="flex items-center gap-2"><Target/><h2 className="font-semibold">{t("aIIntelligencePage.transparent_alignment_score")}</h2></div><p className="mt-1 text-sm text-muted-foreground">{t("aIIntelligencePage.weighted_structured_metrics_no")}</p><div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">{Object.entries(alignment.components).map(([key,value])=><div key={key}><div className="flex justify-between text-xs"><span>{labelize(key)}</span><b>{value}%</b></div><div className="mt-2 h-2 rounded bg-muted"><div className="h-full rounded bg-primary" style={{width:`${Math.min(100,value)}%`}}/></div><p className="mt-1 text-[11px] text-muted-foreground">Weight {alignment.weights[key]}%</p></div>)}</div><details className="mt-4 rounded border p-3 text-sm"><summary className="cursor-pointer font-medium">{t("aIIntelligencePage.calculation_evidence")}</summary><div className="mt-3 grid gap-2 sm:grid-cols-2"><p>IFC disciplines: {Object.entries(alignment.ifcDisciplines).map(([key,value])=>`${labelize(key)} ${value}`).join(" · ")||"None"}</p><p>Task disciplines: {Object.entries(alignment.taskDisciplines).map(([key,value])=>`${labelize(key)} ${value}`).join(" · ")||"None"}</p><p>Linked tasks: {alignment.linkedTaskCount} / {alignment.taskCount}</p><p>Linked issues: {alignment.linkedIssueCount} / {alignment.issueCount}</p></div></details></Card>}
+    {alignment&&<Card><div className="flex items-center gap-2"><Target/><h2 className="font-semibold">{t("aIIntelligencePage.transparent_alignment_score")}</h2></div><p className="mt-1 text-sm text-muted-foreground">{t("aIIntelligencePage.weighted_structured_metrics_no")}</p><div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5">{Object.entries(alignment.components).map(([key,value])=><div key={key}><div className="flex justify-between text-xs"><span>{t(`aIIntelligencePage.components.${key}`, { defaultValue: labelize(key) })}</span><b>{value}%</b></div><div className="mt-2 h-2 rounded bg-muted"><div className="h-full rounded bg-primary" style={{width:`${Math.min(100,value)}%`}}/></div><p className="mt-1 text-[11px] text-muted-foreground">{t("aIIntelligencePage.weight", { value: alignment.weights[key] })}</p></div>)}</div><details className="mt-4 rounded border p-3 text-sm"><summary className="cursor-pointer font-medium">{t("aIIntelligencePage.calculation_evidence")}</summary><div className="mt-3 grid gap-2 sm:grid-cols-2"><p>{t("aIIntelligencePage.ifcDisciplines")} {Object.entries(alignment.ifcDisciplines).map(([key,value])=>`${vocabulary.discipline(key)} ${value}`).join(" · ")||t("aIIntelligencePage.none")}</p><p>{t("aIIntelligencePage.taskDisciplines")} {Object.entries(alignment.taskDisciplines).map(([key,value])=>`${vocabulary.discipline(key)} ${value}`).join(" · ")||t("aIIntelligencePage.none")}</p><p>{t("aIIntelligencePage.linkedTasks")} {alignment.linkedTaskCount} / {alignment.taskCount}</p><p>{t("aIIntelligencePage.linkedIssues")} {alignment.linkedIssueCount} / {alignment.issueCount}</p></div></details></Card>}
     <Card><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">{t("ai.reviewQueue")}</h2><p className="text-sm text-muted-foreground">{t("ai.reviewQueueHint")}</p></div><div className="flex flex-wrap gap-2">
       <input className={selectClass} placeholder={t("ai.searchFindings")} value={search} onChange={e=>setSearch(e.target.value)} aria-label={t("ai.searchFindings")}/>
       <select className={selectClass} value={filters.status} onChange={e=>setFilters(v=>({...v,status:e.target.value}))} aria-label={t("ai.reviewQueue")}><option value="">{t("ai.allReviewStates")}</option>{REVIEW_STATES.map(v=><option key={v.value} value={v.value}>{t("ai.reviewState."+v.value,{defaultValue:v.label})}</option>)}</select>
       <select className={selectClass} value={filters.severity} onChange={e=>setFilters(v=>({...v,severity:e.target.value}))} aria-label={t("issue.severity")}><option value="">{t("ai.allSeverities")}</option>{severityOptions.map(v=><option key={v} value={v}>{t("ai.severity."+v,{defaultValue:labelize(v)})}</option>)}</select>
-      {/* Categories come from the findings themselves; a hard-coded list silently filtered everything out. */}
       <select className={selectClass} value={filters.category} onChange={e=>setFilters(v=>({...v,category:e.target.value}))} aria-label={t("common.category")}><option value="">{t("ai.allCategories")}</option>{categoryOptions.map(v=><option key={v} value={v}>{insightCategory(v)}</option>)}</select>
       {!!disciplineOptions.length&&<select className={selectClass} value={discipline} onChange={e=>setDiscipline(e.target.value)} aria-label={t("common.discipline")}><option value="">{t("ai.allDisciplines")}</option>{disciplineOptions.map(v=><option key={v} value={v}>{vocabulary.discipline(v)}</option>)}</select>}
     </div></div>
@@ -128,7 +103,7 @@ export const AIIntelligencePage=()=>{
         return <Card key={item.id} className={item.severity === "CRITICAL" ? "border-state-overdue/30" : item.severity === "WARNING" ? "border-state-review/30" : ""}>
           <div className="flex items-start justify-between gap-3"><div className="flex gap-3">{item.category === "SUGGESTED_TASK" ? <ClipboardList className="mt-1 text-primary"/> : <AlertTriangle className="mt-1 text-state-review"/>}<div><div className="flex flex-wrap gap-2"><Badge variant={severityVariant(item.severity)}>{t("ai.severity." + item.severity, { defaultValue: labelize(item.severity) })}</Badge>{isReasoned(item)?<Badge variant="info">{t("ai.reasonedBadge",{defaultValue:"AI reasoning"})}</Badge>:<Badge>{insightCategory(item.category)}</Badge>}<Badge variant="info">{t("ai.confidence", { value: Math.round(item.confidence * 100) })}</Badge></div><h3 className="mt-3 text-lg font-bold">{insightText(item, "title")}</h3></div></div><Badge variant={["OPEN", "NEW"].includes(item.status) ? "warning" : item.status === "RESOLVED" ? "success" : "neutral"}>{t("ai.reviewState." + item.status, { defaultValue: REVIEW_STATES.find(state => state.value === item.status)?.label || labelize(item.status) })}</Badge></div>
           <p className="mt-4 text-sm leading-6">{insightText(item, "description")}</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs font-semibold">{t("ai.whyDetected")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "reason")}</p></div><div className="rounded-lg bg-primary/5 p-3"><p className="text-xs font-semibold">{t("ai.recommendedAction")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "recommendedAction")}</p></div>{item.potentialImpact && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.potentialImpact")}</p><p className="mt-1 text-xs text-muted-foreground">{item.potentialImpact}</p></div>}{affectedLocations.length > 0 && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.affectedLocation")}</p><p className="mt-1 text-xs text-muted-foreground">{affectedLocations.join(" · ")}</p></div>}</div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs font-semibold">{t("ai.whyDetected")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "reason")}</p></div><div className="rounded-lg bg-primary/5 p-3"><p className="text-xs font-semibold">{t("ai.recommendedAction")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "recommendedAction")}</p></div>{item.potentialImpact && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.potentialImpact")}</p><p className="mt-1 text-xs text-muted-foreground">{insightText(item, "potentialImpact")}</p></div>}{affectedLocations.length > 0 && <div className="rounded-lg border p-3"><p className="text-xs font-semibold">{t("ai.affectedLocation")}</p><p className="mt-1 text-xs text-muted-foreground">{affectedLocations.join(" · ")}</p></div>}</div>
           {(item.relatedIssueIdsJson.length > 0 || item.relatedTaskIdsJson.length > 0) && <div className="mt-3 flex flex-wrap gap-1"><span className="me-1 text-xs font-semibold">{t("ai.relatedRecords")}</span>{item.relatedIssueIdsJson.map(id => <Badge key={id} size="sm">{t("ai.relatedIssue", { id: id.slice(0, 8) })}</Badge>)}{item.relatedTaskIdsJson.map(id => <Badge key={id} size="sm">{t("ai.relatedTask", { id: id.slice(0, 8) })}</Badge>)}</div>}
           <details className="mt-3 rounded border p-3 text-xs"><summary className="cursor-pointer font-medium">{t("ai.sourceEvidence")}</summary><div className="mt-3"><EvidenceSummary evidence={item.evidenceJson}/></div></details>
           <div className="mt-4 flex flex-wrap gap-2">{!!item.affectedJson?.elements?.length && <Button size="sm" variant="outline" onClick={() => openElements(item)}><Eye size={15}/> {t("ifcActions.view_affected_elements")}</Button>}{["OPEN", "NEW"].includes(item.status) && <Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void action(item.id, () => api.aiIntelligence.review(projectId, item.id, "ACKNOWLEDGED"), "Insight acknowledged for review")}>{t("collaboration.acknowledge")}</Button>}<Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void action(item.id, () => api.aiIntelligence.review(projectId, item.id, "FALSE_POSITIVE"), "Insight dismissed")}>{t("ai.dismiss")}</Button><Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void action(item.id, () => api.aiIntelligence.review(projectId, item.id, "RESOLVED"), "Insight resolved")}><CheckCircle2 size={15}/> {t("ai.resolve")}</Button>{item.category === "SUGGESTED_TASK" && managesThisProject && !item.appliedEntityId && <Button size="sm" disabled={busy === item.id} onClick={() => void action(item.id, () => api.aiIntelligence.createTask(projectId, item.id), "Task created for review")}>{t("ai.createTask")}</Button>}{item.category !== "SUGGESTED_TASK" && !item.appliedEntityId && canPromote && <Button size="sm" disabled={busy === item.id} onClick={() => void action(item.id, () => api.aiIntelligence.createIssue(projectId, item.id), "Issue created")}>{t("ai.createIssue")}</Button>}</div>

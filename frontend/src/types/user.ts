@@ -18,14 +18,12 @@ export interface UserProfile {
   specialization?: string;
   bio?: string;
   createdAt?: string;
-  /** The office role this person holds. */
   orgRole?: OrgRoleRef | null;
   disciplines?: Array<{ id: string; code: string; nameEn: string; nameAr?: string | null }>;
   isInternal?: boolean;
 }
 
 export interface UserFilters {
-  /** An office role id. */
   roleId?: string;
   search?: string;
   status?: string;

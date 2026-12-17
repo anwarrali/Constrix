@@ -39,8 +39,6 @@ abstract final class ApiEndpoints {
   static String readNotification(String id) => '/notifications/$id/read';
   static String notification(String id) => '/notifications/$id';
 
-  /// Push device registration. Scoped to the caller on the server: the user
-  /// comes from the access token, never from the request body.
   static const notificationDevices = '/notifications/devices';
   static const messages = '/messages';
   static const participants = '/messages/participants';
@@ -55,11 +53,8 @@ abstract final class ApiEndpoints {
   static String messageContext(String type, String id) =>
       '/messages/context/$type/$id';
 
-  /// Forward an existing message into a new/existing conversation.
   static String forwardMessage(String id) => '/messages/$id/forward';
 
-  /// Share a project entity (Issue, Task, Site Report, Design Change,
-  /// Document) as a message — the "Forward" / "Ask for Opinion" action.
   static const shareEntity = '/messages/share';
   static const profile = '/users/profile';
   static const attachments = '/attachments/upload';
@@ -80,9 +75,14 @@ abstract final class ApiEndpoints {
   static const aiAnalyzeCommand = '/ai/analyze-command';
   static const voiceAnalyses = '/ai/voice-analyses';
   static const voiceCommands = '/voice/commands';
+  static const voiceTextMessage = '/voice/commands/text';
   static const aiActions = '/ai/actions';
   static String revertAiAction(String id) => '/ai/actions/$id/revert';
   static String voiceCommand(String id) => '/voice/commands/$id';
+  static String voiceSaveUpdate(String id) => '/voice/commands/$id/save-update';
+  static String voiceSiteReportDraft(String id) =>
+      '/voice/commands/$id/site-report-draft';
+  static String siteReportWord(String id) => '/site-reports/$id/word';
   static String voiceDraft(String commandId, String draftId) =>
       '/voice/commands/$commandId/draft-actions/$draftId';
   static String voiceClarifications(String id) =>
@@ -96,7 +96,6 @@ abstract final class ApiEndpoints {
   static String ownerRequest(String id) => '/owner-requests/$id';
   static const siteVisits = '/site-visits';
   static const myActionCenter = '/my-action-center';
-  /// What the caller may do, as the server resolves it. Presentation only.
   static const myPermissions = '/access-control/me';
   static String projectActivity(String id) => '/projects/$id/activity';
   static String retryVoiceAnalysis(String id) =>

@@ -86,8 +86,6 @@ class _CreateIssueScreenState extends ConsumerState<CreateIssueScreen> {
                   labelText: context.l10n.commonCategory,
                   prefixIcon: const Icon(Icons.category_outlined),
                 ),
-                // The item *values* stay the English strings the API already
-                // stores; only the visible text is translated.
                 items:
                     const [
                           'Material unavailable',

@@ -1,5 +1,3 @@
-"""Secure password reset tokens."""
-
 import uuid
 from datetime import datetime
 

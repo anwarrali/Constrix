@@ -1,18 +1,3 @@
-"""Regression coverage for the cost-validation IDOR fix.
-
-`get_cost_validation_by_id` used to look a claim up by UUID alone and return
-it to any authenticated user, regardless of whether they had anything to do
-with the project it belonged to — a classic IDOR, since claim UUIDs are
-returned to every project member in ordinary list responses and are not a
-secret. The fix layers the same `user_has_project_access` check the sibling
-by-project listing (`get_cost_validations_by_project`) already used.
-
-Unauthenticated access is not exercised here: `current_user` is a required
-`Depends(get_current_user)` parameter with no anonymous fallback, the same
-structural protection every other endpoint in this suite relies on instead of
-a per-endpoint 401 test.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -69,13 +54,10 @@ def world(db):
 
     people = {
         "admin": user("CostAdmin", "org_admin"),
-        # Office leadership: works in every project (`platform.work_in_all_projects`).
         "director": user("CostDirector", "office_director"),
         "manager": user("CostPm", "project_manager"),
         "owner": user("CostOwner", "client_representative"),
         "engineer": user("CostEngineer", "engineer"),
-        # Belongs to a different project entirely - no membership, no ownership,
-        # no PM assignment on the project the claim lives under.
         "outsider": user("CostOutsider", "engineer"),
     }
     db.flush()
@@ -119,9 +101,6 @@ def test_a_project_member_can_read_a_claim_on_their_project(db, world):
 
 
 def test_an_administrator_not_on_the_project_cannot_read_its_claims(db, world):
-    """QA-06B: administering the platform is not taking part in a project.
-    A cost claim is project work; the administrator reaches it by being on the
-    team, like anyone else."""
     with pytest.raises(HTTPException) as error:
         get_cost_validation_by_id(world["claim"].id, db=db, current_user=world["admin"])
     assert error.value.status_code == 403
@@ -145,8 +124,6 @@ def test_the_project_owner_can_read_a_claim_on_their_project(db, world):
 
 
 def test_an_unrelated_user_cannot_read_another_projects_claim_by_guessing_its_id(db, world):
-    """The IDOR this regression test pins: a valid UUID for someone else's
-    project must not be enough to read the claim."""
     with pytest.raises(HTTPException) as error:
         get_cost_validation_by_id(world["claim"].id, db=db, current_user=world["outsider"])
     assert error.value.status_code == 403

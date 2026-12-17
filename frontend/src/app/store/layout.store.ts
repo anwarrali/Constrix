@@ -1,13 +1,5 @@
 import { create } from "zustand";
 
-/**
- * How this person has arranged the shell: whether the navigation rail is
- * narrowed to icons, and which navigation groups they have folded away.
- *
- * Purely a per-browser convenience, so storage failures (private windows,
- * blocked site data) fall back to the defaults instead of breaking the shell.
- */
-
 const RAIL_KEY = "Constrix.rail.collapsed";
 const GROUPS_KEY = "Constrix.nav.folded";
 
@@ -24,13 +16,11 @@ const write = (key: string, value: unknown) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* A preference that cannot be saved still applies for this visit. */
   }
 };
 
 interface LayoutState {
   railCollapsed: boolean;
-  /** Group ids the person has folded. */
   foldedGroups: string[];
   toggleRail: () => void;
   toggleGroup: (id: string) => void;

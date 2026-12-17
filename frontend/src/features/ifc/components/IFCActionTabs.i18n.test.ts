@@ -5,19 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import en from "../../../i18n/locales/en/translation.json";
 
-/**
- * IFCActionTabs deliberately mixes genuine application UI copy with
- * IFC-standard vocabulary and live model data (element names, IFC classes,
- * GlobalIds, revision codes). The general translation-coverage sweep
- * (`src/i18n/coverage.test.ts`) only flags hardcoded JSX *text nodes* of
- * three or more words — it doesn't see string literals passed as JSX
- * attributes (`description="..."`) or into plain function calls
- * (`setError("...")`, `toast.success("...")`), which is exactly where this
- * file's untranslated strings used to hide. This test closes that gap for
- * this one file specifically, rather than loosening the general sweep (which
- * would then also have to start ignoring legitimate non-UI string literals —
- * class names, IFC identifiers — across the rest of the codebase).
- */
 const SOURCE_PATH = join(__dirname, "IFCActionTabs.tsx");
 const source = readFileSync(SOURCE_PATH, "utf8");
 
@@ -52,10 +39,6 @@ describe("IFCActionTabs localization", () => {
   });
 
   it("keeps IFC-standard/dynamic values out of the catalogue lookup path", () => {
-    // `translateArea` must fall through to the raw value for anything that
-    // isn't one of the four fixed UI sentinels — i.e. for IFC identity field
-    // names such as "GlobalId" or "Name", which come straight from the
-    // model and must never be run through the translation catalogue.
     expect(source).toMatch(/AREA_LABEL_KEYS\[area\]\s*\?\s*t\(AREA_LABEL_KEYS\[area\]\)\s*:\s*area/);
   });
 

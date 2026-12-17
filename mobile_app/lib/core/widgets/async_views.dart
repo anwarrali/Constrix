@@ -6,9 +6,6 @@ import '../theme/app_radius.dart';
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key, this.label});
 
-  /// A specific label such as "Loading tasks"; falls back to the generic
-  /// translated one. It cannot default to a literal in the constructor
-  /// because a const default cannot be locale-aware.
   final String? label;
 
   @override
@@ -75,9 +72,6 @@ class MessageView extends StatelessWidget {
             const SizedBox(height: 20),
             FilledButton.tonal(
               onPressed: onAction,
-              // Was a literal 'Retry', which stayed English in an Arabic
-              // session. It sat outside `Text('…')` so the hardcoded-copy
-              // test never saw it.
               child: Text(actionLabel ?? context.l10n.commonRetry),
             ),
           ],

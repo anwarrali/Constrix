@@ -1,8 +1,3 @@
-"""add audit logs
-
-Revision ID: i10d3b8f75e77
-Revises: h9c2a7e64d66
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

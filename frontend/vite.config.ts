@@ -10,8 +10,6 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Proxy all /api calls to the FastAPI backend.
-      // VITE_BACKEND_URL should be the full host URL, e.g. http://backend:8000
       "/api": {
         target: process.env.VITE_BACKEND_URL || "http://localhost:8000",
         changeOrigin: true,

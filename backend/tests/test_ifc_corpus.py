@@ -1,16 +1,3 @@
-"""Parse the representative IFC corpus with the real parser.
-
-`minimal_ifc4.ifc` proves one wall in one schema. These fixtures cover what an
-actual project sends: two storeys of mixed-discipline content, the older
-IFC2X3 export that most authoring tools still emit, an IFC4X3 infrastructure
-model with no building at all, Arabic metadata, and the two shapes that make
-downstream intelligence go quiet — a model with no storey hierarchy and one
-with colliding element tags.
-
-Every fixture was produced by IfcOpenShell and is checked in, so the corpus is
-identical on every machine and in CI.
-"""
-
 from pathlib import Path
 
 import pytest
@@ -55,14 +42,12 @@ def test_every_supported_schema_family_parses(name, expected_schema):
 
 def test_multi_discipline_model_separates_every_discipline(ifc4):
     breakdown = ifc4.summary["disciplineBreakdown"]
-    # Two storeys of the same kit, so every count is doubled.
     assert breakdown["STRUCTURAL"] == 4
     assert breakdown["ARCHITECTURAL"] == 10
     assert breakdown["MECHANICAL"] == 2
     assert breakdown["ELECTRICAL"] == 4
     assert breakdown["PLUMBING"] == 2
     assert breakdown["FIRE_PROTECTION"] == 2
-    # A proxy with no descriptive evidence must not be guessed into a trade.
     assert breakdown["UNCLASSIFIED"] == 2
 
 
@@ -87,8 +72,6 @@ def test_ifc4_projected_crs_is_read_as_full_georeferencing(ifc4):
 
 
 def test_ifc2x3_cannot_express_a_crs_and_is_not_claimed_to_be_georeferenced(ifc2x3):
-    # IFC2X3 has no IfcProjectedCRS, so latitude/longitude alone is all there
-    # is. Reporting anything stronger than partial would overstate the source.
     assert ifc2x3.summary["georeferencing"]["status"] == "PARTIALLY_GEOREFERENCED"
     assert ifc2x3.summary["georeferencing"]["epsgCode"] is None
 
@@ -139,7 +122,6 @@ def test_unnamed_elements_are_reported_as_missing_rather_than_invented():
 def test_repeated_element_tags_are_preserved_for_the_quality_check():
     parsed = parse("duplicate_tags_ifc4.ifc")
     assert [item.tag for item in parsed.elements] == ["C-01"] * 3
-    # Distinct GlobalIds: the duplication is in the tag, not the identifier.
     assert len({item.global_id for item in parsed.elements}) == 3
 
 

@@ -1,19 +1,3 @@
-"""The closed RBAC model, end to end: one source of authority and no other.
-
-`User → org_role_id → Role → RolePermission → effective_permissions`. These
-pin what the closure of the migration promised and nothing else pins
-directly:
-
-  * an account that is not active holds nothing, whatever its role;
-  * a signed token carries identity only — no role claim to trust;
-  * a role an office invented reaches the decisions that used to be
-    "Project Manager or Admin" (photo categories, project principals);
-  * the pickers' eligibility endpoints answer by the same rules the assigning
-    endpoints apply, including the reviewer rule (`task.review`).
-
-Everything runs in a transaction on the shared database and is rolled back.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -70,7 +54,6 @@ def world(db):
         db.flush()
         return person
 
-    # A role in no template: what an office actually creates.
     lead = Role(organization_id=office.id, code=f"site_lead_{suffix}", name_en="Site Lead",
                 scope="BOTH", is_internal_only=True, is_system=False, rank=70)
     db.add(lead)
@@ -99,7 +82,6 @@ def world(db):
             "contractor": contractor, "client": client, "office": office, "suffix": suffix}
 
 
-
 @pytest.mark.parametrize("status", [UserStatus.PENDING, UserStatus.SUSPENDED, UserStatus.INACTIVE])
 def test_an_account_that_is_not_active_holds_nothing(world, status):
     db, manager = world["db"], world["manager"]
@@ -109,10 +91,7 @@ def test_an_account_that_is_not_active_holds_nothing(world, status):
     assert effective_permissions(db, manager, world["project"].id) == set()
 
 
-
 def test_a_token_carries_identity_and_no_role():
-    """Authorization is resolved from the database on every request; a token
-    that named a role would be a second, stale source of it."""
     subject = {"sub": str(uuid4()), "email": "someone@example.com"}
     for token in (create_access_token(subject), create_refresh_token(subject)):
         claims = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -120,14 +99,11 @@ def test_a_token_carries_identity_and_no_role():
         assert not {key for key in claims if "role" in key.lower()}
 
 
-
 def test_a_custom_role_manages_photo_categories_through_its_permission(world):
-    """Was "Project Manager or Admin"; now whoever may staff the project."""
     db, project_id = world["db"], world["project"].id
     assert can_manage_project_photo_categories(db, world["site_lead"], project_id)
     assert not can_manage_project_photo_categories(db, world["doer"], project_id)
 
-    # And the role, not the person, is the switch.
     db.query(RolePermission).filter(
         RolePermission.role_id == world["lead"].id,
         RolePermission.permission_code == "project.manage_members",
@@ -139,7 +115,6 @@ def test_a_custom_role_manages_photo_categories_through_its_permission(world):
 def test_a_custom_role_holds_exactly_what_the_office_gave_it(world):
     granted = effective_permissions(world["db"], world["site_lead"])
     assert granted == {"project.manage_members", "task.view", "task.view_all"}
-
 
 
 def test_eligible_principals_answer_by_the_project_rules(world):
@@ -154,10 +129,6 @@ def test_eligible_principals_answer_by_the_project_rules(world):
 
 
 def test_the_principal_picker_is_refused_to_people_who_set_up_no_projects(world):
-    # The subject is chosen by what they hold, not by role name: an office may
-    # let its Engineers create projects (one did on 2026-10-22, and since the
-    # office's role edits now take effect, the engineer here would hold it).
-    # The clerk's role starts with read access only.
     db, clerk = world["db"], world["clerk"]
     for code in ("platform.create_project", "project.edit", "project.manage_members"):
         assert not has_permission(db, clerk, code), f"precondition: the clerk must not hold {code}"
@@ -170,7 +141,6 @@ def test_the_principal_picker_rejects_an_unknown_purpose(world):
     with pytest.raises(HTTPException) as refusal:
         eligible_users(purpose="admin", db=world["db"], current_user=world["manager"])
     assert refusal.value.status_code == 400
-
 
 
 def test_task_assignees_are_the_members_who_may_record_progress(world):
@@ -192,7 +162,6 @@ def test_reviewers_must_hold_task_review_and_be_office_staff(world):
 
 
 def test_naming_a_reviewer_without_task_review_is_refused(world):
-    """The rule the setup endpoint used to state in a comment and not apply."""
     from app.api.projects import update_project_approval_workflow
     from app.schemas.project import ProjectApprovalConfigUpdate
 

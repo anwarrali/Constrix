@@ -76,20 +76,11 @@ def emit_domain_event(
     )
     db.add(event)
     db.flush()
-    # Reconstructing the public envelope here validates column lengths, UUIDs,
-    # schema version and changed-fields semantics before the caller commits.
-    # No handler is called and this function never owns the transaction.
     EventEnvelope.from_record(event)
     return event
 
 
 def process_event(db: Session, event: DomainEvent) -> None:
-    """Run the deterministic V1 rules inside a worker-owned transaction.
-
-    Kept as the compatibility entry point for the existing rules, but no
-    longer called by :func:`emit_domain_event` and no longer mutates delivery
-    state. The durable worker owns attempts, retries and terminal status.
-    """
     EventEnvelope.from_record(event)
     if event.event_type in {
         "TASK_CREATED", "TASK_UPDATED", "TASK_PROGRESS_CHANGED",

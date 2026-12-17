@@ -1,15 +1,3 @@
-"""Questions must be answered, not converted into actions.
-
-Every case here comes from manual site testing where the assistant took a
-sentence that asked for information and produced a mutation proposal — usually
-`ADD_TASK_NOTE` built from the raw transcript, followed by "which task do you
-mean?". The rule these tests defend is narrow and absolute: *mentioning* a task
-is not *asking to change* a task.
-
-The mirror-image rule matters just as much and is tested alongside: everything
-that really is a mutation still goes through drafts and confirmation, unchanged.
-"""
-
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
@@ -74,7 +62,6 @@ def result(**overrides):
         "location": DetectedLocation(),
     }
     values.update(overrides)
-    # `discipline` must be the real model for validation; build via the schema.
     from app.schemas.voice_analysis import DetectedDiscipline
     if not hasattr(values["discipline"], "model_dump"):
         values["discipline"] = DetectedDiscipline(value=None, confidence=0.0)
@@ -101,8 +88,6 @@ def command(**overrides):
 
 
 class QueryAnsweringTests(TestCase):
-    """The read path: answer from data, propose nothing, confirm nothing."""
-
     def test_task_status_question_is_answered_from_the_record(self):
         tasks = project_tasks()
         answer = answer_query(
@@ -143,8 +128,6 @@ class QueryAnsweringTests(TestCase):
             query=DetectedQuery(topic=VoiceQueryTopic.NEXT_TASK, confidence=0.9),
             tasks=tasks,
         )
-        # Columns depend on Foundation Rebar, which is not Done, so the next
-        # task ready to start is the unblocked one.
         self.assertIn("TSK-004", answer.text_en)
         self.assertNotIn("TSK-003", answer.text_en)
 
@@ -194,15 +177,10 @@ class QueryAnsweringTests(TestCase):
 
 
 class RoutingTests(TestCase):
-    """`interpret_command` must send reads and writes down different paths."""
-
     def _run(self, analysis_result, tasks, subject=None):
         subject = subject or command()
         with patch.object(voice_command_service, "authorized_voice_tasks", return_value=tasks), \
              patch.object(
-                 # The neutral question offers what this speaker could do about
-                 # what they said; the registry reads that from the database,
-                 # and these cases run on a Mock session with a stand-in user.
                  voice_command_service, "available_capabilities", return_value=[],
              ), \
              patch.object(voice_command_service, "build_action_drafts") as drafts:
@@ -232,15 +210,11 @@ class RoutingTests(TestCase):
             ),
             project_tasks(),
         )
-        # COMPLETED, not READY_FOR_CONFIRMATION: there is nothing to confirm.
         self.assertNotEqual(subject.status, VoiceAnalysisStatus.READY_FOR_CONFIRMATION)
         self.assertIn("answer", subject.structured_result)
         self.assertTrue(subject.structured_result["answer"]["textEn"])
 
     def test_an_unanswerable_question_says_so_instead_of_proposing_anything(self):
-        # Previously this fell through to the action pipeline, which is how
-        # "شو ضايل علينا مهام؟" ended at a task picker. A question the system
-        # cannot answer is still a question.
         subject, drafts = self._run(
             result(
                 request_kind=VoiceRequestKind.QUESTION,
@@ -268,9 +242,6 @@ class RoutingTests(TestCase):
         drafts.assert_called_once()
 
     def test_an_unclassifiable_utterance_asks_neutrally_and_proposes_nothing(self):
-        # Zero actions never means "add a note", and it never means "would you
-        # like to add a note or report an issue?" either — that question showed
-        # an engineer two mutations they had not asked for.
         subject, drafts = self._run(result(), project_tasks())
         drafts.assert_not_called()
         self.assertEqual(subject.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
@@ -279,7 +250,6 @@ class RoutingTests(TestCase):
             self.assertNotIn(word, question.question_en + question.question_ar)
 
     def test_a_proposed_action_still_reaches_drafts_and_confirmation(self):
-        # The mirror-image guarantee: real mutations are untouched.
         _, drafts = self._run(
             result(suggested_actions=[SuggestedAction(
                 type=SuggestedActionType.START_TASK,
@@ -293,16 +263,11 @@ class RoutingTests(TestCase):
 
 
 class ContradictionTests(TestCase):
-    """A statement that disagrees with the record becomes a question."""
-
     def test_stopped_versus_recorded_complete_asks_instead_of_recording(self):
         tasks = project_tasks()
         subject = command(raw_transcript="المهمة الخامسة متوقفة")
         with patch.object(voice_command_service, "authorized_voice_tasks", return_value=tasks), \
              patch.object(
-                 # The neutral question offers what this speaker could do about
-                 # what they said; the registry reads that from the database,
-                 # and these cases run on a Mock session with a stand-in user.
                  voice_command_service, "available_capabilities", return_value=[],
              ), \
              patch.object(voice_command_service, "build_action_drafts") as drafts:
@@ -327,9 +292,6 @@ class ContradictionTests(TestCase):
         subject = command(raw_transcript="foundation rebar is in progress")
         with patch.object(voice_command_service, "authorized_voice_tasks", return_value=tasks), \
              patch.object(
-                 # The neutral question offers what this speaker could do about
-                 # what they said; the registry reads that from the database,
-                 # and these cases run on a Mock session with a stand-in user.
                  voice_command_service, "available_capabilities", return_value=[],
              ), \
              patch.object(voice_command_service, "build_action_drafts") as drafts:
@@ -343,8 +305,6 @@ class ContradictionTests(TestCase):
                 ),
                 user=SimpleNamespace(id=uuid4()),
             )
-        # No contradiction to raise, and the model proposed nothing, so the
-        # reply is a neutral question rather than an invented note.
         drafts.assert_not_called()
         self.assertEqual(subject.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
 
@@ -365,20 +325,11 @@ class ApproximateProgressTests(TestCase):
         self.assertFalse(progress.approximate)
 
     def test_a_vague_statement_can_carry_no_percentage_at_all(self):
-        # "خلص تقريباً كله" — mentioned, but no defensible number.
         progress = DetectedProgress(mentioned=True, percentage=None, confidence=0.5)
         self.assertIsNone(progress.percentage)
 
 
 class ReasoningTests(TestCase):
-    """Explanations combine facts; they never propose a mutation.
-
-    "ليش ما بنقدر نبدأ؟" cannot be answered by reading one column. These tests
-    pin that the answer reaches for the dependency graph, the open issues and
-    the schedule together, and that wanting an explanation never turns into a
-    proposal to change something.
-    """
-
     def _issue_query(self, count=0):
         db = MagicMock()
         issues = [
@@ -394,7 +345,6 @@ class ReasoningTests(TestCase):
             query=DetectedQuery(topic=VoiceQueryTopic.WHY_BLOCKED, confidence=0.9),
             tasks=project_tasks(),
         )
-        # Ground Floor Columns waits on Foundation Rebar.
         self.assertIn("TSK-003", answer.text_en)
         self.assertIn("TSK-002", answer.text_en)
         self.assertEqual(answer.data["blockedCount"], 1)
@@ -415,7 +365,6 @@ class ReasoningTests(TestCase):
             query=DetectedQuery(topic=VoiceQueryTopic.WHY_BLOCKED, confidence=0.9),
             tasks=project_tasks(),
         )
-        # Naming the task to finish first, not "resolve your blockers".
         self.assertIn("unblock", answer.text_en.lower())
 
     def test_a_clear_project_says_so_rather_than_inventing_a_cause(self):
@@ -462,14 +411,11 @@ class ReasoningTests(TestCase):
              patch.object(voice_command_service, "build_action_drafts") as drafts, \
              patch.object(voice_command_service, "answer_query",
                           return_value=None) as answering,              patch("app.services.voice_dialogue.allowed_actions", return_value=[]):
-            # The reply's "what you can do next" list needs real RBAC rows.
             voice_command_service.interpret_command(
                 MagicMock(), command=subject,
                 result=result(request_kind=VoiceRequestKind.REASONING),
-                # An inactive or status-less caller is refused before routing.
                 user=SimpleNamespace(id=uuid4(), status=UserStatus.ACTIVE),
             )
         drafts.assert_not_called()
         answering.assert_called_once()
-        # Even unanswerable, it ends as a reply — not as a proposal.
         self.assertEqual(subject.status, VoiceAnalysisStatus.COMPLETED)

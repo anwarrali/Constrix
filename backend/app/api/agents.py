@@ -1,11 +1,3 @@
-"""Running the five project agents.
-
-Deliberately small. The agents produce `AIInsight` rows, so everything after a
-run — listing, filtering, reviewing, promoting a finding into an issue or a
-task — is already served by `/ai-intelligence`. Adding a second review surface
-here would have split the queue in two.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -31,9 +23,6 @@ router = APIRouter(prefix="/projects/{project_id}/agents", tags=["Project Agents
 
 
 def _require_agents_page(db: Session, user: User, project_id: uuid.UUID) -> None:
-    """The Agents page is granted explicitly (`agents.view`), on top of access
-    to the project. Every route here checks it, so hiding the menu entry is not
-    what keeps the page closed."""
     if not user_has_project_access(db, user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     if not has_permission(db, user, "agents.view", project_id):
@@ -43,8 +32,6 @@ def _require_agents_page(db: Session, user: User, project_id: uuid.UUID) -> None
 def _require_event_operator(db: Session, user: User, project_id: uuid.UUID) -> None:
     if not user_has_project_access(db, user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
-    # Reusing the existing office-only review authority avoids inventing a
-    # second permission solely for an operational recovery endpoint.
     require(db, user, "ai.review_insight", project_id)
 
 
@@ -54,7 +41,6 @@ def event_queue_health(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Project-scoped queue metrics; never returns event payloads."""
     _require_event_operator(db, current_user, project_id)
     return queue_health(db, project_id=project_id)
 
@@ -134,7 +120,6 @@ def list_agents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The agents this caller may run here, and the full catalogue for reference."""
     _require_agents_page(db, current_user, project_id)
     return {
         "available": available_agents(db, user=current_user, project_id=project_id),
@@ -150,7 +135,6 @@ def run_one(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Run one agent. Findings are stored for review, never acted on."""
     _require_agents_page(db, current_user, project_id)
     result = run_agent(db, user=current_user, project_id=project_id, name=agent_name, persist=persist)
     if not result.ok:
@@ -161,9 +145,6 @@ def run_one(
         )
     payload = result.as_json()
     if persist and agent_name == "project_intelligence_agent":
-        # The reasoning agent exists to reach the people who must act, so a
-        # manual run routes its findings exactly as an event-started run does:
-        # notification policy first, then discipline/responsibility routing.
         from types import SimpleNamespace
         from app.services.agents.event_subscriber import _analysis_principal, notify_for_findings
         principal = _analysis_principal(db, project_id) or current_user
@@ -182,7 +163,6 @@ def run_every_agent(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Run every agent this caller may run."""
     _require_agents_page(db, current_user, project_id)
     result = {"runs": [item.as_json() for item in run_all(
         db, user=current_user, project_id=project_id, persist=persist,
@@ -199,12 +179,6 @@ def orchestrate_agents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Run every agent this caller may run, as one governed pass.
-
-    Each agent is isolated: one failing leaves the others' results intact, and
-    the response reports ran / skipped / failed separately so a skip is never
-    mistaken for a failure.
-    """
     _require_agents_page(db, current_user, project_id)
     report = orchestrate(
         db, user=current_user, project_id=project_id,
@@ -223,7 +197,6 @@ def list_agent_runs(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The run history: which agent ran, why, what it called, what it produced."""
     _require_agents_page(db, current_user, project_id)
     query = db.query(AgentRunRecord).filter(AgentRunRecord.project_id == project_id)
     if agent_name:
@@ -253,13 +226,6 @@ def list_subscriptions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Which domain events would wake which agents, and whether they will.
-
-    Committed events are routed through the versioned durable handler registry.
-    Agent deliveries are materialized only while automatic analysis is enabled;
-    the worker itself has a separate rollout flag. A client showing this map
-    needs to distinguish declared subscriptions from active processing.
-    """
     _require_agents_page(db, current_user, project_id)
     enabled = settings.AGENT_AUTO_ANALYSIS_ENABLED
     return {

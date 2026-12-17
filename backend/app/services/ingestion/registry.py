@@ -1,17 +1,3 @@
-"""Which processor handles which category, decided once.
-
-The registry is a mapping, not a chain of `isinstance` checks, and it refuses
-a second processor for a category that already has one. That refusal is the
-whole point: two handlers for `.pdf` is not a merge conflict anybody notices,
-and the one that happens to be registered first silently wins. Failing at
-import time turns that into a five-second fix.
-
-A category with no processor is not an error. `OTHER` and the formats nothing
-reads yet resolve to the passthrough processor, which stores the file, records
-that nothing was extracted and why, and settles as READY. "We accept this and
-extract nothing" is a supported outcome, stated out loud.
-"""
-
 from __future__ import annotations
 
 from app.services.ingestion.categories import FileCategory
@@ -47,12 +33,6 @@ class ProcessorRegistry:
         return self._fallback
 
     def select(self, file) -> FileProcessor:
-        """The processor for a stored file row.
-
-        A category string the enum no longer knows about resolves to the
-        fallback rather than raising. Rows outlive code: a category retired in
-        a later release must still be listable, not a 500 on the file list.
-        """
         try:
             category = FileCategory(file.file_category)
         except ValueError:

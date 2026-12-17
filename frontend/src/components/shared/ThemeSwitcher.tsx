@@ -10,14 +10,6 @@ const OPTIONS: { value: ThemePreference; icon: typeof Sun; labelKey: string }[] 
   { value: "system", icon: Monitor, labelKey: "theme.system" },
 ];
 
-/**
- * The single Light / Dark / System control, used by both the landing page and
- * the authenticated shell so the two never drift apart. It is a segmented pill
- * rather than a lone moon/sun button because "follow the system" is a third
- * state that a two-way toggle cannot express.
- *
- * `compact` drops the text labels and keeps the icons, for the dense header.
- */
 export const ThemeSwitcher = ({ compact = false, className = "" }: { compact?: boolean; className?: string }) => {
   const { t } = useTranslation();
   const { preference, setPreference } = useTheme();

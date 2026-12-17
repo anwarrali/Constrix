@@ -2217,7 +2217,6 @@
   "@diagnosticsRerun": {
     "description": "Developer diagnostics action"
   },
-
   "voiceHoldToRecordHint": "Hold the button while you speak, then release to send.",
   "@voiceHoldToRecordHint": {
     "description": "Shown when the record button was tapped instead of held"
@@ -2446,335 +2445,461 @@
   },
   "navVoiceAssistant": "Voice Assistant",
   "@navVoiceAssistant": {
-      "description": "Label for the raised voice-capture action in the centre of the bottom navigation."
+    "description": "Label for the raised voice-capture action in the centre of the bottom navigation."
   },
   "shareActionsTitle": "Actions",
   "@shareActionsTitle": {
-      "description": "Title of the contextual action sheet opened from a record."
+    "description": "Title of the contextual action sheet opened from a record."
   },
   "shareForward": "Forward",
   "@shareForward": {
-      "description": "Action: send this record or message on to someone else."
+    "description": "Action: send this record or message on to someone else."
   },
   "shareForwardHint": "Send this on to someone else.",
   "@shareForwardHint": {
-      "description": "One-line explanation under the Forward action."
+    "description": "One-line explanation under the Forward action."
   },
   "shareAskOpinion": "Ask for Opinion",
   "@shareAskOpinion": {
-      "description": "Action: ask a colleague to advise on a record. Deliberately not called Forward, because nothing is handed over."
+    "description": "Action: ask a colleague to advise on a record. Deliberately not called Forward, because nothing is handed over."
   },
   "shareAskOpinionHint": "Ask a colleague to advise. Nothing is reassigned.",
   "@shareAskOpinionHint": {
-      "description": "One-line explanation under the Ask for Opinion action, stating that it does not change ownership."
+    "description": "One-line explanation under the Ask for Opinion action, stating that it does not change ownership."
   },
   "shareShare": "Share",
   "@shareShare": {
-      "description": "Action: send a copy of a record into a conversation."
+    "description": "Action: send a copy of a record into a conversation."
   },
   "shareShareHint": "Send a copy into a conversation.",
   "@shareShareHint": {
-      "description": "One-line explanation under the Share action."
+    "description": "One-line explanation under the Share action."
   },
   "shareRecipients": "Recipients",
   "@shareRecipients": {
-      "description": "Section label above the recipient picker in the share sheet."
+    "description": "Section label above the recipient picker in the share sheet."
   },
   "shareNoteLabel": "Note (optional)",
   "@shareNoteLabel": {
-      "description": "Label of the free-text note field in the share sheet."
+    "description": "Label of the free-text note field in the share sheet."
   },
   "shareSend": "Send",
   "@shareSend": {
-      "description": "Primary button of the share sheet."
+    "description": "Primary button of the share sheet."
   },
   "shareSending": "Sending",
   "@shareSending": {
-      "description": "Progress label while a share or forward is in flight."
+    "description": "Progress label while a share or forward is in flight."
   },
   "shareLoadingRecipients": "Loading recipients",
   "@shareLoadingRecipients": {
-      "description": "Loading label while the authorized recipient list is fetched."
+    "description": "Loading label while the authorized recipient list is fetched."
   },
   "shareNoRecipientsTitle": "No one to send to",
   "@shareNoRecipientsTitle": {
-      "description": "Empty state when the project has no other authorized recipients."
+    "description": "Empty state when the project has no other authorized recipients."
   },
   "shareNoRecipientsBody": "There is nobody on this project you can send this to.",
   "@shareNoRecipientsBody": {
-      "description": "Body of the empty recipient state."
+    "description": "Body of the empty recipient state."
   },
   "shareSelectRecipient": "Select at least one recipient.",
   "@shareSelectRecipient": {
-      "description": "Validation message when the send button is pressed with nobody selected."
+    "description": "Validation message when the send button is pressed with nobody selected."
   },
   "shareSentForward": "Message forwarded.",
   "@shareSentForward": {
-      "description": "Confirmation after a message is forwarded."
+    "description": "Confirmation after a message is forwarded."
   },
   "shareSentOpinion": "Opinion requested.",
   "@shareSentOpinion": {
-      "description": "Confirmation after a consultation request is sent."
+    "description": "Confirmation after a consultation request is sent."
   },
   "shareSentShare": "Shared.",
   "@shareSentShare": {
-      "description": "Confirmation after a record is shared."
+    "description": "Confirmation after a record is shared."
   },
   "shareSelectedCount": "{count, plural, =0{No one selected} =1{{count} selected} other{{count} selected}}",
   "@shareSelectedCount": {
-      "description": "Counter under the recipient list, pluralised.",
-      "placeholders": {
-          "count": {
-              "type": "int"
-          }
+    "description": "Counter under the recipient list, pluralised.",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
+    }
   },
   "shareOpinionPrefill": "Could you give me your opinion on this?",
   "@shareOpinionPrefill": {
-      "description": "Prefilled note when asking a colleague for an opinion."
+    "description": "Prefilled note when asking a colleague for an opinion."
   },
   "shareOpen": "Open",
   "@shareOpen": {
-      "description": "Snack-bar action that opens the conversation a share just created."
+    "description": "Snack-bar action that opens the conversation a share just created."
   },
   "dashboardTodayTitle": "Today",
   "@dashboardTodayTitle": {
-      "description": "Heading of the field-first section listing what the user must act on now."
+    "description": "Heading of the field-first section listing what the user must act on now."
   },
   "dashboardTodayBody": "What needs you on site right now.",
   "@dashboardTodayBody": {
-      "description": "Subtitle of the Today section."
+    "description": "Subtitle of the Today section."
   },
   "dashboardAllClearTitle": "Nothing needs you right now",
   "@dashboardAllClearTitle": {
-      "description": "Empty state when a role has no outstanding exceptions."
+    "description": "Empty state when a role has no outstanding exceptions."
   },
   "dashboardAllClearBody": "No overdue, blocked or waiting work on this project.",
   "@dashboardAllClearBody": {
-      "description": "Body of the all-clear empty state."
+    "description": "Body of the all-clear empty state."
   },
   "dashboardOpenProfile": "Your profile",
   "@dashboardOpenProfile": {
-      "description": "Tooltip of the avatar button in the dashboard header, which opens the profile."
+    "description": "Tooltip of the avatar button in the dashboard header, which opens the profile."
   },
   "dashboardActivityUnavailable": "Recent activity is unavailable.",
   "@dashboardActivityUnavailable": {
-      "description": "Shown when the activity feed cannot be resolved into readable entries."
+    "description": "Shown when the activity feed cannot be resolved into readable entries."
   },
   "voiceClarificationTitle": "More information needed",
   "@voiceClarificationTitle": {
-      "description": "Heading of the card asking the speaker a follow-up question."
+    "description": "Heading of the card asking the speaker a follow-up question."
   },
   "voiceClarificationAnswerLabel": "Answer",
   "@voiceClarificationAnswerLabel": {
-      "description": "Label of the answer field in the clarification card."
+    "description": "Label of the answer field in the clarification card."
   },
   "voiceClarificationAnswerHint": "Write a short, specific answer",
   "@voiceClarificationAnswerHint": {
-      "description": "Hint text of the answer field in the clarification card."
+    "description": "Hint text of the answer field in the clarification card."
   },
   "voiceContinue": "Continue",
   "@voiceContinue": {
-      "description": "Button that submits a clarification answer."
+    "description": "Button that submits a clarification answer."
   },
   "voiceUnavailableTitle": "Voice is not available",
   "@voiceUnavailableTitle": {
-      "description": "Permission-denied state shown when a role may not use the voice assistant."
+    "description": "Permission-denied state shown when a role may not use the voice assistant."
   },
   "voiceUnavailableBody": "The voice assistant is for project and field roles. Administration is done on the web application.",
   "@voiceUnavailableBody": {
-      "description": "Body of the voice permission-denied state."
+    "description": "Body of the voice permission-denied state."
   },
   "activityGeneric": "Project activity",
   "@activityGeneric": {
-      "description": "Fallback description for an activity entry the app has no wording for. Shown instead of the raw database identifier."
+    "description": "Fallback description for an activity entry the app has no wording for. Shown instead of the raw database identifier."
   },
   "activityTaskCreated": "Task created",
   "@activityTaskCreated": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityTaskStarted": "Task started",
   "@activityTaskStarted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityTaskResumed": "Task resumed",
   "@activityTaskResumed": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityProgressUpdated": "Progress updated",
   "@activityProgressUpdated": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activitySubmitted": "Submitted for review",
   "@activitySubmitted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityApproved": "Approved",
   "@activityApproved": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityReviewStarted": "Review started",
   "@activityReviewStarted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityReworkRequested": "Rework requested",
   "@activityReworkRequested": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityReworkStarted": "Rework started",
   "@activityReworkStarted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityClarificationRequested": "Clarification requested",
   "@activityClarificationRequested": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityClarificationResponded": "Clarification answered",
   "@activityClarificationResponded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityCommentAdded": "Comment added",
   "@activityCommentAdded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityWorkUpdateAdded": "Work update added",
   "@activityWorkUpdateAdded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityBlockerReported": "Blocker reported",
   "@activityBlockerReported": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityDocumentUploaded": "Document uploaded",
   "@activityDocumentUploaded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityAttachmentUploaded": "Attachment uploaded",
   "@activityAttachmentUploaded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activitySiteReportVerified": "Site report verified",
   "@activitySiteReportVerified": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activitySiteVisitScheduled": "Site visit scheduled",
   "@activitySiteVisitScheduled": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityOwnerRequestSubmitted": "Owner request submitted",
   "@activityOwnerRequestSubmitted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityScheduleRecalculated": "Schedule recalculated",
   "@activityScheduleRecalculated": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityRemindersDispatched": "Reminders sent",
   "@activityRemindersDispatched": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityMemberAssigned": "Team member assigned",
   "@activityMemberAssigned": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityModelVersionUploaded": "Model version uploaded",
   "@activityModelVersionUploaded": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityVoiceUpdate": "Voice update recorded",
   "@activityVoiceUpdate": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityEvidenceVerified": "Field evidence verified",
   "@activityEvidenceVerified": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityEvidenceRejected": "Field evidence returned",
   "@activityEvidenceRejected": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityEvidenceSubmitted": "Field evidence submitted",
   "@activityEvidenceSubmitted": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityCreated": "Created",
   "@activityCreated": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "activityUpdated": "Updated",
   "@activityUpdated": {
-      "description": "Activity entry."
+    "description": "Activity entry."
   },
   "commonSeverity": "Severity",
   "@commonSeverity": {
-      "description": "Field label for an issue's severity."
+    "description": "Field label for an issue's severity."
   },
   "commonCreated": "Created",
   "@commonCreated": {
-      "description": "Field label for a record's creation date."
+    "description": "Field label for a record's creation date."
   },
   "commonDue": "Due",
   "@commonDue": {
-      "description": "Field label for a due date."
+    "description": "Field label for a due date."
   },
   "commonNoDescription": "No description provided.",
   "@commonNoDescription": {
-      "description": "Shown in a record's detail sheet when it carries no description."
+    "description": "Shown in a record's detail sheet when it carries no description."
   },
   "commonMoreActions": "More actions",
   "@commonMoreActions": {
-      "description": "Tooltip of the overflow button that opens a record's contextual actions."
+    "description": "Tooltip of the overflow button that opens a record's contextual actions."
   },
   "navDesignChanges": "Design Changes",
   "@navDesignChanges": {
-      "description": "Navigation label for the design-changes list."
+    "description": "Navigation label for the design-changes list."
   },
   "designChangesEmpty": "No design changes have been raised on this project.",
   "@designChangesEmpty": {
-      "description": "Empty state of the design-changes list."
+    "description": "Empty state of the design-changes list."
   },
   "taskDependencyUnnamed": "Blocking task",
   "@taskDependencyUnnamed": {
-      "description": "Stand-in name for a dependency the API returned without a title."
+    "description": "Stand-in name for a dependency the API returned without a title."
   },
   "voiceOutcomeSuccessTitle": "Actions completed",
   "@voiceOutcomeSuccessTitle": {
-      "description": "Heading shown when every confirmed voice action executed successfully."
+    "description": "Heading shown when every confirmed voice action executed successfully."
   },
   "voiceOutcomePartialTitle": "Some actions completed",
   "@voiceOutcomePartialTitle": {
-      "description": "Heading shown when some confirmed voice actions succeeded and others failed."
+    "description": "Heading shown when some confirmed voice actions succeeded and others failed."
   },
   "voiceOutcomeFailureTitle": "No action was carried out",
   "@voiceOutcomeFailureTitle": {
-      "description": "Heading shown when no confirmed voice action succeeded. Must never look like success."
+    "description": "Heading shown when no confirmed voice action succeeded. Must never look like success."
   },
   "voiceOutcomeNothingTitle": "Nothing to carry out",
   "@voiceOutcomeNothingTitle": {
-      "description": "Heading when the assistant understood the note but no executable action was required."
+    "description": "Heading when the assistant understood the note but no executable action was required."
   },
   "voiceOutcomeNothingBody": "The note was understood, but it did not require any change in the system.",
   "@voiceOutcomeNothingBody": {
-      "description": "Body for the nothing-to-execute outcome."
+    "description": "Body for the nothing-to-execute outcome."
   },
   "voiceOutcomeReason": "Reason",
   "@voiceOutcomeReason": {
-      "description": "Label before the explanation of why one action failed."
+    "description": "Label before the explanation of why one action failed."
   },
   "voiceOutcomeNotExecuted": "Not carried out",
   "@voiceOutcomeNotExecuted": {
-      "description": "Status shown beside a single failed action in the outcome list."
+    "description": "Status shown beside a single failed action in the outcome list."
   },
   "voiceOutcomeExecuted": "Done",
   "@voiceOutcomeExecuted": {
-      "description": "Status shown beside a single successful action in the outcome list."
+    "description": "Status shown beside a single successful action in the outcome list."
   },
   "voiceOutcomeRejectedFields": "The system refused some of the details the assistant produced for this action.",
   "@voiceOutcomeRejectedFields": {
-      "description": "User-facing explanation for a payload validation rejection, shown instead of the raw backend message."
+    "description": "User-facing explanation for a payload validation rejection, shown instead of the raw backend message."
   },
   "voiceOutcomeGenericFailure": "This action could not be carried out.",
   "@voiceOutcomeGenericFailure": {
-      "description": "Fallback explanation for a failed action when no specific reason is recognised."
+    "description": "Fallback explanation for a failed action when no specific reason is recognised."
+  },
+  "reminderTargetOwnerRequest": "owner request",
+  "@reminderTargetOwnerRequest": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetMessage": "message",
+  "@reminderTargetMessage": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetSiteReport": "site report",
+  "@reminderTargetSiteReport": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetConsultation": "consultation",
+  "@reminderTargetConsultation": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetIssue": "issue",
+  "@reminderTargetIssue": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetTask": "task",
+  "@reminderTargetTask": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetDesignChange": "design change",
+  "@reminderTargetDesignChange": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "reminderTargetDocument": "document",
+  "@reminderTargetDocument": {
+    "description": "Name of a waiting item in reminder notifications."
+  },
+  "stepUpPurposeSecurityChangePassword": "Change your password",
+  "@stepUpPurposeSecurityChangePassword": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "stepUpPurposeAdminChangeUserRole": "Change a user's role",
+  "@stepUpPurposeAdminChangeUserRole": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "stepUpPurposeAdminDeactivateUser": "Deactivate a user",
+  "@stepUpPurposeAdminDeactivateUser": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "stepUpPurposeAdminDeleteUser": "Permanently delete a user",
+  "@stepUpPurposeAdminDeleteUser": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "stepUpPurposeAdminResetUserPassword": "Reset another user's password",
+  "@stepUpPurposeAdminResetUserPassword": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "stepUpPurposeAdminChangePermissions": "Change roles and permissions",
+  "@stepUpPurposeAdminChangePermissions": {
+    "description": "Sensitive action protected by a verification code."
+  },
+  "reminderLabelSiteReport": "Site report {date}",
+  "@reminderLabelSiteReport": {
+    "description": "Reminder label for a site report.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderLabelShared": "{item} shared with you",
+  "@reminderLabelShared": {
+    "description": "Reminder label for an item shared in a consultation.",
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceReportDraftTitle": "Site report draft",
+  "@voiceReportDraftTitle": {
+    "description": "Heading of the AI site report draft card in the assistant chat"
+  },
+  "voiceReportSave": "Save as site report",
+  "@voiceReportSave": {
+    "description": "Button: save the AI report draft as a site report"
+  },
+  "voiceReportDownloadWord": "Download as Word",
+  "@voiceReportDownloadWord": {
+    "description": "Button: download a site report as a Word file"
+  },
+  "voiceReportWordSaved": "Word file saved.",
+  "@voiceReportWordSaved": {
+    "description": "Confirmation after the Word file was saved"
+  },
+  "voiceReportSavedHint": "Saved to Site Reports as a draft. Download it as Word to edit, or submit it from Site Reports.",
+  "@voiceReportSavedHint": {
+    "description": "Shown after the draft was saved to Site Reports"
+  },
+  "voiceReportAddMoreHint": "Record again to add or correct details before saving.",
+  "@voiceReportAddMoreHint": {
+    "description": "Hint under an unsaved report draft"
+  },
+  "voiceReportNewUpdate": "New update",
+  "@voiceReportNewUpdate": {
+    "description": "Button: start a new conversation after saving a report"
+  },
+  "voiceReportDiscard": "Discard",
+  "@voiceReportDiscard": {
+    "description": "Button: discard the report draft"
+  },
+  "chatWelcome": "Hi! Tell me what happened on site today — send a voice note or type it. I can log updates, raise issues, or write your site report.",
+  "@chatWelcome": {
+    "description": "First assistant message in the field assistant chat"
+  },
+  "chatTypeHint": "Type a message…",
+  "@chatTypeHint": {
+    "description": "Placeholder of the chat text box"
+  },
+  "chatTyping": "typing…",
+  "@chatTyping": {
+    "description": "Shown while the assistant is preparing its reply, like a person typing"
+  },
+  "chatRecording": "Recording… tap send when you're done",
+  "@chatRecording": {
+    "description": "Shown in the composer while a voice note is recording"
+  },
+  "chatNewConversation": "New conversation",
+  "@chatNewConversation": {
+    "description": "Tooltip: start a new conversation"
   }
 }

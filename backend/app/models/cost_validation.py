@@ -1,7 +1,3 @@
-"""
-Cost Validation feature (Owner role): submit a material/cost request,
-get a market price range + AI-suggested risk level back.
-"""
 import uuid
 
 from sqlalchemy import ForeignKey, Numeric, String, Text
@@ -25,7 +21,7 @@ class CostValidation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     material_name: Mapped[str] = mapped_column(String(200), nullable=False)
     quantity: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
-    unit: Mapped[str | None] = mapped_column(String(30), nullable=True)  # e.g. ton, m3, unit
+    unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
     requested_cost: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     certified_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)

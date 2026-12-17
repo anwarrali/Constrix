@@ -1,5 +1,3 @@
-"""Validate and deterministically render scoped DOCX report templates."""
-
 from __future__ import annotations
 
 import re
@@ -154,8 +152,6 @@ def report_context(
             else f"Acknowledged by {engineer.full_name}"
         )
     context = {
-        # An independent project has no company brand. Leaving this blank lets
-        # the deterministic default renderer use its neutral Site Report title.
         "company_name": _text(company.name if company else None),
         "project_name": _text(project.name),
         "project_location": _text(data.get("location") or project.location),
@@ -178,9 +174,6 @@ def report_context(
         "author_acknowledgement": acknowledgement,
         "acknowledged_at": report.acknowledged_at.isoformat() if report.acknowledged_at else "",
     }
-    # Keep every schema field available to the deterministic default renderer.
-    # These internal keys are not DOCX placeholders, so the public placeholder
-    # allow-list remains closed and safe.
     context.update({f"field:{key}": _text(value) for key, value in data.items()})
     return context
 
@@ -236,9 +229,6 @@ def render_report_docx(
     else:
         document = Document()
     if plan:
-        # A branded shell inserts at {{report_body}}. Older structured company
-        # templates have no marker: retain their fixed content and append the
-        # adaptive narrative so no engineer-reported detail is silently lost.
         _render_adaptive_body(document, plan, values)
         _replace_container(document, values)
         for section in document.sections:

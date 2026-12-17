@@ -46,7 +46,7 @@ def test_mixed_language_construction_update_maps_only_reported_facts():
     assert values["location"] == "الطابق الأول"
     assert "slab reinforcement" in values["workCompleted"]
     assert "electrical conduits" in values["materialsDeliveries"]
-    assert "workersCount" not in values  # never invent an unreported quantity
+    assert "workersCount" not in values
     assert trace["workCompleted"]["source"] == "voice_transcript"
     assert trace["workCompleted"]["confidence"] == "ai_extracted_unconfirmed"
 
@@ -68,7 +68,6 @@ def test_required_fields_are_validated_against_the_saved_template_snapshot():
     values = {"reportDate": "2026-11-11", "summaryText": "Concrete pour observed"}
     assert missing_required_fields(snapshot, values) == ["safetyObservations"]
 
-    # A later template change does not reinterpret the historical snapshot.
     later = {"fields": [{"key": "qualityObservations", "required": True}]}
     assert missing_required_fields(snapshot, values) == ["safetyObservations"]
     assert missing_required_fields(later, values) == ["qualityObservations"]
@@ -163,4 +162,3 @@ def test_company_project_still_resolves_its_active_template():
     assert snapshot["version"] == 7
     assert snapshot["language"] == "ar"
     assert snapshot["docxFilename"] == "company.docx"
-

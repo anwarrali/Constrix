@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * QA-06B: inside a project the interface asks what the person may do *there*.
- * An administrator who is not on the team holds the project's team and
- * parties pages, not its tasks; the office-wide list said otherwise.
- */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -67,8 +62,6 @@ describe("project-scoped permissions", () => {
   });
 });
 
-/* 2026-10-23: a grant or revocation made while somebody is signed in reached
-   their tab only after a reload. The snapshot is re-read on focus and on 403. */
 describe("revalidation after a permission change", () => {
   beforeEach(() => {
     cleanup();
@@ -97,7 +90,6 @@ describe("revalidation after a permission change", () => {
     let release: (codes: string[]) => void = () => undefined;
     mine.mockImplementationOnce(() => new Promise((done) => { release = done; }));
     act(() => { window.dispatchEvent(new Event("focus")); });
-    // No blank state while the re-read is in flight.
     expect(result.current.isReady).toBe(true);
     expect(result.current.hasPermission("task.view")).toBe(true);
 

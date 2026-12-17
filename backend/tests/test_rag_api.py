@@ -1,20 +1,3 @@
-"""The RAG HTTP surface, with authorization as the main subject.
-
-Driven through `TestClient` rather than by calling handlers, because the
-properties that matter live in the dependency and permission layers — calling a
-handler directly bypasses `Depends(get_current_user)` and would make an
-unprotected route look protected.
-
-The central claim under test: **RAG cannot be used to read a document the
-caller could not download.** Answering questions out of a document's text is a
-read of that text, so a route that checked only project access would hand an
-Owner the contents of a draft they are forbidden to fetch — quoted back with
-page numbers, unlogged, and looking like a feature. Several tests below exist
-purely to keep that door shut.
-
-OpenAI is stubbed throughout; no test makes a network call or needs a key.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -53,11 +36,6 @@ PAGE_TWO = "Retention is five per cent of each interim payment certificate."
 PAGE_THREE = "Every worker on site shall wear a safety helmet at all times."
 
 
-
-
-# The embedding stub lives in `tests/embedding_stub.py`. It has to produce
-# vectors the width of the `embedding` column — `vector(N)` rejects anything
-# else — and one shared definition is one place to keep that agreement.
 _StubEmbeddingClient = StubEmbeddingClient
 
 
@@ -87,7 +65,6 @@ def _stub_answer_client(reply: str):
 
 @pytest.fixture(autouse=True)
 def stub_openai(monkeypatch):
-    """Every RAG route gets stubbed OpenAI clients and an enabled feature flag."""
     from app.services.rag import embeddings as embeddings_module
     from app.services.rag import answering as answering_module
 
@@ -109,8 +86,6 @@ def stub_openai(monkeypatch):
 
     monkeypatch.setattr(embeddings_module.EmbeddingService, "__init__", embedding_init)
     monkeypatch.setattr(answering_module.AnswerService, "__init__", answer_init)
-
-
 
 
 @pytest.fixture()
@@ -138,12 +113,6 @@ def client():
 
 @pytest.fixture()
 def world(db, tmp_path):
-    """Two projects, several roles, and one real PDF on disk.
-
-    Deliberately rich: the authorization tests need an Owner, a consultant
-    engineer with a discipline, an outsider, and a second project — none of
-    which can be faked convincingly with less.
-    """
     suffix = uuid.uuid4().hex[:8]
     created: dict = {}
 
@@ -180,12 +149,6 @@ def world(db, tmp_path):
     db.add(ProjectMember(
         project_id=project_a.id, user_id=consultant.id, is_active=True,
     ))
-    # The client, recorded as the external party they are. Without this the
-    # owner is an external participant with no party, which `document_access`
-    # correctly refuses everything to — a different refusal than the client
-    # rule this suite is about. Under the redesign a client *is* a
-    # `ProjectParty(kind="CLIENT")`, and the client document scope (official
-    # files plus evidence of approved completed work) hangs off that record.
     client_party = ProjectParty(
         project_id=project_a.id, kind="CLIENT", display_name=f"Client {suffix}",
     )
@@ -196,15 +159,10 @@ def world(db, tmp_path):
     ))
     db.flush()
 
-    # A civil (not electrical) task, so a document attached to it is outside
-    # the electrical consultant's discipline. This platform's disciplines are
-    # ARCHITECTURAL / CIVIL / ELECTRICAL / MECHANICAL — there is no structural.
     structural_task = Task(
         project_id=project_a.id, name=f"Civil work {suffix}",
         discipline=EngineerDiscipline.CIVIL.value, status=TaskStatus.IN_PROGRESS,
         created_by_id=manager.id,
-        # Both NOT NULL with no default; normally set by the tasks API, which
-        # this fixture bypasses to build the permission scenario directly.
         task_code=f"CV-{suffix[:6].upper()}",
     )
     db.add(structural_task)
@@ -232,8 +190,6 @@ def world(db, tmp_path):
         pdf_path=pdf_path, upload_dir=str(tmp_path),
         doc_a=document(project_a, "Alpha Contract"),
         doc_b=document(project_b, "Beta Contract"),
-        # A report on a civil task: invisible to an electrical consultant,
-        # and to an Owner (not a contract/permit, task not approved).
         doc_structural=document(
             project_a, "Civil Report", DocumentType.REPORT, structural_task
         ),
@@ -252,8 +208,6 @@ def world(db, tmp_path):
         db.query(ProjectMember).filter(
             ProjectMember.project_id == project_a.id
         ).delete(synchronize_session=False)
-        # After the memberships that reference it, before the project it hangs
-        # off: the party is the middle of that chain.
         db.query(ProjectParty).filter(
             ProjectParty.project_id.in_([project_a.id, project_b.id])
         ).delete(synchronize_session=False)
@@ -271,7 +225,6 @@ def world(db, tmp_path):
 
 @pytest.fixture(autouse=True)
 def upload_dir(monkeypatch, world):
-    """Point the extractor at the temp directory holding the fixture PDF."""
     monkeypatch.setattr("app.services.rag.pdf_text.settings.UPLOAD_DIR", world["upload_dir"])
 
 
@@ -287,12 +240,7 @@ def _index(client, headers, document_id, **params):
     return client.post(f"/api/v1/rag/documents/{document_id}/index", headers=headers, params=params)
 
 
-
-
 def test_every_rag_route_refuses_an_anonymous_caller(client, world):
-    # Every route on the router, including the two that index files from the
-    # unified ingestion pipeline. A new RAG route reaching production without
-    # authentication is the failure this enumerates against.
     for method, path, body in (
         ("post", f"/api/v1/rag/documents/{world['doc_a'].id}/index", None),
         ("get", f"/api/v1/rag/documents/{world['doc_a'].id}/status", None),
@@ -305,7 +253,6 @@ def test_every_rag_route_refuses_an_anonymous_caller(client, world):
 
 
 def test_rag_routes_report_unavailable_when_disabled(client, world, monkeypatch):
-    """The flag must not break the app — it makes RAG say so, cleanly."""
     monkeypatch.setattr(settings, "RAG_ENABLED", False)
     headers = _auth(client, world["manager"])
     response = client.post(
@@ -315,9 +262,6 @@ def test_rag_routes_report_unavailable_when_disabled(client, world, monkeypatch)
     )
     assert response.status_code == 503
     assert "not enabled" in response.json()["detail"]
-
-
-# --- document and project authorization -------------------------------------
 
 
 def test_a_user_outside_the_project_cannot_index_its_documents(client, world):
@@ -335,7 +279,6 @@ def test_a_user_outside_the_project_cannot_query_it(client, world):
 
 
 def test_a_document_from_another_project_is_refused(client, db, world):
-    """Naming a document directly must not bypass the project filter."""
     _index(client, _auth(client, world["manager"]), world["doc_a"].id)
     response = client.post(
         "/api/v1/rag/query",
@@ -346,37 +289,22 @@ def test_a_document_from_another_project_is_refused(client, db, world):
             "documentId": str(world["doc_b"].id),
         },
     )
-    # 403 (cannot read project B's document) or 400 (mismatch) — either way,
-    # never 200 with project B's content.
     assert response.status_code in (400, 403)
 
 
 def test_an_owner_cannot_index_a_document_they_may_not_download(client, world):
-    """The exact escalation this shared permission layer exists to prevent.
-
-    A report on an unapproved task is outside `owner_document_scope`. If RAG
-    checked only project access, the Owner would get its text back with page
-    citations.
-    """
     response = _index(client, _auth(client, world["owner"]), world["doc_structural"].id)
     assert response.status_code == 403
     assert "finalized and approved" in response.json()["detail"]
 
 
 def test_a_consultant_cannot_index_a_document_outside_their_discipline(client, world):
-    """An electrical consultant, a civil task's report."""
     response = _index(client, _auth(client, world["consultant"]), world["doc_structural"].id)
     assert response.status_code == 403
     assert "discipline" in response.json()["detail"]
 
 
 def test_project_wide_query_only_searches_documents_the_caller_may_read(client, db, world):
-    """Retrieval is filtered by the same rules, not just single-document checks.
-
-    Both documents in project A are indexed. The Owner asks a project-wide
-    question whose best match lives in the document they may not read; the
-    answer must not cite it.
-    """
     manager_headers = _auth(client, world["manager"])
     assert _index(client, manager_headers, world["doc_a"].id).status_code == 202
     assert _index(client, manager_headers, world["doc_structural"].id).status_code == 202
@@ -394,8 +322,6 @@ def test_project_wide_query_only_searches_documents_the_caller_may_read(client, 
 def test_an_unknown_document_is_a_404(client, world):
     response = _index(client, _auth(client, world["manager"]), uuid.uuid4())
     assert response.status_code == 404
-
-
 
 
 def test_indexing_a_pdf_produces_page_aware_chunks(client, db, world):
@@ -421,7 +347,6 @@ def test_indexing_a_pdf_produces_page_aware_chunks(client, db, world):
 def test_indexing_and_querying_an_xlsx_keeps_sheet_and_cell_provenance(
     client, db, world, tmp_path, monkeypatch,
 ):
-    """Full HTTP path: private XLSX -> chunks -> retrieval -> wire citation."""
     private_root = tmp_path / "private"
     stored = private_root / "documents" / "naples.xlsx"
     stored.parent.mkdir(parents=True)
@@ -485,7 +410,6 @@ def test_indexing_and_querying_an_xlsx_keeps_sheet_and_cell_provenance(
 
 
 def test_reindexing_leaves_no_duplicate_chunks(client, db, world):
-    """Idempotence: the same document indexed twice yields one set of chunks."""
     headers = _auth(client, world["manager"])
     first = _index(client, headers, world["doc_a"].id).json()
     second = _index(client, headers, world["doc_a"].id).json()
@@ -504,7 +428,6 @@ def test_reindexing_leaves_no_duplicate_chunks(client, db, world):
 
 
 def test_a_missing_file_fails_cleanly_without_looking_indexed(client, db, world):
-    """Constraint: a failed run must never leave the document appearing READY."""
     world["doc_a"].file_url = "http://localhost:8000/uploads/does-not-exist.pdf"
     db.commit()
 
@@ -520,7 +443,6 @@ def test_a_missing_file_fails_cleanly_without_looking_indexed(client, db, world)
 
 
 def test_an_embedding_failure_leaves_no_partial_index(client, db, world, monkeypatch):
-    """The provider dies mid-run: status FAILED, zero chunks, query refused."""
     from app.services.rag import embeddings as embeddings_module
 
     def failing_init(self, client=None, model=None):
@@ -559,8 +481,6 @@ def test_a_non_pdf_document_is_refused(client, db, world, tmp_path):
     response = _index(client, _auth(client, world["manager"]), world["doc_a"].id)
     assert response.status_code == 400
     assert "PDF" in response.json()["detail"]
-
-
 
 
 def test_status_reports_not_indexed_before_any_run(client, world):
@@ -602,8 +522,6 @@ def test_status_reports_counts_after_a_successful_run(client, world):
     assert body["error"] is None
 
 
-
-
 def test_a_grounded_answer_cites_the_document_and_page(client, world):
     headers = _auth(client, world["manager"])
     _index(client, headers, world["doc_a"].id)
@@ -631,7 +549,6 @@ def test_a_grounded_answer_cites_the_document_and_page(client, world):
 
 
 def test_the_response_never_contains_an_embedding(client, world):
-    """Vectors are internal; the schema has no field that could leak one."""
     headers = _auth(client, world["manager"])
     _index(client, headers, world["doc_a"].id)
     response = client.post(
@@ -669,7 +586,6 @@ def test_an_unanswerable_question_says_so_rather_than_inventing(client, world, m
 
 
 def test_querying_a_project_with_nothing_indexed_reports_not_found(client, world):
-    """No index, no context — and therefore no invented answer."""
     body = client.post(
         "/api/v1/rag/query",
         headers=_auth(client, world["manager"]),
@@ -700,3 +616,77 @@ def test_a_too_short_query_is_rejected_by_validation(client, world):
         json={"projectId": str(world["project_a"].id), "query": "a"},
     )
     assert response.status_code == 422
+
+
+def test_file_search_lists_the_files_that_mention_a_term_with_page_and_snippet(client, world):
+    headers = _auth(client, world["manager"])
+    assert _index(client, headers, world["doc_a"].id).status_code == 202
+
+    response = client.post(
+        "/api/v1/rag/search",
+        headers=headers,
+        json={"projectId": str(world["project_a"].id), "query": "retention"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    hit = next(r for r in body["results"] if r["documentId"] == str(world["doc_a"].id))
+    assert hit["title"] == "Alpha Contract"
+    assert "retention" in hit["matchedTerms"]
+    assert any(s["page"] == 2 and "etention" in s["snippet"] for s in hit["snippets"])
+    assert "embedding" not in response.text.lower()
+
+
+def test_file_search_finds_files_by_name_even_before_indexing(client, world):
+    response = client.post(
+        "/api/v1/rag/search",
+        headers=_auth(client, world["manager"]),
+        json={"projectId": str(world["project_a"].id), "query": "alpha"},
+    )
+    assert response.status_code == 200, response.text
+    titles = {r["title"] for r in response.json()["results"]}
+    assert "Alpha Contract" in titles
+
+
+def test_file_search_never_returns_a_file_the_caller_may_not_read(client, world):
+    manager_headers = _auth(client, world["manager"])
+    _index(client, manager_headers, world["doc_a"].id)
+    _index(client, manager_headers, world["doc_structural"].id)
+
+    response = client.post(
+        "/api/v1/rag/search",
+        headers=_auth(client, world["owner"]),
+        json={"projectId": str(world["project_a"].id), "query": "retention percentage"},
+    )
+    assert response.status_code == 200, response.text
+    found = {r["documentId"] for r in response.json()["results"]}
+    assert str(world["doc_structural"].id) not in found
+
+
+def test_file_search_refuses_an_outsider(client, world):
+    response = client.post(
+        "/api/v1/rag/search",
+        headers=_auth(client, world["outsider"]),
+        json={"projectId": str(world["project_a"].id), "query": "retention"},
+    )
+    assert response.status_code == 403
+
+
+def test_file_search_still_works_when_embeddings_are_down(client, world, monkeypatch):
+    _index(client, _auth(client, world["manager"]), world["doc_a"].id)
+
+    from app.services.rag import embeddings as embeddings_module
+
+    def failing_init(self, client=None, model=None):
+        self._client = _FailingEmbeddingClient()
+        self._model = "stub"
+
+    monkeypatch.setattr(embeddings_module.EmbeddingService, "__init__", failing_init)
+    response = client.post(
+        "/api/v1/rag/search",
+        headers=_auth(client, world["manager"]),
+        json={"projectId": str(world["project_a"].id), "query": "retention"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["semantic"] is False
+    assert any(r["documentId"] == str(world["doc_a"].id) for r in body["results"])

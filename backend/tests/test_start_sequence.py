@@ -1,12 +1,3 @@
-"""There is one start sequence, and it initializes RBAC.
-
-The image's CMD (backend/Dockerfile) is what every environment runs. Docker
-Compose used to override it with a command that skipped the RBAC step, so a
-database brought up with `docker compose up` had no roles and no
-administrator — while Railway, running the CMD, worked. These pin the CMD's
-steps and their order, and that Compose does not override it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,8 +9,6 @@ import pytest
 from app.db import bootstrap_admin as bootstrap
 
 BACKEND = Path(__file__).resolve().parents[1]
-#: Present when the suite runs from a checkout; the test container mounts only
-#: `backend/`, so mount the repository root at /repo to include this check.
 COMPOSE_CANDIDATES = (BACKEND.parent / "docker-compose.yml", Path("/repo/docker-compose.yml"))
 
 STEPS = (
@@ -48,7 +37,6 @@ def test_the_cmd_runs_every_step_in_order():
 
 
 def test_each_step_must_succeed_before_the_next():
-    """`&&`, so a failed migration or RBAC step never reaches `serve`."""
     command = _cmd()
     for earlier, later in zip(STEPS, STEPS[1:]):
         between = command[command.find(earlier) + len(earlier):command.find(later)]
@@ -66,7 +54,6 @@ def test_compose_does_not_override_the_cmd():
         "the backend service overrides the image CMD; remove `command:` so "
         "Compose runs the same start sequence as every other environment"
     )
-
 
 
 class _Session:
@@ -94,7 +81,6 @@ def test_without_an_administrator_configured_it_still_seeds_the_roles(unconfigur
 
 
 def test_a_failed_seed_fails_the_start(unconfigured, monkeypatch):
-    """Serving with no roles is a broken deployment that looks like a working one."""
     def boom(db):
         raise RuntimeError("database is behind head")
     monkeypatch.setattr(bootstrap, "initialize_rbac", boom)
@@ -115,7 +101,6 @@ def test_a_configured_administrator_takes_the_full_path(monkeypatch):
 
 
 def test_compose_runs_a_dedicated_worker_and_keeps_jobs_off_the_api():
-    """Heavy work belongs to the `worker` service; the API must not also run it."""
     compose = next((path for path in COMPOSE_CANDIDATES if path.exists()), None)
     if compose is None:
         pytest.skip("docker-compose.yml is not visible; mount the repository root at /repo")

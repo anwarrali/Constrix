@@ -1,22 +1,3 @@
-"""Talking to the assistant, rather than filling in its form.
-
-Three behaviours are pinned here, each one a failure seen on site:
-
-  * A missing field is a **question**, not an error. "بدي أرفع مشكلة" used to
-    fail schema validation and surface as "AI analysis is temporarily
-    unavailable"; it must now ask what the problem is.
-  * An answer to that question **continues the request**. "المهمة السادسة" is
-    meaningless alone and complete in context, and the engineer must never have
-    to repeat the whole sentence.
-  * Nothing reaches **review** until it is complete, and nothing internal
-    reaches the engineer at any point — no field paths, no action type names,
-    no intent names, no confidence numbers.
-
-The phrasing model is deliberately absent from these tests. Every assertion
-holds on the deterministic fallbacks, which is the property that makes the
-feature safe to ship with the provider switched off.
-"""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -69,7 +50,6 @@ def task(code, name, *, status=TaskStatus.TODO, progress=0.0, discipline=None):
 
 
 def project_tasks():
-    """Six tasks, so "المهمة السادسة" has something to point at."""
     return [
         task("TSK-001", "Excavation", status=TaskStatus.DONE, progress=100),
         task("TSK-002", "Foundation Rebar", status=TaskStatus.IN_PROGRESS, progress=40),
@@ -115,12 +95,6 @@ def command(**overrides):
 
 def interpret(subject, analysis_result, tasks, *, pending=None, capable=True,
               people=None, correctable=None):
-    """Run the real pipeline against in-memory rows.
-
-    `capable` stands in for the capability registry's permission check, which
-    reads the permission catalogue from the database. These cases are about
-    interpretation; permission behaviour has its own tests below.
-    """
     db = MagicMock()
     db.get.side_effect = lambda model, key: next(
         (item for item in tasks if getattr(item, "id", None) == key), None
@@ -130,16 +104,10 @@ def interpret(subject, analysis_result, tasks, *, pending=None, capable=True,
     ), patch.object(
         voice_command_service, "is_available", return_value=capable
     ), patch.object(
-        # The registry reads the permission catalogue from the database; these
-        # cases are about interpretation, so it offers nothing and the neutral
-        # question stands on its own words.
         voice_command_service, "available_capabilities", return_value=[]
     ), patch.object(
         voice_command_service, "project_people", return_value=list(people or [])
     ), patch.object(
-        # Assignment resolves against the people who may actually hold work,
-        # which is a narrower database read than the whole team. These cases
-        # are about interpretation, so both lists are the supplied people.
         voice_command_service, "assignable_people", return_value=list(people or [])
     ), patch.object(
         voice_command_service, "project_owner", return_value=None
@@ -162,8 +130,6 @@ def interpret(subject, analysis_result, tasks, *, pending=None, capable=True,
 
 
 class MissingInformationTests(TestCase):
-    """An unsaid field produces a question, never a failure."""
-
     def test_an_issue_with_nothing_in_it_asks_what_the_problem_is(self):
         subject = interpret(
             command(raw_transcript="بدي أرفع مشكلة عن شغل اليوم"),
@@ -200,8 +166,6 @@ class MissingInformationTests(TestCase):
         )
         self.assertEqual(subject.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
         self.assertEqual(subject.clarifications[0].field_path, TARGET_TASK)
-        # The percentage it did hear is kept, so answering "المهمة السادسة"
-        # completes the request instead of restarting it.
         draft = subject.action_drafts[0]
         self.assertEqual(draft.extracted_payload["progressPercentage"], 50.0)
 
@@ -321,8 +285,6 @@ class PositionalReferenceTests(TestCase):
 
 
 class ContinuationTests(TestCase):
-    """The answer to a question completes the request that asked it."""
-
     def _pending(self, tasks, *, missing=(TARGET_TASK,), payload=None,
                  action=SuggestedActionType.UPDATE_TASK_PROGRESS):
         draft = SimpleNamespace(
@@ -358,8 +320,6 @@ class ContinuationTests(TestCase):
         draft = subject.action_drafts[0]
         self.assertEqual(draft.action_type, "UPDATE_TASK_PROGRESS")
         self.assertEqual(draft.target_entity_id, tasks[5].id)
-        # The percentage from the *first* utterance survives, which is the whole
-        # point: the engineer said it once.
         self.assertEqual(draft.extracted_payload["progressPercentage"], 50)
         self.assertEqual(pending.status, VoiceAnalysisStatus.CANCELLED)
 
@@ -399,12 +359,6 @@ class ContinuationTests(TestCase):
         self.assertEqual(pending.status, VoiceAnalysisStatus.NEEDS_CLARIFICATION)
 
     def test_a_question_is_never_matched_against_the_open_request(self):
-        """A read asked mid-flow is a read.
-
-        Without this the question's own words are scored against the project's
-        tasks to fill the open request's missing target, and a question about
-        the electrical work would silently answer "which task?" with a task.
-        """
         tasks = project_tasks()
         pending = self._pending(tasks)
         subject = interpret(
@@ -449,8 +403,6 @@ class ContinuationTests(TestCase):
 
 
 class RecipientResolutionTests(TestCase):
-    """A person is resolved against the project's team, or asked about."""
-
     people = [
         Person(uuid4(), "Layla Haddad", "engineer"),
         Person(uuid4(), "Omar Sabbagh", "project_manager"),
@@ -475,16 +427,6 @@ class RecipientResolutionTests(TestCase):
 
 
 class NoSilentStateTests(TestCase):
-    """Every input leaves something on the screen.
-
-    The bug these defend against: an engineer says "في تأخير في وصول المواد
-    لمهمة اليوم", is asked to clarify, answers "المواد الكهربائية تأخرت" — and
-    the screen goes blank. The clarification was attached to no draft, so the
-    answer had no field to go into; it was recorded and never read. The command
-    then carried no unanswered question, no proposal and a stale reply, which
-    is three cards' worth of nothing.
-    """
-
     def _clarified(self, *, drafts=(), clarifications=(), answer=None):
         return command(
             raw_transcript="في تأخير في وصول المواد لمهمة اليوم",
@@ -500,9 +442,6 @@ class NoSilentStateTests(TestCase):
             question_ar="ما فهمت قصدك",
             question_en="I did not catch that",
         )
-        # An answered question renders nothing on its own: the card that
-        # carried it is gone the moment it has an answer. With no draft and no
-        # reply beside it, that is a blank screen.
         self.assertFalse(
             voice_command_service.renders_something(
                 self._clarified(clarifications=[answered])
@@ -515,7 +454,6 @@ class NoSilentStateTests(TestCase):
         text = subject.structured_result["answer"]["text"]
         self.assertTrue(text.strip())
         self.assertEqual(subject.structured_result["answer"]["language"], "ar")
-        # A sentence about this exchange, not about the system.
         for internal in ("None", "null", "Exception", "500", "status"):
             self.assertNotIn(internal, text)
 
@@ -533,7 +471,6 @@ class NoSilentStateTests(TestCase):
             self.assertEqual(subject.structured_result, before)
 
     def test_interpretation_never_returns_a_silent_command(self):
-        """Even when every path declines to say anything."""
         tasks = project_tasks()
         subject = command(raw_transcript="مممم")
         with patch.object(
@@ -543,7 +480,6 @@ class NoSilentStateTests(TestCase):
         self.assertTrue(voice_command_service.renders_something(subject))
 
     def test_an_answer_with_no_draft_asks_the_caller_to_re_interpret(self):
-        """The signal that drives the fix, at the seam where it is produced."""
         db = MagicMock()
         db.get.return_value = None
         question = SimpleNamespace(
@@ -602,8 +538,6 @@ class NoSilentStateTests(TestCase):
 
 
 class ClarifiedRequestNeverEndsInSilence(TestCase):
-    """The endpoint path that re-reads a request together with its answer."""
-
     def _pending(self):
         subject = command(
             raw_transcript="في تأخير في وصول المواد لمهمة اليوم",
@@ -615,7 +549,6 @@ class ClarifiedRequestNeverEndsInSilence(TestCase):
         return subject
 
     def test_a_provider_failure_still_leaves_a_sentence_on_the_screen(self):
-        """An outage is a sentence, never a blank card and never a stack trace."""
         from app.ai.exceptions import AIProviderError
         from app.api import voice as voice_api
 
@@ -639,7 +572,6 @@ class ClarifiedRequestNeverEndsInSilence(TestCase):
         answer = subject.structured_result["answer"]
         self.assertTrue(answer["text"].strip())
         self.assertEqual(answer["language"], "ar")
-        # Nothing technical reaches the person.
         for internal in ("provider", "AIProviderError", "500", "Traceback"):
             self.assertNotIn(internal, answer["text"])
         self.assertTrue(voice_command_service.renders_something(subject))
@@ -649,7 +581,6 @@ class LanguageTests(TestCase):
     def test_the_reply_follows_the_speaker_not_the_interface(self):
         self.assertEqual(reply_language("شو نسبة تقدم المشروع؟"), "ar")
         self.assertEqual(reply_language("What is the project progress?"), "en")
-        # An Arabic sentence carrying English technical terms is still Arabic.
         self.assertEqual(reply_language("شو وضع الـHVAC ductwork؟"), "ar")
 
     def test_an_english_question_is_answered_in_english(self):

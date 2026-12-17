@@ -1,13 +1,3 @@
-"""Administrator-configurable permissions and consultant engineer scopes.
-
-Additive only. No row is created here, so every role keeps exactly the
-permissions it had before this migration ran; the tables only hold the
-deviations an administrator later chooses to make.
-
-Revision ID: ac30a8f5c921
-Revises: ab29f7e4b810
-"""
-
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql

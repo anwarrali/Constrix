@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Paging the findings queue, and the filters that have to move with it.
- *
- * The endpoint used to return every finding in the project — all revisions,
- * unbounded — and the tab threw away all but the current revision in the
- * browser. Now the revision, the severity and the discipline are all sent to
- * the server, which returns one page.
- *
- * That makes two things load-bearing, and both are asserted here: the filters
- * must reach the server (a browser-side filter would only filter the page in
- * front of it, silently hiding matches on the next one), and the pager must
- * exist (without it every finding past the first page is unreachable).
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -51,14 +38,6 @@ const finding = (index: number): IFCFinding => ({
   affectedElementCount: 1, createdAt: "2026-01-01T00:00:00Z",
 });
 
-/**
- * A page of findings.
- *
- * `count` is how many cards are rendered and `total` how many the server
- * says exist — deliberately independent, because the pager is driven by
- * `total` alone. Keeping `count` small keeps these tests about paging
- * rather than about how long fifty finding cards take to render.
- */
 const pageOf = (count: number, total: number, page = 1) => ({
   items: Array.from({ length: count }, (_, index) => finding(index)),
   total, page, pageSize: 50,
@@ -73,7 +52,6 @@ const show = () =>
     />,
   );
 
-/** The arguments of the most recent findings request. */
 const lastQuery = () => ifcApi.findings.mock.calls.at(-1)?.[1] as Record<string, unknown>;
 
 beforeEach(() => {
@@ -128,7 +106,6 @@ describe("moving between pages", () => {
     await screen.findByText("Finding 0");
     expect(screen.getByText("ifcActions.findings_page_summary")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /common\.next/i })).toBeEnabled();
-    // Nothing before page one.
     expect(screen.getByRole("button", { name: /common\.previous/i })).toBeDisabled();
   });
 
@@ -145,7 +122,6 @@ describe("moving between pages", () => {
   });
 
   it("stops at the last page", async () => {
-    // 120 findings at 50 a page is three pages; the third is the end.
     ifcApi.findings.mockResolvedValue(pageOf(3, 120));
     show();
     await screen.findByText("Finding 0");
@@ -159,7 +135,6 @@ describe("moving between pages", () => {
   });
 
   it("returns to the first page when a filter changes", async () => {
-    // Staying on page three of the previous result would land on an empty page.
     ifcApi.findings.mockResolvedValue(pageOf(3, 120));
     show();
     await screen.findByText("Finding 0");

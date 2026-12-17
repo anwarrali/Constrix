@@ -1,5 +1,3 @@
-"""Bounded, editable semantic plan for adaptive site reports."""
-
 from __future__ import annotations
 
 from typing import Literal

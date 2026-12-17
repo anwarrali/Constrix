@@ -11,14 +11,6 @@ import type { Project } from "../../../types/project";
 
 type Props = { project: Project | null; onClose: () => void; onDeleted: (projectId: string) => void };
 
-/**
- * Permanently deleting a project — `project.delete`, checked again by the server.
- *
- * The catalogue's policy is a permanent delete ("…and everything recorded
- * against it"); there is no archive state. So the dialog shows what goes with
- * the project, and asks for its name before the button enables. Cancelling
- * sends nothing. Success is reported only after the server answered 2xx.
- */
 export const DeleteProjectDialog = ({ project, onClose, onDeleted }: Props) => {
   const { t } = useTranslation();
   const [impact, setImpact] = useState<ProjectDeletionImpact | null>(null);
@@ -26,7 +18,6 @@ export const DeleteProjectDialog = ({ project, onClose, onDeleted }: Props) => {
   const [typed, setTyped] = useState("");
   const [deleting, setDeleting] = useState(false);
 
-  // State starts fresh per project: the page mounts the dialog with `key={project.id}`.
   useEffect(() => {
     if (!project) return;
     let current = true;

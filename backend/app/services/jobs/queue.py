@@ -1,21 +1,3 @@
-"""The queue's operations: enqueue, claim, heartbeat, finish, reap.
-
-Each operation is one short transaction of its own, never the work's: a worker
-claims a job and commits, runs it with sessions of its own, then records the
-outcome and commits again. A job that dies half-way therefore leaves a RUNNING
-row with an old heartbeat — which `reap` hands back — rather than a rolled-back
-claim nobody can see.
-
-## The ceiling is global
-
-`claim` serializes on a transaction-scoped advisory lock and refuses when
-`IFC_MAX_CONCURRENT_PROCESSING` jobs are already running in the queue. That is
-the whole fleet's ceiling: every API process and every worker counts against
-the same number. The in-memory pool this replaces bounded each process
-separately, so two uvicorn workers quietly allowed twice the memory the setting
-was written to cap.
-"""
-
 from __future__ import annotations
 
 import os
@@ -41,10 +23,8 @@ from app.models.background_job import (
     BackgroundJob,
 )
 
-#: Serializes claims, so the running-count check and the claim are one step.
 CLAIM_LOCK_KEY = 776_120_440
 
-#: First retry waits this long, doubling each attempt.
 RETRY_BASE_SECONDS = 30
 
 
@@ -58,7 +38,6 @@ class ClaimedJob:
 
 
 def worker_identity() -> str:
-    """Who holds a job: host, process and thread, enough to find it in logs."""
     return f"{socket.gethostname()}:{os.getpid()}:{threading.current_thread().name}"[:120]
 
 
@@ -72,13 +51,6 @@ def enqueue(
     max_attempts: int | None = None,
     queue: str | None = None,
 ) -> uuid.UUID:
-    """Add a job in the caller's transaction, and return its id.
-
-    Nothing runs until the caller commits — which is the point: a job for an
-    upload that rolled back never exists. With a `dedupe_key`, a second request
-    while one is still queued or running returns the live job's id instead of
-    queuing the work twice.
-    """
     queue = queue or settings.JOB_QUEUE
     values = {
         "id": uuid.uuid4(),
@@ -97,8 +69,6 @@ def enqueue(
         index_elements=["queue", "dedupe_key"],
         index_where=text("status IN ('QUEUED', 'RUNNING') AND dedupe_key IS NOT NULL"),
     ).returning(BackgroundJob.id)
-    # Twice at most: the live job we collided with can finish between the
-    # insert and the lookup, and then the second insert simply succeeds.
     for _ in range(2):
         inserted = db.execute(statement).scalar()
         if inserted is not None:
@@ -116,7 +86,6 @@ def enqueue(
 
 
 def claim(db: Session, *, worker: str, capacity: int, queue: str | None = None) -> ClaimedJob | None:
-    """Take the next due job, or None if there is none or the ceiling is reached."""
     queue = queue or settings.JOB_QUEUE
     try:
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": CLAIM_LOCK_KEY})
@@ -197,8 +166,6 @@ def fail(db: Session, job: ClaimedJob, error: str) -> str:
 
 def defer(db: Session, job: ClaimedJob, when) -> str:
     assert_owned(db, job)
-    # Attempts remain monotonic fencing generations. A deferral is not a
-    # handler failure, so extend the ceiling rather than reusing a generation.
     db.execute(text("UPDATE background_jobs SET status='QUEUED', locked_by=NULL, "
                     "run_after=:when, max_attempts=max_attempts+1 WHERE id=:id"),
                {"id": job.id, "when": when})
@@ -207,7 +174,6 @@ def defer(db: Session, job: ClaimedJob, when) -> str:
 
 
 def reap(db: Session, *, queue: str | None = None, stale_after: int | None = None) -> int:
-    """Hand back running jobs whose worker stopped heartbeating. Returns how many."""
     queue = queue or settings.JOB_QUEUE
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after or settings.JOB_STALE_SECONDS)
     rows = db.execute(
@@ -249,7 +215,6 @@ def _requeue_or_fail(db: Session, job_id, attempts: int, max_attempts: int, erro
 
 
 def _jsonable(payload: dict) -> dict:
-    """UUIDs as strings: the payload is JSON, and handlers parse what they need."""
     return {key: str(value) if isinstance(value, uuid.UUID) else value for key, value in payload.items()}
 
 

@@ -1,17 +1,3 @@
-"""The consulting-office RBAC redesign, applied to a legacy database.
-
-A world containing every account shape the retired model could produce —
-administrator, project manager, internal engineer, main-contractor engineers,
-an external consultant, a client and two workers, with documents, field
-evidence and two site engineers of different disciplines — is written the way
-that model wrote it (`users.role`, `engineer_affiliation`, `role_on_project`,
-no office role), then carried across by `app.db.rbac_backfill`.
-
-It runs on a private copy of a database migrated to the last revision that
-still has those columns (`legacy_db`, see `tests/isolated_databases.py`): the
-shared development database no longer has them at all.
-"""
-
 from datetime import date
 
 import pytest
@@ -48,7 +34,6 @@ def db(legacy_db):
 
 @pytest.fixture()
 def legacy_world(db):
-    """Every account shape the retired model could produce, plus real data."""
     office = Company(name="Nasser Consulting Office", is_active=True)
     contractor = Company(name="Barakat Contracting", is_active=True)
     client_firm = Company(name="Al-Quds Development", is_active=True)
@@ -100,11 +85,8 @@ def legacy_world(db):
 
     member(manager, "PROJECT_MANAGER")
     member(architect, "ENGINEER", discipline="architectural")
-    # Two site engineers, different disciplines, same project.
     civil_member = member(site_civil, "ENGINEER", site_engineer=True, discipline="civil")
     elec_member = member(site_elec, "ENGINEER", site_engineer=True, discipline="electrical")
-    # An external consultant was stored as ENGINEER globally and CONSULTANT on
-    # the project; the backfill derives the project role from the person.
     member(reviewer, "CONSULTANT", discipline="mechanical")
     member(client, "OWNER")
     member(worker_a, "WORKER", discipline="civil")
@@ -152,15 +134,12 @@ PEOPLE = ("admin", "manager", "architect", "site_civil", "site_elec", "reviewer"
 
 @pytest.fixture()
 def migrated(db, legacy_world):
-    """`legacy_world` after the backfill."""
     report = rbac_backfill.run(db)
     for key in PEOPLE:
         db.refresh(legacy_world[key])
     return {**legacy_world, "report": report}
 
 
-
-#: The office role each legacy account must end up on.
 LANDS_ON = {
     "admin": "org_admin",
     "manager": "project_manager",
@@ -180,8 +159,6 @@ def test_every_account_lands_on_its_office_role(db, migrated):
 
 
 def test_office_staff_hold_exactly_their_template(db, migrated):
-    """What an internal account may do is its template, nothing carried over
-    from the retired role and nothing lost on the way."""
     for key in ("admin", "manager", "architect", "reviewer"):
         person = migrated[key]
         template = BY_CODE_TEMPLATE[LANDS_ON[key]]
@@ -197,7 +174,6 @@ def test_external_accounts_hold_none_of_the_office_authority(db, migrated):
         assert not {code for code in granted if BY_CODE[code].office_only}, key
 
 
-
 def test_worker_accounts_survive_with_no_permissions(db, migrated):
     worker = migrated["worker_a"]
     assert worker.org_role_id is not None
@@ -208,7 +184,6 @@ def test_worker_accounts_survive_with_no_permissions(db, migrated):
 
 
 def test_worker_field_evidence_stays_attributable(db, migrated):
-    """Removing the role must not orphan the evidence it produced."""
     evidence = db.get(FieldSubmission, migrated["evidence"].id)
     assert evidence is not None
     assert evidence.submitted_by_id == migrated["worker_a"].id
@@ -217,12 +192,10 @@ def test_worker_field_evidence_stays_attributable(db, migrated):
 
 
 def test_field_evidence_permission_replaces_the_worker_role(db, migrated):
-    """A site engineer can now file what only a worker used to be able to."""
     site_engineer = migrated["site_civil"]
     project_id = migrated["project"].id
     assert has_permission(db, site_engineer, "field_evidence.submit", project_id)
     assert not has_permission(db, migrated["worker_a"], "field_evidence.submit", project_id)
-
 
 
 def test_contractor_engineers_become_external_participants(db, migrated):
@@ -248,13 +221,6 @@ def test_office_staff_are_not_attached_to_a_party(db, migrated):
 
 
 def test_external_consultant_becomes_office_staff_not_an_outside_party(db, migrated):
-    """The deliberate non-literal mapping, pinned.
-
-    In the new product the consulting office *is* the reviewer, so a retired
-    `external_consultant` account is office staff with review authority. Reading
-    the old affiliation string literally would have moved the office's own
-    reviewers behind external document scoping.
-    """
     reviewer = migrated["reviewer"]
     role = db.get(Role, reviewer.org_role_id)
     assert role.code == "senior_engineer"
@@ -263,7 +229,6 @@ def test_external_consultant_becomes_office_staff_not_an_outside_party(db, migra
 
 
 def test_an_external_participant_can_never_hold_a_platform_permission(db, migrated):
-    """The ceiling holds even against an explicit administrator grant."""
     contractor_engineer = migrated["site_civil"]
     project_id = migrated["project"].id
 
@@ -296,14 +261,12 @@ def test_the_client_is_an_external_party_with_the_portal_intact(db, migrated):
     party = db.get(ProjectParty, member.party_id)
     assert party.kind == "CLIENT"
 
-    # The client portal's own capabilities are untouched by becoming a party.
     granted = effective_permissions(db, client, migrated["project"].id)
     assert "owner_request.create" in granted
     assert "task.view" in granted
 
 
 def test_contractor_document_access_is_carried_over_explicitly(db, migrated):
-    """Deny-by-default from here, but nothing revoked retroactively."""
     member = db.query(ProjectMember).filter(
         ProjectMember.project_id == migrated["project"].id,
         ProjectMember.user_id == migrated["site_civil"].id,
@@ -316,14 +279,7 @@ def test_contractor_document_access_is_carried_over_explicitly(db, migrated):
     assert shared == {document.id for document in migrated["documents"]}
 
 
-# Roles: configurable, and bounded
-
 def test_a_new_role_grants_a_permission_with_no_code_change(db, migrated):
-    """Acceptance criterion 1, executed.
-
-    Create "Resident Engineer", give it two permissions, put somebody on it —
-    and they can do the thing. No deployment, no migration, no enum.
-    """
     office = migrated["office"]
     resident = Role(
         organization_id=office.id, code="resident_engineer",
@@ -343,7 +299,6 @@ def test_a_new_role_grants_a_permission_with_no_code_change(db, migrated):
     project_id = migrated["project"].id
     assert has_permission(db, person, "site_report.submit", project_id)
     assert has_permission(db, person, "field_evidence.submit", project_id)
-    # And only those: the role is the whole of their office authority now.
     assert not has_permission(db, person, "platform.manage_users")
 
 
@@ -376,7 +331,6 @@ def test_the_office_administrator_cannot_be_configured_out_of_administering(db, 
 
 
 def test_a_project_role_can_differ_from_the_office_role(db, migrated):
-    """The thing the retired model forbade: a project role had to equal the global one."""
     architect = migrated["architect"]
     pm_role = rbac.role_by_code(db, "project_manager")
     member = db.query(ProjectMember).filter(
@@ -387,13 +341,11 @@ def test_a_project_role_can_differ_from_the_office_role(db, migrated):
     db.flush()
 
     project_id = migrated["project"].id
-    # Gains the project role's authority, on this project only.
     assert has_permission(db, architect, "task.create", project_id)
     assert "task.create" not in effective_permissions(db, architect, None)
 
 
 def test_the_backfill_folds_retired_role_overrides_into_the_roles(db, legacy_world):
-    """An office that had customised the retired roles keeps its customisation."""
     granted, denied = "schedule.edit", "issue.create"
     assert granted not in BY_CODE_TEMPLATE["engineer"].permissions()
     assert denied in BY_CODE_TEMPLATE["engineer"].permissions()
@@ -410,14 +362,11 @@ def test_the_backfill_folds_retired_role_overrides_into_the_roles(db, legacy_wor
     held = rbac.role_permission_codes(db, engineer.id)
     assert granted in held
     assert denied not in held
-    # A role that did not inherit from ENGINEER is unaffected.
     office_staff = rbac.role_by_code(db, "office_staff")
     assert granted not in rbac.role_permission_codes(db, office_staff.id)
 
 
-
 def test_one_person_can_cover_two_disciplines(db, migrated):
-    """The structure `EngineerProfile.discipline` could not express."""
     person = migrated["architect"]
     mechanical = db.query(Discipline).filter(
         Discipline.code == "mechanical", Discipline.organization_id.is_(None)
@@ -436,10 +385,6 @@ def test_one_person_can_cover_two_disciplines(db, migrated):
 
 
 def test_mep_bridges_to_the_ifc_vocabulary(db, migrated):
-    """A reviewer scoped to MEP matches a finding tagged PLUMBING.
-
-    The two vocabularies were unrelated before, which made this impossible.
-    """
     mep = db.query(Discipline).filter(
         Discipline.code == "mep", Discipline.organization_id.is_(None)
     ).first()
@@ -456,17 +401,10 @@ def test_project_disciplines_are_backfilled_from_the_member_row(db, migrated):
 
 
 def test_discipline_is_never_an_input_to_a_permission_check(db, migrated):
-    """Discipline narrows; it does not grant.
-
-    Two people on the same project with the same role and different
-    disciplines must resolve to the same permission set. Anything else means a
-    discipline has quietly become an authority.
-    """
     project_id = migrated["project"].id
     civil = effective_permissions(db, migrated["site_civil"], project_id)
     electrical = effective_permissions(db, migrated["site_elec"], project_id)
     assert civil == electrical
-
 
 
 def test_a_project_supports_several_site_engineers_of_different_disciplines(db, migrated):
@@ -486,7 +424,6 @@ def test_a_project_supports_several_site_engineers_of_different_disciplines(db, 
             ).all()
         }
     assert disciplines == {"civil", "electrical"}
-
 
 
 def test_the_backfill_is_idempotent(db, migrated):
@@ -522,18 +459,15 @@ def test_the_office_is_the_project_owner_organization(db, migrated):
 
 
 def test_a_contractor_organization_is_a_label_not_a_parent(db, migrated):
-    """No hierarchy: the contractor takes part through the project only."""
     contractor = db.get(Company, migrated["contractor"].id)
     assert contractor.kind == "CONTRACTOR"
     assert contractor.is_tenant is False
-    # The party that represents them on the project holds no link back to it.
     party = db.query(ProjectParty).filter(
         ProjectParty.project_id == migrated["project"].id,
         ProjectParty.kind == "MAIN_CONTRACTOR",
     ).first()
     assert party is not None
     assert not hasattr(party, "organization_id")
-
 
 
 def test_every_template_permission_exists_in_the_catalogue():
@@ -553,7 +487,6 @@ def test_no_template_grants_a_non_project_scoped_permission_to_an_external_role(
 
 
 def test_an_account_without_a_role_is_refused():
-    """Resolution never guesses: no office role, no permissions — an error."""
     from uuid import uuid4
 
     from app.services.rbac import UnmigratedUser

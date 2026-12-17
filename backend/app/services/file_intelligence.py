@@ -1,36 +1,9 @@
-"""One place that answers *what is this file, and what can we do with it?*
-
-The platform already ingests IFC, PDFs, spreadsheets, drawings, photos and
-audio, but each path grew its own answers. Two gaps followed from that.
-
-The first is identity. Every uploader checks that a file's bytes match the
-extension it claims, which is a security gate and answers only yes or no. It
-never records what the file actually *is*, so nothing downstream can act on the
-format without re-deriving it.
-
-The second is kind. `documents.document_type` is whatever the uploader picked
-from a dropdown, defaulting to "other" — an unverified claim. A bill of
-quantities filed as "other" is invisible to anything that reasons about
-document types, and nothing has ever looked inside a file to disagree.
-
-This module supplies both, and a registry declaring, per format, what can be
-extracted and where it goes. Classification is *evidence-backed and advisory*:
-it reports what it saw and how sure it is, and never silently overwrites a
-person's explicit choice. The human stays authoritative; this records a second
-opinion, and says when the two disagree.
-"""
-
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 
 
-#: Magic-byte signatures, as (offset, bytes) pairs that must all match. This is
-#: the single source of truth: `file_storage._matches_signature` validates a
-#: claimed extension against it, and `identify_format` asks it what a file is.
-#: Two copies of this knowledge is how an upload gate and a classifier end up
-#: disagreeing about the same bytes.
 FORMAT_SIGNATURES: dict[str, tuple[tuple[int, bytes], ...]] = {
     "JPEG": ((0, b"\xff\xd8\xff"),),
     "PNG": ((0, b"\x89PNG\r\n\x1a\n"),),
@@ -43,15 +16,9 @@ FORMAT_SIGNATURES: dict[str, tuple[tuple[int, bytes], ...]] = {
     "MP4_CONTAINER": ((4, b"ftyp"),),
     "WEBM": ((0, b"\x1a\x45\xdf\xa3"),),
     "DWG": ((0, b"AC10"),),
-    # Binary DXF announces itself. An *ASCII* DXF has no signature at all —
-    # it is a text file — and is identified as TEXT, which is why
-    # `file_storage.EXTENSION_FORMATS` accepts both for a `.dxf`.
     "DXF": ((0, b"AutoCAD Binary DXF"),),
 }
 
-#: Extensions whose real format cannot be told apart by magic bytes alone.
-#: `.docx` and `.xlsx` are both ZIP; `.doc` and `.xls` are both OLE2. The
-#: extension is the only available discriminator, and is treated as a claim.
 CONTAINER_FORMATS = {
     "ZIP_CONTAINER": {".docx": "DOCX", ".xlsx": "XLSX"},
     "OLE2_CONTAINER": {".doc": "DOC", ".xls": "XLS"},
@@ -69,12 +36,6 @@ def _is_mpeg_audio(content: bytes) -> bool:
 
 
 def identify_format(content: bytes, extension: str | None = None) -> str:
-    """What these bytes actually are, regardless of what they were called.
-
-    `extension` only breaks ties between formats that share a container magic
-    (a .docx and an .xlsx are both ZIP archives). It is never allowed to
-    override a signature that already matched something else.
-    """
     if not content:
         return "EMPTY"
     if _is_ifc(content):
@@ -103,27 +64,14 @@ def _looks_like_text(content: bytes) -> bool:
         return False
 
 
-
 @dataclass(frozen=True)
 class FormatCapability:
-    """What the platform can do with one format, and where the result lands.
-
-    Written down rather than implied so that "we accept this file but extract
-    nothing from it" is a visible, testable statement instead of something a
-    reader has to infer from the absence of code.
-    """
-
     format_id: str
     label: str
-    #: Can readable text be pulled out of it today?
     text_extractable: bool
-    #: Can it be embedded and retrieved by the RAG layer?
     indexable: bool
-    #: Where extracted information is stored. None when nothing is extracted.
     destination: str | None
-    #: The component that does the extracting.
     handler: str | None
-    #: Why, when the answer is "nothing".
     limitation: str | None = None
 
 
@@ -199,10 +147,6 @@ REGISTRY: dict[str, FormatCapability] = {
                              "Images are evidence, not text. No vision extraction is implemented."),
 }
 
-#: Formats accepted somewhere in the platform but carrying no project content.
-#: ZIP_CONTAINER left this set when the ingestion pipeline gave it a real
-#: destination: a design package is now expanded into one registered file per
-#: member, which is exactly the "extraction path" whose absence put it here.
 AUXILIARY_FORMATS = {"WAV", "OGG", "MP3", "M4A", "MP4", "WEBM", "DOC", "XLS",
                      "OLE2_CONTAINER", "MP4_CONTAINER"}
 
@@ -214,14 +158,6 @@ def capability_for(format_id: str) -> FormatCapability:
     )
 
 
-
-#: Construction document kinds, and the wording that identifies each. Arabic
-#: terms sit beside English because the platform is used in both, and a
-#: bilingual project files documents in both.
-#:
-#: Ordering matters: the first kind whose evidence is found wins, so the more
-#: specific kinds are listed before the general ones. "Bill of quantities" must
-#: beat "specification" when a document says both.
 TYPE_TERMS: list[tuple[str, tuple[str, ...]]] = [
     ("BOQ", ("bill of quantities", "boq", "bills of quantities", "quantity schedule",
              "priced bill", "جدول الكميات", "جداول الكميات", "حصر الكميات")),
@@ -242,28 +178,16 @@ TYPE_TERMS: list[tuple[str, tuple[str, ...]]] = [
                 "monthly report", "تقرير", "تقرير يومي", "تقرير تقدم")),
 ]
 
-#: Formats that are a document kind by their nature, whatever they are named.
 FORMAT_IMPLIES_TYPE = {"DWG": "DRAWING", "DXF": "DRAWING", "IFC": "DRAWING"}
 
 CONFIDENCE_BY_SOURCE = {"CONTENT": 0.9, "FILENAME": 0.7, "FORMAT": 0.8}
 
 
-#: Pages read to classify a document. The kind is announced on the cover or in
-#: the header of the first sheet; reading further costs time on every upload
-#: and adds nothing.
 CLASSIFICATION_SAMPLE_PAGES = 2
-#: Above this, no sample is taken. Classification is a convenience, and it must
-#: never turn a large upload into a slow one.
 CLASSIFICATION_MAX_SAMPLE_BYTES = 40 * 1024 * 1024
 
 
 def text_sample(path, format_id: str, *, max_pages: int = CLASSIFICATION_SAMPLE_PAGES) -> str | None:
-    """A short readable sample, or None when the format cannot give one.
-
-    Deliberately total: any failure returns None. Classification is advisory,
-    so a PDF that pypdf dislikes must fall back to filename evidence rather
-    than break an upload that has otherwise succeeded.
-    """
     if format_id != "PDF":
         return None
     try:
@@ -280,15 +204,11 @@ def text_sample(path, format_id: str, *, max_pages: int = CLASSIFICATION_SAMPLE_
 
 @dataclass(frozen=True)
 class Classification:
-    """A second opinion about what a document is, with its reasons attached."""
-
     document_type: str
     confidence: float
     source: str
     evidence: str | None
     detected_format: str
-    #: True when a person explicitly chose a different type. Not an error —
-    #: they may well be right — but worth surfacing rather than hiding.
     disagrees_with_declared: bool = False
     declared_type: str | None = None
     considered: dict = field(default_factory=dict)
@@ -305,7 +225,6 @@ class Classification:
 
 
 def _normalise(value: str | None) -> str:
-    """Fold to a form where whole-phrase matching is meaningful."""
     return " ".join(re.findall(r"[\w]+", str(value or "").casefold(), flags=re.UNICODE))
 
 
@@ -313,9 +232,6 @@ def _match_terms(text: str) -> tuple[str, str] | None:
     if not text:
         return None
     for document_type, terms in TYPE_TERMS:
-        # Longest first, so a document saying "drawing register" is recorded as
-        # having said that rather than merely "drawing". The evidence string is
-        # shown to a person, and the more specific phrase is the better reason.
         for term in sorted(terms, key=len, reverse=True):
             normalised = _normalise(term)
             if normalised and re.search(rf"(?<!\w){re.escape(normalised)}(?!\w)", text):
@@ -331,17 +247,6 @@ def classify_document(
     declared_type: str | None = None,
     extension: str | None = None,
 ) -> Classification:
-    """Decide what kind of construction document this is, and say why.
-
-    Evidence is weighed in order of how much it proves. Words inside the
-    document are the strongest signal, the filename is weaker but usually
-    deliberate, and the format itself settles cases where the content cannot be
-    read at all — a DWG is a drawing whatever it is called.
-
-    Nothing here guesses. A document with no recognisable evidence is returned
-    as OTHER at low confidence, which is a truthful "I don't know" rather than
-    a plausible-looking label.
-    """
     detected = identify_format(content or b"", extension) if content is not None else "UNKNOWN"
     considered: dict = {}
 
@@ -376,8 +281,6 @@ def classify_document(
         evidence=evidence,
         detected_format=detected,
         declared_type=declared,
-        # A declared "OTHER" is a default, not a decision, so differing from it
-        # is not a disagreement worth flagging to anyone.
         disagrees_with_declared=bool(declared and declared not in {"OTHER", document_type}),
         considered=considered,
     )

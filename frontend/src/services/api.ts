@@ -1,4 +1,5 @@
 import axiosInstance from "./axios";
+import type { CostValidation, CostValidationCreate, CostValidationReview } from "../types/costValidation";
 import { ENDPOINTS } from "./endpoints";
 import type {
   LoginRequest,
@@ -83,7 +84,7 @@ import type {
 } from "../types/photoArchive";
 import type { IFCComparison, IFCElement, IFCFinding, IFCFindingIssue, IFCFindingReviewResult, IFCFindingReviewStatus, IFCModelGroup, IFCPage, IFCSpatialDetails, IFCSpatialNode, IFCSuggestion, IFCUploadConstraints, IFCVersion } from "../types/ifc";
 import type { AIActionPage, AIActionVersion } from "../types/aiAction";
-import type { DocumentIndexStatus, RagQueryResponse } from "../types/rag";
+import type { DocumentIndexStatus, FileSearchResponse, RagQueryResponse } from "../types/rag";
 import type {
   AgentCatalogue, AgentRunRecord, AgentRunResult, AgentSubscriptions,
   OrchestrationReport,
@@ -157,7 +158,6 @@ const api = {
       axiosInstance
         .get<UserProfile>(ENDPOINTS.USERS.BY_ID(id))
         .then((res) => res.data),
-    /** Accounts the server would accept as a project's client or manager. */
     eligible: (purpose: "project_owner" | "project_manager") =>
       axiosInstance
         .get<UserProfile[]>(`${ENDPOINTS.USERS.ELIGIBLE}?${parseQueryParams({ purpose })}`)
@@ -254,10 +254,8 @@ const api = {
       axiosInstance.get<User[]>(ENDPOINTS.PROJECTS.AVAILABLE_ENGINEERS(id)).then((res) => res.data),
     getAvailableTeamMembers: (id: string, filters?: { search?: string; roleId?: string; discipline?: string }) =>
       axiosInstance.get<User[]>(`${ENDPOINTS.PROJECTS.AVAILABLE_TEAM_MEMBERS(id)}?${parseQueryParams(filters || {})}`).then((res) => res.data),
-    /** User ids of the members who qualify, by the rule the assigning endpoint applies. */
     getEligibleMembers: (id: string, purpose: "task_assignee" | "reviewer") =>
       axiosInstance.get<string[]>(`${ENDPOINTS.PROJECTS.ELIGIBLE_MEMBERS(id)}?${parseQueryParams({ purpose })}`).then((res) => res.data),
-    /** Add somebody to a project, optionally with the role and party they take part under. */
     addMember: (projectId: string, userId: string, details?: {
       assignmentTitle?: string; isSiteEngineer?: boolean; projectDiscipline?: string; projectNotes?: string;
       projectRoleId?: string; partyId?: string | null; disciplineIds?: string[];
@@ -392,15 +390,6 @@ const api = {
       axiosInstance.get<Blob>(ENDPOINTS.VOICE.AUDIO(id), { responseType: "blob" })
         .then((res) => res.data),
 
-    /**
-     * Upload one recording and get back the fully interpreted command.
-     *
-     * `signal` is required in practice rather than optional decoration: an
-     * engineer who re-records while the previous upload is in flight must not
-     * receive the earlier interpretation afterwards, and the only reliable way
-     * to guarantee that is to abort the obsolete request rather than to
-     * remember to ignore its response.
-     */
     createCommand: (
       body: {
         projectId: string;
@@ -427,9 +416,6 @@ const api = {
       return axiosInstance
         .post<VoiceCommand>(ENDPOINTS.VOICE.COMMANDS, form, {
           signal,
-          // Longer than the server's own worst case (two provider stages, each a
-          // 60 s request with one retry), so the browser does not give up on a
-          // command the server is still finishing.
           timeout: 300000,
         })
         .then((res) => res.data);
@@ -774,8 +760,6 @@ const api = {
         .post(ENDPOINTS.NOTIFICATIONS.DEVICES, data)
         .then((res) => res.data),
     unregisterDevice: (data: { token?: string; deviceId?: string }) =>
-      // DELETE with a body: the identifier is not a resource path segment, and
-      // an FCM token is far too long to sit safely in a URL.
       axiosInstance
         .delete<void>(ENDPOINTS.NOTIFICATIONS.DEVICES, { data })
         .then((res) => res.data),
@@ -789,9 +773,6 @@ const api = {
         .then((res) => res.data),
   },
 
-  // Realtime. Only the ticket goes through axios — it needs the bearer token,
-  // and minting it here means the stream inherits the same session handling
-  // (including refresh-on-401) as every other call.
   realtime: {
     ticket: () =>
       axiosInstance
@@ -803,9 +784,6 @@ const api = {
       axiosInstance.get(ENDPOINTS.REALTIME.HEALTH).then((res) => res.data),
   },
 
-  // Document question answering. Uses the shared axios instance, so the access
-  // token, refresh-on-401 and step-up handling are inherited rather than
-  // reimplemented here.
   rag: {
     indexDocument: (documentId: string, force = false) =>
       axiosInstance
@@ -820,6 +798,10 @@ const api = {
     query: (data: { projectId: string; query: string; documentId?: string }) =>
       axiosInstance
         .post<RagQueryResponse>(ENDPOINTS.RAG.QUERY, data)
+        .then((res) => res.data),
+    search: (data: { projectId: string; query: string }, signal?: AbortSignal) =>
+      axiosInstance
+        .post<FileSearchResponse>(ENDPOINTS.RAG.SEARCH, data, { signal })
         .then((res) => res.data),
   },
 
@@ -919,6 +901,14 @@ const api = {
     confirmProposal: (proposal: Record<string, unknown>) => axiosInstance.post(ENDPOINTS.FIELD.CONFIRM_PROPOSAL, proposal).then((res) => res.data),
   },
 
+  costValidations: {
+    byProject: (projectId: string) => axiosInstance
+      .get<CostValidation[]>(ENDPOINTS.COST_VALIDATIONS.BY_PROJECT(projectId)).then((res) => res.data),
+    create: (data: CostValidationCreate) => axiosInstance
+      .post<CostValidation>(ENDPOINTS.COST_VALIDATIONS.BASE, data).then((res) => res.data),
+    review: (id: string, data: CostValidationReview) => axiosInstance
+      .post<CostValidation>(ENDPOINTS.COST_VALIDATIONS.REVIEW(id), data).then((res) => res.data),
+  },
   designChanges: {
     list: (filters?: { projectId?: string; status?: string; discipline?: string; dateFrom?: string; dateTo?: string; proposedById?: string; hasAttachments?: boolean }) => axiosInstance
       .get(`${ENDPOINTS.DESIGN_CHANGES.BASE}?${parseQueryParams(filters || {})}`)
@@ -946,23 +936,10 @@ const api = {
     versions: (projectId: string, modelId: string) => axiosInstance.get<IFCVersion[]>(ENDPOINTS.IFC.VERSIONS(projectId, modelId)).then((res) => res.data),
     version: (projectId: string, versionId: string) => axiosInstance.get<IFCVersion>(ENDPOINTS.IFC.VERSION(projectId, versionId)).then((res) => res.data),
     retryVersion: (projectId: string, versionId: string) => axiosInstance.post<IFCVersion>(`${ENDPOINTS.IFC.VERSION(projectId, versionId)}/retry`).then((res) => res.data),
-    /* Revision lifecycle. Both routes require `ifc.manage_version` and refuse a
-       revision that has not finished processing; both clear the designation
-       from every other revision in the same model group, which is why callers
-       update the whole list and not only the row that came back. */
     activateVersion: (projectId: string, versionId: string) =>
       axiosInstance.post<IFCVersion>(`${ENDPOINTS.IFC.VERSION(projectId, versionId)}/activate`).then((res) => res.data),
     baselineVersion: (projectId: string, versionId: string) =>
       axiosInstance.post<IFCVersion>(`${ENDPOINTS.IFC.VERSION(projectId, versionId)}/baseline`).then((res) => res.data),
-    /**
-     * The original IFC, as bytes.
-     *
-     * Returned rather than navigated to: the file lives in private storage
-     * behind `ifc.download`, so it has to travel over the authenticated client
-     * like every other request. The server names the file in
-     * `Content-Disposition`; that name is preferred when the browser exposes
-     * the header, and the version's own `originalFilename` is the fallback.
-     */
     downloadVersion: (projectId: string, versionId: string) =>
       axiosInstance
         .get<Blob>(`${ENDPOINTS.IFC.VERSION(projectId, versionId)}/download`, { responseType: "blob" })
@@ -990,18 +967,8 @@ const api = {
     comparisonChanges: (projectId: string, comparisonId: string, filters: Record<string, unknown> = {}) => axiosInstance.get<any[]>(`${ENDPOINTS.IFC.COMPARISONS(projectId)}/${comparisonId}/changes?${parseQueryParams(filters)}`).then((res) => res.data),
     suggestions: (projectId: string, versionId?: string) => axiosInstance.get<IFCSuggestion[]>(`${ENDPOINTS.IFC.SUGGESTIONS(projectId)}?${parseQueryParams(versionId ? { versionId } : {})}`).then((res) => res.data),
     reviewSuggestion: (projectId: string, id: string, status: "ACCEPTED" | "REJECTED", editedPayload?: Record<string, unknown>) => axiosInstance.patch(`${ENDPOINTS.IFC.SUGGESTIONS(projectId)}/${id}`, { status, editedPayload }).then((res) => res.data),
-    /* Paged, and filtered server-side. `versionId` is what bounds the query —
-       findings accumulate per revision — and severity/discipline are matched
-       on the server because filtering a page in the browser would filter only
-       that page. */
     findings: (projectId: string, filters: Record<string, unknown> = {}) =>
       axiosInstance.get<IFCPage<IFCFinding>>(`${ENDPOINTS.IFC.FINDINGS(projectId)}?${parseQueryParams(filters)}`).then((res) => res.data),
-    /* The four review actions `app/api/ifc.py` already exposes. `ignore` and
-       `markFalsePositive` are the server's own shortcut routes for the same
-       PATCH, kept as separate methods so a caller states the decision it is
-       making rather than assembling a status string. All four require
-       `ifc.review_finding`; `createIssue` additionally requires `issue.create`
-       and is refused with 409 unless the finding is still PENDING. */
     reviewFinding: (projectId: string, findingId: string, status: IFCFindingReviewStatus, note?: string) =>
       axiosInstance.patch<IFCFindingReviewResult>(ENDPOINTS.IFC.FINDING(projectId, findingId), { status, note }).then((res) => res.data),
     ignoreFinding: (projectId: string, findingId: string) =>
@@ -1020,15 +987,6 @@ const api = {
     createIssue: (projectId:string,id:string) => axiosInstance.post(`${ENDPOINTS.AI_INTELLIGENCE.INSIGHT(projectId,id)}/create-issue`).then(res=>res.data),
     createTask: (projectId:string,id:string,data:Record<string,unknown>={}) => axiosInstance.post(`${ENDPOINTS.AI_INTELLIGENCE.INSIGHT(projectId,id)}/create-task`,data).then(res=>res.data),
   },
-  /**
-   * The five project agents.
-   *
-   * Thin on purpose: these six endpoints already existed and were fully
-   * tested, and had no client at all. Nothing is reshaped on the way through —
-   * a finding's `certainty`, the tool calls a run made and the reason a skip
-   * happened are all carried to the UI as the server stated them, because the
-   * point of the run log is that it can be checked.
-   */
   agents: {
     list: (projectId: string) =>
       axiosInstance.get<AgentCatalogue>(ENDPOINTS.AGENTS.BASE(projectId)).then((res) => res.data),
@@ -1036,7 +994,6 @@ const api = {
       axiosInstance
         .post<AgentRunResult>(ENDPOINTS.AGENTS.RUN_ONE(projectId, agentName))
         .then((res) => res.data),
-    /** One governed pass over every agent this caller may run. */
     orchestrate: (projectId: string) =>
       axiosInstance
         .post<OrchestrationReport>(ENDPOINTS.AGENTS.ORCHESTRATE(projectId))
@@ -1065,14 +1022,6 @@ const api = {
       .then(res=>res.data),
   },
 
-  /**
-   * The unified file ingestion pipeline.
-   *
-   * Separate from `api.documents`, which it does not replace: a document is a
-   * library entry with a title and a type somebody chose, while this is the
-   * file itself — including the members of a design package, which have no
-   * library entry of their own.
-   */
   ingestion: {
     constraints: (projectId: string) =>
       axiosInstance
@@ -1103,8 +1052,6 @@ const api = {
       axiosInstance
         .post<IngestionRetryResult>(ENDPOINTS.INGESTION.RETRY(projectId, fileId))
         .then((res) => res.data),
-    // A blob, not a URL: the server streams the object and never publishes
-    // where it is stored.
     download: (projectId: string, fileId: string) =>
       axiosInstance
         .get<Blob>(ENDPOINTS.INGESTION.DOWNLOAD(projectId, fileId), {
@@ -1113,17 +1060,6 @@ const api = {
         .then((res) => res.data),
   },
 
-  /**
-   * MCP client tokens.
-   *
-   * Authenticated with the session like every other call in this file, which
-   * is the point: an MCP token is understood only by the MCP endpoint, so it
-   * cannot reach these routes and cannot mint itself a replacement.
-   *
-   * There is no `getById`. A token is only ever read as part of the list, and
-   * the one thing a single-token endpoint could add — the secret — does not
-   * exist on the server after the moment it was created.
-   */
   mcpTokens: {
     list: (includeRevoked = false) =>
       axiosInstance
@@ -1131,8 +1067,6 @@ const api = {
           params: { include_revoked: includeRevoked },
         })
         .then((res) => res.data),
-    // The only response in the application that carries a credential. Never
-    // logged, never stored: the page shows it once and forgets it.
     create: (data: McpTokenCreateRequest) =>
       axiosInstance
         .post<McpTokenCreated>(ENDPOINTS.MCP.TOKENS, data)

@@ -1,19 +1,3 @@
-"""Registration and retirement of push devices.
-
-The interesting problem here is not storing a token; it is that the same
-physical device produces a *different* token over time (FCM rotates them), and
-the same token can move between accounts (a shared site tablet where one worker
-signs out and the next signs in). Getting either wrong sends somebody else's
-notifications to the wrong person, so both cases are handled explicitly:
-
-  * a token already on file is **reassigned** to the caller, never duplicated;
-  * a re-registration that carries a `device_id` **retires that installation's
-    previous tokens**, so a rotating device does not accumulate dead rows.
-
-Everything is scoped to the authenticated user by the caller. Nothing in this
-module takes a user id that did not come from the access token.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -36,7 +20,6 @@ def register_device(
     device_name: str | None = None,
     app_version: str | None = None,
 ) -> DeviceToken:
-    """Register (or re-register) one device for one user. Idempotent."""
     now = datetime.now(timezone.utc)
 
     existing = db.execute(
@@ -44,11 +27,6 @@ def register_device(
     ).scalar_one_or_none()
 
     if existing is not None:
-        # Reassign rather than reject. A shared tablet legitimately moves
-        # between accounts, and the token belongs to the *installation*; the
-        # person now signed in is the one who should receive its pushes.
-        # Rejecting here would leave the previous user's rows live and
-        # deliver their notifications to whoever holds the device.
         existing.user_id = user_id
         existing.platform = platform
         existing.device_id = device_id or existing.device_id
@@ -74,9 +52,6 @@ def register_device(
     db.flush()
 
     if device_id:
-        # FCM rotated this installation's token: the old one is now dead but
-        # would otherwise stay active forever, since a rotated token fails
-        # silently rather than reporting itself unregistered.
         db.execute(
             update(DeviceToken)
             .where(
@@ -101,15 +76,6 @@ def unregister_device(
     token: str | None = None,
     device_id: str | None = None,
 ) -> int:
-    """Retire a device on sign-out. Returns how many rows were deactivated.
-
-    Scoped to `user_id` in the WHERE clause, so a caller cannot unsubscribe
-    somebody else's device by guessing a token.
-
-    Deactivated, not deleted: keeping the row preserves the answer to "was
-    this device ever registered", which is the first question asked when a
-    notification did not arrive.
-    """
     if not token and not device_id:
         return 0
 
@@ -132,7 +98,6 @@ def unregister_device(
 
 
 def list_devices(db: Session, *, user_id: uuid.UUID, include_inactive: bool = False):
-    """This user's devices, newest first."""
     statement = select(DeviceToken).where(DeviceToken.user_id == user_id)
     if not include_inactive:
         statement = statement.where(DeviceToken.is_active.is_(True))

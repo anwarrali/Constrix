@@ -6,14 +6,6 @@ import { EngineeringBackdrop } from "../components/shared/EngineeringBackdrop";
 import { LanguageSwitcher } from "../components/shared/LanguageSwitcher";
 import { RouteFallback } from "../components/shared/RouteFallback";
 
-/**
- * Full-screen authentication ground.
- *
- * Deliberately not a split screen: the only thing asked of someone here is to
- * sign in, so the page gives that one task the centre of the sheet and puts
- * everything else — language, legal line — at the margins where a title block
- * would sit.
- */
 export const AuthLayout = () => {
   const { t } = useTranslation();
   return (

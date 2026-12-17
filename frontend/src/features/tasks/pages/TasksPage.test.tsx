@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * QA pass 2026-10-17, defect 2 — task filtering on the managed board.
- *
- * The project board sent the selected status to an endpoint that ignored it,
- * so every filter showed every task. The server now filters; these cases pin
- * the page's side: the filter reaches the request, the board shows exactly
- * what came back, clearing the filter restores the full list, and a slow
- * response for a filter no longer selected never overwrites a newer one.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,7 +27,6 @@ vi.mock("../../../utils/vocabulary", () => ({
   useVocabulary: () => ({ taskStatus: (v: string) => v, priority: (v: string) => v }),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-// The board itself has its own coverage; here only which tasks it was given matters.
 vi.mock("../components/TaskBoard", () => ({
   TaskBoard: ({ tasks, isLoading }: { tasks: Task[]; isLoading: boolean }) => (
     <ul data-testid="board" data-loading={String(isLoading)}>
@@ -79,7 +69,6 @@ describe("managed task board filtering", () => {
     expect(tasksService.getByProject).toHaveBeenLastCalledWith("project-1", expect.objectContaining({ status: undefined }));
   });
 
-  // QA 2026-10-22: a refused load drew every column as "no tasks".
   it("says access is denied instead of drawing an empty board when the server refuses", async () => {
     tasksService.getByProject.mockRejectedValue({ response: { status: 403, data: { detail: "You do not have access to this project" } } });
     render(<TasksPage />);

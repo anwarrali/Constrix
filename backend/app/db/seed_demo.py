@@ -48,7 +48,6 @@ PROJECT_NAME = "Al-Nour Residential Building"
 
 
 def stable_id(key: str) -> uuid.UUID:
-    """Return the permanent UUID assigned to one demo-owned record."""
     return uuid.uuid5(SEED_NAMESPACE, key)
 
 
@@ -69,7 +68,6 @@ def _load_boolean(name: str) -> bool:
 
 
 def load_config() -> DemoSeedConfig | None:
-    """Load the deliberately strict staging-only seed configuration."""
     if not _load_boolean("ENABLE_DEMO_SEED"):
         return None
 
@@ -115,7 +113,6 @@ def _conflict(message: str) -> RuntimeError:
 
 
 def _find_admin(db: Session, configured_email: str | None) -> User:
-    # The office administrator: whoever holds the undeletable office role.
     query = db.query(User).filter(
         User.org_role_id.in_(select(Role.id).where(Role.undeletable.is_(True))),
         User.is_superuser.is_(True),
@@ -207,7 +204,6 @@ def _ensure_user(
             company_id=company.id,
             organization=organization,
         )
-        # Given its office role before it is written.
         if rbac.apply_template_role(db, user, role_code) is None:
             raise _conflict(f"the '{role_code}' role does not exist; seed the roles first")
         db.add(user)
@@ -868,9 +864,6 @@ def _ensure_messaging(
 
 
 def seed_demo(db: Session, config: DemoSeedConfig) -> str:
-    """Create all demo-owned records in one transaction."""
-    # Serialize simultaneous staging container starts without holding a lock
-    # beyond this transaction. The seed remains safe with more than one replica.
     db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 5747330291})
     migration = _require_alembic_head(db)
     admin = _find_admin(db, config.bootstrap_email)
@@ -907,11 +900,6 @@ def seed_demo(db: Session, config: DemoSeedConfig) -> str:
         ("mechanical", "mechanical.engineer.demo@smartconstruction-demo.com", "Sami Darwish", "contractor_representative", contractor_company, contractor_company.name, EngineerDiscipline.MECHANICAL, "MECH-DEMO-104"),
         ("arch_consultant", "architectural.consultant.demo@smartconstruction-demo.com", "Nour Mansour", "senior_engineer", consultant_company, consultant_company.name, EngineerDiscipline.ARCHITECTURAL, "ARCH-CONS-DEMO-201"),
         ("mep_consultant", "mep.consultant.demo@smartconstruction-demo.com", "Tariq Odeh", "senior_engineer", consultant_company, consultant_company.name, EngineerDiscipline.ELECTRICAL, "MEP-CONS-DEMO-202"),
-        # Three Site Engineers of three disciplines on one project. This
-        # replaces the three worker accounts the demo used to seed: workers
-        # are no longer platform users, and field evidence is a site
-        # engineer's output now. It also gives the demo the "several site
-        # engineers, different specialisms" shape the product is built for.
         ("site_civil", "site.civil.demo@smartconstruction-demo.com", "Ahmad Barakat", "contractor_representative", contractor_company, contractor_company.name, EngineerDiscipline.CIVIL, "CIV-SITE-105"),
         ("site_mep", "site.mep.demo@smartconstruction-demo.com", "Bilal Hamdan", "contractor_representative", contractor_company, contractor_company.name, EngineerDiscipline.ELECTRICAL, "ELEC-SITE-106"),
         ("site_arch", "site.arch.demo@smartconstruction-demo.com", "Kareem Zaid", "contractor_representative", contractor_company, contractor_company.name, EngineerDiscipline.ARCHITECTURAL, "ARCH-SITE-107"),
@@ -967,8 +955,6 @@ def seed_demo(db: Session, config: DemoSeedConfig) -> str:
     _ensure_issues(db, project, tasks, users, anchor)
     _ensure_messaging(db, project, tasks, users, anchor)
 
-    # AuditLog deliberately has no Project relationship, so establish all
-    # referenced rows before inserting the immutable seed audit event.
     db.flush()
     audit_id = stable_id("audit:demo-seed-created")
     if not db.get(AuditLog, audit_id):

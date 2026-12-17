@@ -1,12 +1,3 @@
-"""The tool table. One row per operation an AI system may reach.
-
-Adding a tool means adding a row here, which forces the three decisions that
-matter to be made explicitly and in one place: what its arguments are, which
-permission governs it, and whether it reads or proposes. A handler that exists
-without a row is unreachable, which is the intended direction — a tool must be
-declared before it can be called, never discovered by reflection.
-"""
-
 from __future__ import annotations
 
 from app.services.ai_tools import arguments as args
@@ -209,5 +200,4 @@ BY_NAME: dict[str, ToolSpec] = {tool.name: tool for tool in TOOLS}
 
 
 def tool_definitions() -> list[dict]:
-    """Every tool's public contract, for an agent framework to render."""
     return [tool.as_definition() for tool in TOOLS]

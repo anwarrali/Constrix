@@ -1,11 +1,3 @@
-"""Bounded, non-evaluating text extraction for Excel workbooks.
-
-Each non-empty worksheet row becomes one evidence line.  The line carries its
-sheet and exact cell range so a chunk remains auditable after token chunking.
-Formula text is preserved, while the value is read only from the workbook's
-cached result; this module never evaluates formulas or follows external links.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,7 +40,6 @@ def _display(value: Any) -> str:
 
 
 def _guard_archive(path: Path) -> None:
-    """Apply the ingestion ZIP-bomb/traversal checks before openpyxl parses it."""
     try:
         archive = archives.open_archive(path)
         with archive:
@@ -58,7 +49,6 @@ def _guard_archive(path: Path) -> None:
 
 
 def extract_workbook(path: str | Path) -> WorkbookText:
-    """Read visible cell evidence without executing formulas or external links."""
     path = Path(path)
     if not path.is_file():
         raise DocumentTextError("The workbook file is missing from storage")

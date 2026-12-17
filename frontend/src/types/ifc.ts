@@ -11,24 +11,14 @@ export interface IFCGeoreferencing {
   latitude?: number; longitude?: number; easting?: number; northing?: number; elevation?: number;
   orthogonalHeight?: number; mapConversion?: Record<string, unknown>; source?: IFCDataSource;
 }
-/**
- * Why the interference rule declined to run.
- *
- * Exactly the values `app/services/ifc_interference.py` and
- * `run_interference_analysis` can store. Each one means the model was *not*
- * checked, which is a different answer from "checked and clean" — the reason
- * the report carries them at all.
- */
 export type IFCAnalysisSkipReason =
   | "UNKNOWN_LENGTH_UNIT"
   | "NO_ELEMENT_GEOMETRY_AVAILABLE"
   | "NO_STRUCTURAL_AND_SERVICE_PAIR_AVAILABLE"
   | "DISABLED_OR_MISSING_VERSION";
 
-/** What the interference rule reports about its own run. */
 export interface IFCInterferenceReport {
   method?: string;
-  /** False when the rule declined to run; `skippedReason` then says why. */
   analysed?: boolean;
   skippedReason?: IFCAnalysisSkipReason | string | null;
   structuralElements?: number;
@@ -52,16 +42,13 @@ export interface IFCSummary {
   processingStages?: Array<{ key: string; label: string; percentage: number }>;
   assetType?: { value?: string; confidence?: number; evidence?: string[] };
   spaceCategories?: Record<string, number>;
-  /** Absent when interference analysis was never recorded for this revision. */
   interference?: IFCInterferenceReport;
   intelligenceSummary?: { text?: string; strengths?: string[]; missingInformation?: string[]; coordinationRisks?: string[]; recommendedNextSteps?: string[]; source?: string; reviewNotice?: string };
 }
 
-/** The server's upload rules, fetched so the client can check a file before sending it. */
 export interface IFCUploadConstraints {
   maxFileBytes: number; maxFileMb: number; acceptedExtensions: string[];
   maxEntityCount: number; supportedSchemas: string[]; geometryEnabled: boolean;
-  /** Largest file this host can parse; larger files are stored but cannot be processed. */
   maxProcessableFileMb?: number;
 }
 
@@ -71,7 +58,6 @@ export interface IFCVersion {
   originalFilename: string; fileHash: string; fileSize: number; ifcSchema?: string;
   authoringApplication?: string; processingStatus: string; processingProgress: number;
   processingDurationMs?: number; parsingErrorCode?: string; parsingErrorMessage?: string; supportLogId?: string;
-  /** Whether processing this failure again could succeed (server policy). */
   parsingErrorRetryable?: boolean;
   entityCount: number; geometryStatus: string;
   geometryError?: string; geometryStatsJson?: Record<string, unknown>; geometryGeneratedAt?: string;
@@ -114,7 +100,6 @@ export interface IFCComparison {
   createdAt: string; error?: string;
 }
 
-/** One element as an interference finding describes it. */
 export interface IFCInterferenceParty {
   elementId: string; globalId: string; name: string; entityType: string;
   discipline?: string; storey?: string; system?: string;
@@ -125,49 +110,21 @@ export interface IFCFinding {
   id: string; versionId: string; findingType: string; severity: string; title: string; description: string;
   discipline: string; disciplines: string[]; status: string; ifcRule: string; whyItMatters: string;
   recommendedAction: string; affectedElementIds: string[]; affectedElementCount: number; createdAt: string;
-  /** How far the detection method can be trusted. Metadata-quality rules are 1. */
   confidence?: number;
   storey?: string; space?: string;
-  /** Present on geometry-derived findings: what is being claimed, and how to check it. */
   claim?: string; verification?: string;
-  /** Present on interference findings: the two elements and the measured overlap. */
   elementPair?: {
     structural?: IFCInterferenceParty; service?: IFCInterferenceParty;
     penetrationMetres?: number; overlapBox?: { min: number[]; max: number[] };
   };
 }
 
-/**
- * One page of a paged IFC collection.
- *
- * Mirrors the `IFCPaged` schema the backend already returns from
- * `/versions/{id}/elements` and `/versions/{id}/search`, which is this
- * project's pagination shape.
- */
 export interface IFCPage<T> { items: T[]; total: number; page: number; pageSize: number }
 
-/**
- * The review decisions `PATCH /projects/{id}/ifc/findings/{id}` accepts.
- *
- * Exactly the set `review_finding` in `app/api/ifc.py` allows; anything else
- * is rejected with 400. `ISSUE_CREATED` is deliberately absent — the server
- * sets that itself when a finding becomes an issue, and it is not a decision
- * a client may post.
- */
 export type IFCFindingReviewStatus = "ACKNOWLEDGED" | "IGNORED" | "FALSE_POSITIVE";
 
-/**
- * What a review call gives back.
- *
- * The three review routes return the ORM row directly — they declare no
- * `response_model` — so the payload is snake_case and not the camelCase shape
- * `GET /findings` assembles. Only the field the UI reads is declared, and it
- * is optional: the caller already knows which status it asked for and treats
- * this as confirmation rather than as the source of truth.
- */
 export interface IFCFindingReviewResult { status?: string }
 
-/** The issue `POST /findings/{id}/create-issue` opens, as that route returns it. */
 export interface IFCFindingIssue { id: string; title: string; status: string }
 
 export interface IFCSuggestion {

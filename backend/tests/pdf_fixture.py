@@ -1,36 +1,21 @@
-"""Build a small, valid, multi-page PDF with known text on each page.
-
-Written by hand rather than with reportlab so the test suite gains no new
-dependency for the sake of a fixture. The output is a genuine PDF — pypdf
-parses it and extracts the text — which matters, because a test that fed the
-extractor a mock would prove nothing about whether extraction works.
-
-Each page carries exactly the string it was given, so a test can assert that
-page 2's text came from page 2.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
 
 
 def _escape(text: str) -> str:
-    """Escape the three characters that are special inside a PDF string."""
     return text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
 
 
 def build_pdf(path: Path, pages: list[str]) -> Path:
-    """Write a PDF to `path` with one page per entry in `pages`."""
     objects: list[bytes] = []
 
     def add(body: bytes) -> int:
         objects.append(body)
-        return len(objects)  # object numbers are 1-based
+        return len(objects)
 
-    # Reserve 1 for the catalogue and 2 for the page tree, so page objects can
-    # reference the tree before it is written.
-    objects.append(b"")  # 1: catalogue, filled in below
-    objects.append(b"")  # 2: page tree, filled in below
+    objects.append(b"")
+    objects.append(b"")
     font_number = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
 
     page_numbers: list[int] = []
@@ -40,7 +25,6 @@ def build_pdf(path: Path, pages: list[str]) -> Path:
                 f"BT /F1 12 Tf 72 720 Td ({_escape(text)}) Tj ET".encode("latin-1", "replace")
             )
         else:
-            # A page with no text at all — how a scanned page looks to pypdf.
             stream = b""
         content_number = add(
             b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"

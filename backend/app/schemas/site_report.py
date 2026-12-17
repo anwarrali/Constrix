@@ -45,9 +45,6 @@ class SiteReportBase(CamelModel):
     reviewed_by_id: Optional[UUID] = None
     reviewed_at: Optional[datetime] = None
     voice_recording_id: Optional[UUID] = None
-    #: The discipline this visit covered, when one could be determined. A
-    #: project with several site engineers needs it to tell their reports
-    #: apart; a general walk of the whole site legitimately has none.
     discipline_id: Optional[UUID] = None
     voice_analysis_id: Optional[UUID] = None
     template_id: Optional[UUID] = None
@@ -166,8 +163,6 @@ class SiteReportTemplateUpdate(CamelModel):
 
 class SiteReportTemplateOut(CamelModel):
     id: Optional[UUID] = None
-    # Null identifies the built-in Constrix template used by independent
-    # projects or a project-scoped independent template.
     company_id: Optional[UUID] = None
     project_id: Optional[UUID] = None
     name: str

@@ -1,21 +1,3 @@
-"""Agent run records
-
-Phase 6 produced findings but kept the run in memory. Afterwards there was no
-way to answer the questions that matter when a finding is disputed: which agent
-produced it, what made it run, what it looked at, and whether other agents in
-the same pass succeeded.
-
-A run is also the only record of an agent that ran and found nothing — a real
-and useful outcome that leaves no `AIInsight` behind, and which is otherwise
-indistinguishable from an agent that never ran at all.
-
-`trigger_event_id` points at `domain_events` so that when Phase 8 starts
-agents from events, the causal chain from event to finding is already
-recorded rather than needing to be reconstructed.
-
-Revision ID: b14f7a2c9e63
-Revises: a03e6f9c5b48
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -50,8 +32,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(["project_id"], ["projects.id"], ondelete="CASCADE"),
-        # SET NULL rather than CASCADE: losing the event must not erase the
-        # record that an agent ran because of it.
         sa.ForeignKeyConstraint(["trigger_event_id"], ["domain_events.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["actor_user_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),

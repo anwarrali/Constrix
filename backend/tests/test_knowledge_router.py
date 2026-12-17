@@ -1,12 +1,3 @@
-"""Which source a question is sent to, and — more importantly — when it is not.
-
-The rule this suite exists to protect: routing may only take work *away* from
-document retrieval when it is confident something better holds the answer.
-Every question used to be embedded and searched against document vectors, so
-an unrouted question must still behave exactly as it did. A router that
-redirects on a guess is worse than no router at all.
-"""
-
 import pytest
 
 from app.schemas.voice_analysis import VoiceQueryTopic
@@ -21,7 +12,6 @@ EVERYTHING = SourceAvailability(documents=True, ifc=True, site_reports=True, str
 
 def route(question, availability=EVERYTHING):
     return route_question(question, availability=availability)
-
 
 
 @pytest.mark.parametrize("question, topic", [
@@ -40,7 +30,6 @@ def test_a_project_data_question_never_reaches_the_document_vectors(question, to
 
 
 def test_the_routed_topic_is_one_the_backend_can_already_answer():
-    """Routing reuses `VoiceQueryTopic` rather than inventing a taxonomy."""
     decision = route("what is the project progress?")
     assert decision.topic in set(VoiceQueryTopic)
 
@@ -50,7 +39,6 @@ def test_arabic_project_questions_route_the_same_way():
     assert route("شو المشاكل المفتوحة").source is KnowledgeSource.PROJECT_STRUCTURED
 
 
-
 def test_a_request_for_the_latest_site_report_goes_to_site_reports():
     decision = route("what did the latest site report say")
     assert decision.source is KnowledgeSource.SITE_REPORTS
@@ -58,9 +46,7 @@ def test_a_request_for_the_latest_site_report_goes_to_site_reports():
 
 
 def test_site_report_beats_the_generic_report_wording():
-    # "report" alone would also match weaker rules; the specific phrase wins.
     assert route("آخر تقرير موقع").source is KnowledgeSource.SITE_REPORTS
-
 
 
 @pytest.mark.parametrize("question", [
@@ -77,7 +63,6 @@ def test_ifc_wins_over_document_wording_when_the_question_is_about_a_clash():
     assert route("is there a clash shown on the drawing").source is KnowledgeSource.IFC_MODEL
 
 
-
 @pytest.mark.parametrize("question", [
     "what does the specification say about concrete grade",
     "what is the retention percentage in the contract",
@@ -91,14 +76,11 @@ def test_a_document_question_goes_to_document_retrieval(question):
 
 
 def test_asking_what_a_document_says_wins_even_when_a_task_is_named():
-    """Wording beats subject: this asks about text, not about the task."""
     decision = route("what does the specification say about the blocked tasks")
     assert decision.source is KnowledgeSource.DOCUMENTS
 
 
-
 def test_an_unrecognised_question_still_reaches_document_retrieval():
-    """The pre-routing behaviour, preserved for everything not confidently placed."""
     decision = route("retention percentage")
     assert decision.source is KnowledgeSource.DOCUMENTS
     assert decision.needs_document_retrieval is True
@@ -119,8 +101,6 @@ def test_a_confident_route_says_which_phrase_decided_it():
     assert decision.confidence >= 0.8
 
 
-# --- A source is never invented ---------------------------------------------
-
 def test_a_model_question_falls_back_when_the_project_has_no_ifc():
     without_ifc = SourceAvailability(documents=True, ifc=False, site_reports=True, structured=True)
     decision = route("what conflicts with this beam", without_ifc)
@@ -140,7 +120,6 @@ def test_an_unavailable_source_is_recorded_rather_than_silently_dropped():
     assert route("any clashes", without_ifc).unavailable == ["IFC_MODEL"]
 
 
-
 def test_a_decision_serialises_with_its_reason():
     payload = route("what is the project progress?").as_json()
     assert payload["source"] == "PROJECT_STRUCTURED"
@@ -150,6 +129,5 @@ def test_a_decision_serialises_with_its_reason():
 
 
 def test_matching_is_whole_phrase_not_substring():
-    # "progressive collapse" contains "progress" but is not a progress question.
     decision = route("what does the spec say about progressive collapse")
     assert decision.source is KnowledgeSource.DOCUMENTS

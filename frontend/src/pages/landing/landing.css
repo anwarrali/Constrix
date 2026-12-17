@@ -1713,8 +1713,6 @@
     padding: 4rem 0;
   }
 }
-/* The two ink sections of the page. Navy drawn from the mark, not a generic
-   slate, so the dark bands read as Constrix rather than as a default surface. */
 .landing-ink {
   background: hsl(216 52% 10%);
 }

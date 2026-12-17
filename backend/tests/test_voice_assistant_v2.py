@@ -35,9 +35,6 @@ class VoiceAssistantV2PolicyTests(TestCase):
         self.assertEqual(action_risk(SuggestedActionType.CREATE_FIELD_SUBMISSION).value, "LOW")
 
     def test_design_change_cannot_be_spoken_as_approved(self):
-        # Corrected rather than rejected: rejecting failed the whole analysis,
-        # so one wrong flag cost the engineer the entire spoken report. The
-        # proposal survives; the claim of approval does not.
         action = SuggestedAction(
             type=SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT,
             reason="Routing changed",

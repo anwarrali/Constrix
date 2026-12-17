@@ -1,9 +1,3 @@
-"""Company Word templates for deterministic site-report exports.
-
-Revision ID: k8b5c0e3f792
-Revises: j7a4b9d2e681
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

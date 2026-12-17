@@ -1,17 +1,3 @@
-"""Paging the findings queue, and the filters that had to move with it.
-
-`GET /ifc/findings` returned every finding in the project — every revision, no
-limit — and the client kept one revision's worth and discarded the rest. On a
-project with several revisions of a badly coordinated model that is thousands
-of rows assembled, serialised and thrown away per request.
-
-The fix is a filter and a page, and the filters are the interesting half: once
-a response is one page, a filter applied in the browser filters *that page*,
-so severity and discipline had to become the server's job or they would have
-started lying. These tests pin the shape, the scoping, the ordering-before-
-paging, and the fact that a page never reaches past its own project.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -61,11 +47,6 @@ def client():
 
 @pytest.fixture()
 def world(db):
-    """Two revisions carrying findings of several severities and disciplines.
-
-    Deliberately more than one page of interference findings on revision one,
-    because a single page would let a broken `page` parameter pass unnoticed.
-    """
     suffix = uuid.uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -148,18 +129,15 @@ def world(db):
     first_anchor = element(first, "First")
     second_anchor = element(second, "Second")
 
-    # One card per metadata rule, whatever the row count — so these four rules
-    # produce four cards on revision one.
     for index, (rule, severity, disciplines) in enumerate((
         ("MISSING_MATERIAL", "MEDIUM", ["STRUCTURAL"]),
         ("MISSING_NAME", "MEDIUM", ["ARCHITECTURAL"]),
         ("MISSING_CLASSIFICATION", "LOW", ["ARCHITECTURAL"]),
         ("UNASSIGNED_STOREY", "CRITICAL", ["MECHANICAL"]),
     )):
-        for _ in range(3):  # several rows, still one card
+        for _ in range(3):
             add_finding(first, first_anchor, rule, severity, disciplines, index)
 
-    # Interference stays one card per pair, so these are 60 separate cards.
     for index in range(60):
         add_finding(
             first, first_anchor, INTERFERENCE,
@@ -167,7 +145,6 @@ def world(db):
             100 + index, confidence=0.7,
         )
 
-    # A second revision, to prove the version filter does something.
     add_finding(second, second_anchor, "MISSING_MATERIAL", "HIGH", ["ELECTRICAL"], 5)
     db.flush()
 
@@ -210,8 +187,6 @@ def findings(client, world):
         return response.json()
 
     return request
-
-
 
 
 def test_the_response_is_the_projects_existing_page_shape(findings):
@@ -259,8 +234,6 @@ def test_the_page_size_is_capped(client, world):
     assert response.status_code == 422
 
 
-
-
 def test_the_version_filter_is_what_bounds_the_query(findings, world):
     everything = findings()
     one = findings(version_id=str(world["first"].id))
@@ -275,8 +248,6 @@ def test_severity_is_matched_on_the_server(findings, world):
 
 
 def test_a_severity_filter_narrows_the_total_not_only_the_page(findings, world):
-    # The property that a browser-side filter could not provide: `total` has to
-    # describe the filtered result, or the pager counts pages that do not exist.
     high = findings(version_id=str(world["first"].id), severity="HIGH", page_size=5)
     assert high["total"] == 10
     assert len(high["items"]) == 5
@@ -305,11 +276,7 @@ def test_the_status_filter_still_works(findings, world):
     assert findings(version_id=str(world["first"].id), status="PENDING")["total"] > 0
 
 
-
-
 def test_the_worst_findings_are_on_the_first_page(findings, world):
-    """Ordering has to happen before the cut, or page one is an arbitrary
-    slice and a reviewer working top-down sees the wrong things first."""
     first_page = findings(version_id=str(world["first"].id), page=1, page_size=5)
     severities = [item["severity"] for item in first_page["items"]]
     assert severities[0] == "CRITICAL"
@@ -323,9 +290,6 @@ def test_the_order_is_stable_across_identical_requests(findings, world):
 
 
 def test_grouping_survives_pagination(findings, world):
-    """A metadata rule is one card built from several rows. Paging must cut
-    between cards, never inside one: three rows of MISSING_MATERIAL are still
-    a single entry carrying all of their elements."""
     payload = findings(version_id=str(world["first"].id), severity="MEDIUM", page_size=200)
     types = [item["findingType"] for item in payload["items"]]
     assert types.count("MISSING_MATERIAL") == 1

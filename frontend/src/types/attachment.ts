@@ -3,7 +3,6 @@ export type AttachmentEntityType = "TASK" | "TASK_REVIEW" | "ISSUE" | "SITE_REPO
 export interface Attachment {
   id: string;
   originalFilename: string;
-  /** Authenticated route that streams the bytes; see `useAuthedFile`. */
   downloadUrl: string;
   mimeType: string;
   fileSizeBytes: number;

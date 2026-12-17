@@ -11,7 +11,6 @@ class NotificationRepository {
   Future<void> markAllRead({String? projectId}) =>
       _service.markAllRead(projectId: projectId);
 
-  /// One notification by id — how a tapped push resolves to a destination.
   Future<NotificationItem> byId(String id) => _service.byId(id);
 
   Future<void> registerDevice({

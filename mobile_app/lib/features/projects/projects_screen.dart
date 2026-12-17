@@ -185,9 +185,6 @@ class _ProjectsHeader extends StatelessWidget {
         SafeArea(
           bottom: false,
           child: Align(
-            // Directional: the chip belongs on the side opposite the
-            // heading, which is the left in Arabic. Hardcoding topRight
-            // put it on top of the heading under RTL.
             alignment: AlignmentDirectional.topEnd,
             child: Padding(
               padding: const EdgeInsets.only(

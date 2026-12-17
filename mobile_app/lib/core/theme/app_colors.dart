@@ -1,133 +1,74 @@
 import 'package:flutter/material.dart';
 
-/// Constrix colour tokens, transcribed from the web design tokens in
-/// `frontend/src/styles/variables.css`.
-///
-/// The identity is built from the logo outward: a chamfered structural frame
-/// in **Architectural Navy** with a connection tail in **Verdant Data**, and
-/// the interface reuses exactly that pair.
-///
-///   NAVY     structure, authority, the built thing. Primary actions,
-///            headings, the navigation surface — the ink of the product.
-///   VERDANT  intelligence, connection, the resolved decision. The active
-///            mark, verified state, focus.
-///
-/// The three rules the web tokens state, which this file follows:
-///
-///   1. The ground is light. Site-office software stays bright and legible;
-///      the only dark surface is the navigation, which frames the work the
-///      way the mark frames its own tail.
-///   2. Structure comes from line weight and space, not from a border,
-///      shadow and radius on everything.
-///   3. Colour is signal. Outside the two brand colours, chroma is reserved
-///      for state a person must act on, and each hue means exactly one thing.
-///
-/// Values are the HSL tokens converted to RGB. Where a token is referenced
-/// below, the comment carries the original HSL so a future drift between web
-/// and mobile is a one-line diff rather than a guess.
 abstract final class AppColors {
-  // ── Brand constants ──────────────────────────────────────────────
-  /// Architectural Navy — `--brand-ink: 216 60% 15%`.
-  static const brandInk = Color(0xFF0F2340);
 
-  /// Verdant Data — `--brand-accent: 134 28% 43%`.
-  static const brandAccent = Color(0xFF4F8C5D);
+  static const brandInk = Color(0xFF10233F);
 
-  // ── Ground and panels ────────────────────────────────────────────
-  /// `--background: 210 25% 98%` — a cool, bright technical ground.
-  static const background = Color(0xFFF9FAFC);
+  static const brandAccent = Color(0xFF4E8B5C);
 
-  /// `--card: 0 0% 100%` — panels sit above the ground as white sheets.
+  static const background = Color(0xFFF0F2F4);
+
   static const card = Color(0xFFFFFFFF);
 
-  /// `--well: 210 22% 96%` — sunken wells for insets and read-outs.
-  static const well = Color(0xFFF2F5F8);
+  static const well = Color(0xFFF5F6F8);
 
-  /// `--muted: 210 20% 94%`.
-  static const muted = Color(0xFFEEF1F5);
+  static const muted = Color(0xFFEBEDF0);
 
-  // ── Ink ──────────────────────────────────────────────────────────
-  /// `--foreground: 216 38% 13%`.
-  static const foreground = Color(0xFF15202E);
+  static const secondary = Color(0xFFE8EAED);
 
-  /// `--muted-foreground: 215 13% 45%`.
-  static const mutedForeground = Color(0xFF64707F);
+  static const secondaryForeground = Color(0xFF202632);
 
-  /// `--well-foreground: 216 14% 34%`.
-  static const wellForeground = Color(0xFF4B5563);
+  static const foreground = Color(0xFF161A22);
 
-  // ── Primary / accent ─────────────────────────────────────────────
-  /// `--primary: 216 55% 19%` — navy lifted just enough to hold white text.
-  static const primary = Color(0xFF16304B);
-  static const primaryForeground = Color(0xFFF7F9FC);
+  static const mutedForeground = Color(0xFF5D646F);
 
-  /// `--accent: 134 30% 38%` — the intelligence signal of the product.
-  static const accent = Color(0xFF447E52);
+  static const wellForeground = Color(0xFF4E545F);
+
+  static const primary = Color(0xFF235385);
+  static const primaryForeground = Color(0xFFFFFFFF);
+
+  static const accent = Color(0xFF2970AE);
   static const accentForeground = Color(0xFFFFFFFF);
 
-  /// `--accent-wash: 134 34% 95%`.
-  static const accentWash = Color(0xFFEDF7EF);
+  static const accentWash = Color(0xFFEEF5FC);
 
-  /// `--destructive: 8 62% 48%`.
-  static const destructive = Color(0xFFC63F2E);
+  static const destructive = Color(0xFFBC2C24);
   static const destructiveForeground = Color(0xFFFFFFFF);
 
-  // ── Rules ────────────────────────────────────────────────────────
-  /// `--border: 214 20% 90%` — a hairline that is visible but quiet.
-  static const border = Color(0xFFDFE4EA);
+  static const border = Color(0xFFD7DAE0);
 
-  /// `--border-strong: 214 16% 79%` — the heavier cut rule.
-  static const borderStrong = Color(0xFFC3CBD4);
+  static const borderStrong = Color(0xFFABB1BA);
 
-  /// `--input: 214 18% 86%`.
-  static const input = Color(0xFFD5DCE4);
+  static const input = Color(0xFFBBC0C9);
 
-  /// `--ring: 134 30% 38%` — focus is verdant, matching the web.
-  static const ring = accent;
+  static const ring = Color(0xFF1D78C9);
 
-  // ── Status: one semantic ramp ────────────────────────────────────
-  // Six hues, one meaning each, used identically in every module. This is
-  // the same ramp the web uses; it replaced a scatter of colours that
-  // carried no consistent meaning, so mobile must not reintroduce one.
+  static const stateVerified = Color(0xFF226D42);
 
-  /// approved · signed off · on plan — `--state-verified: 140 34% 34%`.
-  static const stateVerified = Color(0xFF39744F);
+  static const stateProgress = Color(0xFF25659D);
 
-  /// under way · information — `--state-progress: 205 60% 42%`.
-  static const stateProgress = Color(0xFF2B7CAB);
+  static const stateReview = Color(0xFFB06407);
 
-  /// at risk · awaiting a decision — `--state-review: 36 82% 44%`.
-  static const stateReview = Color(0xFFCC8114);
+  static const stateOverdue = Color(0xFFBC2C24);
 
-  /// delayed · critical · past date — `--state-overdue: 8 62% 48%`.
-  static const stateOverdue = Color(0xFFC63F2E);
+  static const stateBlocked = Color(0xFF6F5889);
 
-  /// held by something else — `--state-blocked: 282 24% 48%`.
-  static const stateBlocked = Color(0xFF7B5D98);
+  static const stateIdle = Color(0xFF757D8A);
 
-  /// not started · inactive — `--state-idle: 215 10% 60%`.
-  static const stateIdle = Color(0xFF8D949E);
+  static const stateVerifiedWash = Color(0xFFEAF6EF);
+  static const stateProgressWash = Color(0xFFEAF3FB);
+  static const stateReviewWash = Color(0xFFFEF3DD);
+  static const stateOverdueWash = Color(0xFFFCE9E8);
+  static const stateBlockedWash = Color(0xFFF2EEF6);
+  static const stateIdleWash = Color(0xFFEBEDEF);
 
-  // Tinted grounds for the same six, for chips and row washes.
-  static const stateVerifiedWash = Color(0xFFEFF7F2);
-  static const stateProgressWash = Color(0xFFEEF5FA);
-  static const stateReviewWash = Color(0xFFFBF3E6);
-  static const stateOverdueWash = Color(0xFFFBEFED);
-  static const stateBlockedWash = Color(0xFFF6F2F8);
-  static const stateIdleWash = Color(0xFFF1F3F5);
+  static const navSurface = Color(0xFF181B21);
 
-  // ── Navigation surface ───────────────────────────────────────────
-  // Navy in both themes: the constant edge of the product, and the one
-  // place the identity is stated without apology.
-  /// `--sidebar: 216 52% 12%`.
-  static const navSurface = Color(0xFF0F1D2F);
+  static const navForeground = Color(0xFFABB1BA);
 
-  /// `--sidebar-foreground: 212 20% 70%`.
-  static const navForeground = Color(0xFFA3AFBF);
+  static const navBorder = Color(0xFF2A2F37);
 
-  /// `--sidebar-border: 216 40% 19%`.
-  static const navBorder = Color(0xFF1D2C44);
+  static const navAccent = Color(0xFF252A31);
 
-  /// `--sidebar-mark: 134 38% 52%` — the active marker.
-  static const navMark = Color(0xFF56B06B);
+  static const navMark = Color(0xFF50A0E2);
 }

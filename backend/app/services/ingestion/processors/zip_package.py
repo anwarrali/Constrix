@@ -1,34 +1,3 @@
-"""A design package: one upload, many files, one authorization decision.
-
-A consultant issues "Rev C — For Construction" as a single ZIP holding
-architectural sheets, structural sheets, MEP layouts, a specification, a
-schedule and sometimes a federated model. Ingesting it must produce a *file
-each*, classified individually, or none of the downstream work — retrieval,
-cross-document reasoning, linking a drawing to a task — has anything to
-operate on.
-
-Three properties this implementation holds to:
-
-**The archive's names are labels, never paths.** Every member is stored under a
-key the platform generates. `archives.safe_entry_name` still refuses traversal
-outright, so a hostile package is rejected rather than quietly neutralised, but
-even if that check were removed, no attacker-controlled string reaches the
-filesystem.
-
-**Members are registered, not extracted to disk.** Each is read as a bounded
-stream and written straight through the storage abstraction, so a package
-behaves identically on local disk and on object storage.
-
-**A nested archive is stored, not opened.** `INGESTION_ZIP_MAX_DEPTH` bounds
-recursion at one level by default. Unbounded recursion is how every "we check
-the total size" defence is defeated — the check is per-archive, and the attack
-is a million archives.
-
-The package itself settles READY when every member was registered, and PARTIAL
-when some were skipped or rejected — with the list of what was left out, so
-"my package has 40 drawings but I see 38" has an answer on the record.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -52,8 +21,6 @@ class ZipPackageProcessor(BaseProcessor):
 
     def process(self, context: ProcessorContext) -> ProcessorOutcome:
         self.validate(context)
-        # Deferred: the pipeline imports the registry, which imports the
-        # processors. Importing it at module scope would close that circle.
         from app.services.ingestion import pipeline
 
         if context.depth >= settings.INGESTION_ZIP_MAX_DEPTH:
@@ -80,9 +47,6 @@ class ZipPackageProcessor(BaseProcessor):
                         context, archive, inspection, pipeline,
                     )
         except IngestionRejected as exc:
-            # A hostile or unreadable archive fails the package outright. It is
-            # not PARTIAL: nothing about it can be trusted, so nothing from it
-            # is kept.
             raise ProcessingError(exc.code, exc.detail) from exc
         except ProcessingError:
             raise
@@ -116,15 +80,6 @@ class ZipPackageProcessor(BaseProcessor):
         return ProcessorOutcome(status=READY, metadata=envelope, children=registered)
 
     def _register_members(self, context, archive, inspection, pipeline):
-        """Store and register every safe entry; report the ones that could not be.
-
-        A single bad member does not condemn the package. `inspect` has already
-        refused everything that makes the *archive* untrustworthy — traversal,
-        symlinks, declared expansion over the ceiling — so what can still go
-        wrong here is one entry that is corrupt or that validation refuses on
-        its own terms (an executable in a drawings package, say). Dropping that
-        one and recording why is what a person doing this by hand would do.
-        """
         registered = []
         rejected = []
         limit = settings.INGESTION_ZIP_MAX_ENTRY_MB * 1024 * 1024
@@ -145,15 +100,11 @@ class ZipPackageProcessor(BaseProcessor):
                 rejected.append({"name": entry.name, "reason": exc.code})
                 continue
             except Exception:
-                # One unreadable member must not take the package with it, and
-                # it must not vanish either.
                 logger.exception("[Ingestion] package member %r failed", entry.name)
                 rejected.append({"name": entry.name, "reason": EXTRACTION_FAILED})
                 continue
             registered.append(child)
 
-        # Members are processed after all of them are registered, so a package
-        # whose 200th entry fails still has its first 199 on the record.
         for child in registered:
             pipeline.run(context.db, child, depth=context.depth + 1)
         return registered, rejected

@@ -1,4 +1,3 @@
-"""API contracts for the project-scoped IFC intelligence workspace."""
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -67,7 +66,6 @@ class IFCVersionOut(IFCCamelModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def parsing_error_retryable(self) -> bool:
-        """Whether offering "Retry" makes sense for this failure."""
         from app.services.ifc_policy import is_retryable
         return self.processing_status == "FAILED" and is_retryable(self.parsing_error_code)
 

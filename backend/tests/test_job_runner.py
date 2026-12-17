@@ -1,14 +1,3 @@
-"""The durable job queue and its runner.
-
-Pins what replaced the in-process pool, including the guarantees the pool's own
-tests pinned — the ceiling holds, a failing job does not hold its slot,
-enqueuing never waits — and what the pool could not do: survive a restart, take
-work back from a dead worker, and hold the ceiling across processes.
-
-Every test works in a queue of its own, so nothing here can take, or be taken
-by, another test's jobs or the development stack's worker.
-"""
-
 from __future__ import annotations
 
 import threading
@@ -46,7 +35,6 @@ def db():
 
 @pytest.fixture()
 def queue(db, monkeypatch):
-    """A queue nobody else uses, emptied afterwards."""
     name = f"test-runner-{uuid.uuid4().hex[:10]}"
     monkeypatch.setattr(settings, "JOB_QUEUE", name)
     yield name
@@ -57,7 +45,6 @@ def queue(db, monkeypatch):
 
 @pytest.fixture()
 def kind(monkeypatch):
-    """Register a job kind for the test; returns a registration helper."""
     def register(name, run):
         monkeypatch.setitem(handlers.KINDS, name, JobKind(name, run))
         return name
@@ -75,7 +62,6 @@ def _claim(queue, capacity=10):
         return job_queue.claim(session, worker="test", capacity=capacity, queue=queue)
     finally:
         session.close()
-
 
 
 def test_a_job_exists_only_if_its_transaction_commits(db, queue):
@@ -116,7 +102,6 @@ def test_uuids_in_a_payload_are_stored_as_text(db, queue):
 
 
 def test_enqueuing_never_waits_for_a_free_slot(db, queue):
-    """The pool's guarantee, kept: the request returns; the queue holds the wait."""
     for _ in range(2):
         job_queue.enqueue(db, "test.noop")
     db.commit()
@@ -127,7 +112,6 @@ def test_enqueuing_never_waits_for_a_free_slot(db, queue):
     job_queue.enqueue(db, "test.noop")
     db.commit()
     assert time.monotonic() - began < 1.0
-
 
 
 def test_claim_takes_the_oldest_due_job_and_marks_it_running(db, queue):
@@ -146,7 +130,6 @@ def test_claim_takes_the_oldest_due_job_and_marks_it_running(db, queue):
 
 
 def test_the_ceiling_is_counted_across_every_process(db, queue):
-    """Two jobs RUNNING anywhere — any process, any host — fill a ceiling of two."""
     for _ in range(3):
         job_queue.enqueue(db, "test.noop")
     db.commit()
@@ -163,7 +146,6 @@ def test_one_queue_does_not_take_another_queues_work(db, queue):
     finally:
         db.execute(text("DELETE FROM background_jobs WHERE queue = :q"), {"q": f"{queue}-other"})
         db.commit()
-
 
 
 def test_a_job_runs_with_its_payload_and_attempt_and_is_marked_done(db, queue, kind):
@@ -198,7 +180,6 @@ def test_a_failure_is_retried_later_then_given_up(db, queue, kind):
 
 
 def test_a_failing_job_does_not_hold_its_slot(db, queue, kind):
-    """The pool's guarantee, kept: with a ceiling of one, the next job still runs."""
     ran = []
     kind("test.boom", lambda payload, attempt: (_ for _ in ()).throw(RuntimeError("no")))
     kind("test.after", lambda payload, attempt: ran.append(True))
@@ -221,7 +202,6 @@ def test_an_unknown_kind_is_rejected_not_retried(db, queue):
 
 
 def test_the_runner_never_runs_more_than_the_ceiling(db, queue, kind, monkeypatch):
-    """The pool's headline guarantee, now held by the database across threads."""
     monkeypatch.setattr(settings, "IFC_MAX_CONCURRENT_PROCESSING", 2)
     gate = threading.Event()
     lock = threading.Lock()
@@ -241,7 +221,6 @@ def test_the_runner_never_runs_more_than_the_ceiling(db, queue, kind, monkeypatc
         job_queue.enqueue(db, "test.held")
     db.commit()
 
-    # Four threads competing for a ceiling of two: the database must refuse two of them.
     runner = JobRunner(queue=queue, concurrency=4, poll_seconds=0.05)
     runner.start()
     try:
@@ -258,7 +237,6 @@ def test_the_runner_never_runs_more_than_the_ceiling(db, queue, kind, monkeypatc
     finally:
         gate.set()
         runner.stop(timeout=10)
-
 
 
 def test_work_abandoned_by_a_dead_worker_is_handed_back(db, queue):
@@ -295,7 +273,6 @@ def test_a_job_that_keeps_killing_its_worker_is_eventually_given_up(db, queue):
     assert _job(db, job_id).status == "FAILED"
 
 
-
 def test_every_producer_kind_has_a_handler():
     assert set(handlers.KINDS) >= {
         "ifc.process_version", "ifc.generate_geometry", "ingestion.process_file",
@@ -304,8 +281,6 @@ def test_every_producer_kind_has_a_handler():
 
 
 def test_a_retried_ifc_parse_first_recovers_the_version_it_stranded(monkeypatch):
-    """A worker that died mid-parse left the version PARSING; the domain code
-    refuses to restart work that looks in progress, so the retry resets it."""
     recovered, processed = [], []
     monkeypatch.setattr(handlers, "_recover_ifc_processing", lambda db, version_id: recovered.append(version_id))
     monkeypatch.setattr(
@@ -329,7 +304,6 @@ def test_a_retried_index_forces_past_the_row_its_dead_attempt_left(monkeypatch):
 
 
 def test_an_ifc_job_closes_its_session_even_when_processing_fails(monkeypatch):
-    """Carried over from the pool's tests: a failed job must not leak its session."""
     closed = []
 
     class _Session:
@@ -345,7 +319,6 @@ def test_an_ifc_job_closes_its_session_even_when_processing_fails(monkeypatch):
     with pytest.raises(RuntimeError):
         handlers.run_ifc_processing({"version_id": str(uuid.uuid4())}, attempt=1)
     assert closed == [True]
-
 
 
 def test_the_ifc_routes_queue_work_rather_than_running_it(db, queue):

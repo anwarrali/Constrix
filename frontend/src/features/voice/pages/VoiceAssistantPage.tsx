@@ -1,12 +1,5 @@
-/**
- * The engineer-facing home for the voice assistant.
- *
- * Two things live here that the panel deliberately does not own: the project
- * the panel acts within, and the day's accumulated confirmed updates. The
- * second is the hand-off to reporting — it reads the same structured record a
- * future report agent will consume, so what the engineer sees here and what
- * the report is built from cannot drift apart.
- */
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,8 +32,6 @@ export const VoiceAssistantPage = () => {
 
   useEffect(() => { void load(); }, [load]);
 
-  // The same event a confirmed voice update publishes. No second realtime
-  // mechanism, and no polling.
   useRealtimeRefresh(["TASK_UPDATED", "TASK_CREATED", "ISSUE_CREATED"], load, {
     projectId: workspace.projectId,
   });
@@ -62,7 +53,7 @@ export const VoiceAssistantPage = () => {
 
       <Card>
         <h3 className="text-base font-semibold">{t("voiceAssistant.todaySummary")}</h3>
-        {error ? <p className="mt-2 text-sm text-state-overdue">{error}</p> : null}
+        {error ? <p className="mt-2 text-sm text-state-overdue">{localizeServerText(error, i18next.language)}</p> : null}
         {readiness && readiness.updateCount > 0 ? (
           <>
             <p className="mt-1 text-sm opacity-70">

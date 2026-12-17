@@ -24,7 +24,7 @@ const COLUMNS: { status: TaskStatus; label: string; color: string }[] = [
   { status: "blocked", label: "Blocked", color: "border-t-red-500" },
 ];
 
-const COLUMN_STEP = 336; // one column (w-80) plus the gap
+const COLUMN_STEP = 336;
 
 export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps) => {
   const { t } = useTranslation();
@@ -40,8 +40,6 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
     setMetrics({ left: board.scrollLeft, width: board.clientWidth, scrollWidth: board.scrollWidth });
   }, []);
 
-  // The board's own scrollbar sits below the fold on a laptop screen, so the
-  // sticky bar above mirrors it and stays reachable at any page position.
   useLayoutEffect(() => {
     readMetrics();
     const board = boardRef.current;
@@ -118,7 +116,6 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
               const bounds = track.getBoundingClientRect();
               const thumbStart = bounds.left + (thumbLeft / 100) * bounds.width;
               const thumbEnd = thumbStart + (thumbWidth / 100) * bounds.width;
-              // Clicking the empty track jumps there; grabbing the thumb pans.
               if (event.clientX < thumbStart || event.clientX > thumbEnd) {
                 const target = ((event.clientX - bounds.left) / bounds.width) * board.scrollWidth - board.clientWidth / 2;
                 board.scrollTo({ left: Math.max(0, target), behavior: "smooth" });

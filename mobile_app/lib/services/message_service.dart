@@ -93,9 +93,6 @@ class MessageService {
         data: {'content': content},
       ));
 
-  /// Forward a message. Communication only: `POST /messages/{id}/forward`
-  /// creates a new Message and touches nothing else — not the original, not
-  /// its conversation, and not any entity the text happens to mention.
   Future<ProjectConversation> forward({
     required String messageId,
     required List<String> recipientIds,
@@ -114,12 +111,6 @@ class MessageService {
     ),
   );
 
-  /// Share a project entity into a conversation.
-  ///
-  /// Consultation, not handoff — the server is explicit that this only ever
-  /// writes a Message, so ownership, assignee, status and verification state
-  /// of the shared record are all untouched. The wording in the UI has to
-  /// match that: "Ask for Opinion", never "Reassign".
   Future<ProjectConversation> shareEntity({
     required String entityType,
     required String entityId,

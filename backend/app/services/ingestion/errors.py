@@ -1,16 +1,3 @@
-"""Ingestion failure codes, and the two audiences they serve.
-
-Every failure has a machine-readable code that is safe to publish and a
-human sentence that says what to do about it. Neither ever carries the
-internal detail — a stack frame, a storage path, a library message — because
-that detail is what turns an error response into reconnaissance.
-
-The internal message is still recorded, on the row, for whoever is debugging.
-`public_error(...)` is what an API response is built from; `IngestedFile.
-error_message` is what an operator reads. Same discipline as
-`ifc_policy.friendly_ifc_error`, which this deliberately resembles.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -103,7 +90,6 @@ ERRORS: dict[str, IngestionErrorInfo] = {
 
 
 def public_error(code: str | None) -> dict | None:
-    """The publishable shape of a failure, or None when there is no failure."""
     if not code:
         return None
     info = ERRORS.get(code) or IngestionErrorInfo(
@@ -119,8 +105,6 @@ def public_error(code: str | None) -> dict | None:
 
 
 class IngestionRejected(Exception):
-    """Validation refused the file. Nothing has been stored that must persist."""
-
     def __init__(self, code: str, detail: str | None = None):
         self.code = code
         self.detail = detail
@@ -128,8 +112,6 @@ class IngestionRejected(Exception):
 
 
 class ProcessingError(Exception):
-    """A processor could not finish. Recorded against the file as FAILED."""
-
     def __init__(self, code: str, detail: str | None = None):
         self.code = code
         self.detail = detail

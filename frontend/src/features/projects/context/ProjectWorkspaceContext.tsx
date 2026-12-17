@@ -11,14 +11,7 @@ interface ProjectWorkspaceValue {
   projectId?: string;
   project: Project | null;
   assignedProjects: Project[];
-  /** True once the project list has answered (successfully or not). */
   projectsLoaded: boolean;
-  /**
-   * Whether this person works in at least one project — false for an office
-   * administrator who only administers projects (QA 2026-10-22). Portfolio
-   * pages that gather project work are offered only when this is true. Assumed
-   * true until the list has answered, so nothing flickers away and back.
-   */
   worksInAProject: boolean;
   isProjectWorkspace: boolean;
   isLoading: boolean;
@@ -29,15 +22,6 @@ interface ProjectWorkspaceValue {
 
 const ProjectWorkspaceContext = createContext<ProjectWorkspaceValue | null>(null);
 
-/**
- * The workspace prefixes this provider recognises.
- *
- * `/projects/:id/…` is the only one anything produces now. The other three are
- * retired, and they are still matched because this provider sits *above* the
- * route that redirects them and therefore runs once on the pre-redirect
- * pathname. Without them the sidebar would flash back to portfolio mode on
- * every deep link that arrived from a notification sent before the collapse.
- */
 const WORKSPACE_PATTERNS = [
   /^\/projects\/([^/]+)(?:\/|$)/,
   /^\/project-manager\/projects\/([^/]+)(?:\/|$)/,
@@ -48,10 +32,6 @@ const WORKSPACE_PATTERNS = [
 export const ProjectWorkspaceProvider = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const { hasCapability } = useRole();
-  /* One address, so one match — no preference order keyed on who is asking.
-     The retired version chose a pattern by role and then fell back through the
-     others, which was three rules for something the product only ever had one
-     of, and which could not have answered for a role an office invented. */
   const projectId = useMemo(() => {
     for (const pattern of WORKSPACE_PATTERNS) {
       const match = location.pathname.match(pattern);
@@ -63,7 +43,6 @@ export const ProjectWorkspaceProvider = ({ children }: { children: React.ReactNo
   const isProjectWorkspace = Boolean(projectId);
   const enterProject = usePermissionStore((state) => state.enterProject);
   const leaveProject = usePermissionStore((state) => state.leaveProject);
-  // What this person may do *in this project* (QA-06B): see permission.store.
   useEffect(() => {
     if (projectId) void enterProject(projectId);
     else leaveProject();
@@ -88,10 +67,6 @@ export const ProjectWorkspaceProvider = ({ children }: { children: React.ReactNo
       setProjectsLoaded(true);
       setProject(activeProject);
       if (projectId && !projects.some((item) => item.id === projectId)) {
-        /* One message, because there is one reason: this project is not one of
-           yours. The retired version named the reader's role in the sentence
-           ("your Main Contractor Engineer account"), which a configurable role
-           model cannot do — and which told them nothing they did not know. */
         setError("This project is not assigned to your account.");
         setProject(null);
       }

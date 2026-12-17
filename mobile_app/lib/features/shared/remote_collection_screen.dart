@@ -11,11 +11,6 @@ import '../../core/widgets/status_badge.dart';
 import '../../core/l10n/l10n_formats.dart';
 import '../../core/l10n/l10n_labels.dart';
 
-/// The description line plus whatever state chips the record carries.
-///
-/// Kept as its own widget because every collection screen in the app renders
-/// through [RemoteCollectionScreen], so this is the single place that decides
-/// how a generic record advertises its state.
 class _Subtitle extends StatelessWidget {
   const _Subtitle({required this.text, this.status, this.severity});
 
@@ -27,15 +22,11 @@ class _Subtitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final chips = <Widget>[
       if (status != null && status!.trim().isNotEmpty) StatusBadge(status!),
-      // Severity only earns a chip when it says something the status does
-      // not — a "low" severity next to an "open" status is just noise.
       if (severity != null &&
           const {'high', 'critical'}.contains(severity!.toLowerCase()))
         StatusBadge(
           severity!,
           compact: true,
-          // Severity shares the ramp with statuses but not the vocabulary;
-          // without this it fell through to the raw lowercase value.
           label: context.l10n.priorityLabel(severity),
         ),
     ];
@@ -66,18 +57,16 @@ class RemoteCollectionScreen extends ConsumerStatefulWidget {
     required this.icon,
     this.createRoute,
     this.entityType,
+    this.detailRoute,
   });
+
+  final String Function(String id)? detailRoute;
   final String title;
   final String path;
   final String emptyMessage;
   final IconData icon;
   final String? createRoute;
 
-  /// The shareable entity type these records are — ISSUE, SITE_REPORT,
-  /// DESIGN_CHANGE, DOCUMENT. Supplying it turns on the contextual actions
-  /// (Forward / Ask for Opinion / Share) for every row; leaving it null keeps
-  /// the list read-only, which is right for collections the server does not
-  /// accept as shareable.
   final String? entityType;
   @override
   ConsumerState<RemoteCollectionScreen> createState() =>
@@ -146,9 +135,6 @@ class _RemoteCollectionScreenState
                   item['content'] ??
                   item['message'] ??
                   widget.title;
-              // Status used to be a *fallback* for the subtitle text, so an
-              // issue with a description showed no state at all. It is a
-              // separate signal and gets the ramp chip instead.
               final subtitle =
                   item['description'] ??
                   item['summary'] ??
@@ -164,7 +150,9 @@ class _RemoteCollectionScreenState
                   intentsForEntity(widget.entityType!).isNotEmpty;
               return Card(
                 child: ListTile(
-                  onTap: () => _showDetails(item, '$title'),
+                  onTap: widget.detailRoute != null && id != null && id.isNotEmpty
+                      ? () => context.push(widget.detailRoute!(id))
+                      : () => _showDetails(item, '$title'),
                   onLongPress: shareable
                       ? () => showEntityActions(
                           context: context,
@@ -224,18 +212,6 @@ class _RemoteCollectionScreenState
     ),
   );
 
-  /// The record's detail, at mobile altitude.
-  ///
-  /// This used to enumerate every scalar field the API returned and label each
-  /// one with its own JSON key uppercased — so a site manager was shown
-  /// `PROJECT ID`, `IS ACTIVE`, `2026-08-17T09:14:22.481Z` and a bare
-  /// `under_review`. That is a debugging view, not a product.
-  ///
-  /// Now it shows what a person on site actually needs — what it is, what
-  /// state it is in, how urgent, when — every value passed through the
-  /// localization layer, and nothing else. Full detail is the web's job, and
-  /// the actions that *are* useful from a phone sit at the bottom of the
-  /// sheet where they can be reached one-handed.
   void _showDetails(Map item, String title) {
     final id = item['id']?.toString();
     final shareable =
@@ -333,15 +309,12 @@ class _RemoteCollectionScreenState
     );
   }
 
-  /// Formats an API date, or returns null so the row is omitted entirely
-  /// rather than showing an empty label or a raw ISO string.
   String? _date(BuildContext context, Object? value) {
     final parsed = DateTime.tryParse('${value ?? ''}');
     return parsed == null ? null : context.formatShortDate(parsed);
   }
 }
 
-/// One metadata line, dropped when it has no value.
 class _MetaRow extends StatelessWidget {
   const _MetaRow({required this.label, required this.value});
   final String label;

@@ -23,7 +23,6 @@ from app.services.audit_service import record_audit
 
 router = APIRouter(prefix="/design-changes", tags=["Design Changes"])
 
-#: Reading design changes — enforced here, not only by the route guard.
 VIEW = "design_change.view"
 
 
@@ -49,20 +48,9 @@ def list_design_changes(
     if project_id:
         require(db, current_user, VIEW, project_id)
     query = db.query(DesignChange)
-    # "Works in every project" is `platform.work_in_all_projects` (QA-06B), which
-    # `accessible_project_ids` already answers by returning None. Reading the
-    # role instead meant two things went wrong: an administrator whose
-    # permission had been explicitly revoked still bypassed the filter, and a
-    # non-administrator who had been *granted* it got `None or []` — an empty
-    # list, so they saw nothing at all. Narrowed again to the projects where the
-    # person may view design changes.
     query = query.filter(DesignChange.project_id.in_(projects_with_permission(
         db, current_user, VIEW, accessible_project_ids(db, current_user),
     )))
-    # The client sees the changes that matter to them. Asked as "is this
-    # person on this project as the client" rather than "is their account
-    # an Owner", so an office with two client contacts, or a client on one
-    # project and nothing on another, is representable.
     if rbac.is_client_participant(db, current_user, project_id):
         query = _important_for_owner(query)
     if project_id:
@@ -70,10 +58,6 @@ def list_design_changes(
     if status:
         query = query.filter(DesignChange.status == status)
     effective_discipline = discipline
-    # A reviewer whose view is narrowed sees the disciplines they cover. Was
-    # keyed on `is_consultant_engineer` plus the single-valued
-    # `EngineerProfile.discipline`; it now uses the configurable assignment,
-    # so somebody covering Mechanical *and* Electrical sees both.
     if project_id:
         scoped = work_scope.scoped_discipline_codes(db, current_user, project_id)
         if scoped and not effective_discipline:
@@ -181,17 +165,10 @@ def create_design_change(
     recipients = {project.project_manager_id if project else None}
     for member in memberships:
         profile = member.user.engineer_profile
-        # The specialists in the disciplines the change touches. Was "Engineer
-        # or Consultant on the project with that discipline"; the role half
-        # said nothing a discipline profile does not already say.
         if profile and profile.discipline.value in relevant_disciplines:
             recipients.add(member.user_id)
         if member.is_site_engineer:
             recipients.add(member.user_id)
-    # A design change is this platform's request-for-information flow: it is
-    # raised by one discipline and waits on another to review and respond.
-    # Routed through the service so those reviewers are reached on their phone
-    # rather than only the next time they open the web app.
     notify_users(
         db,
         user_ids=recipients - {None},
@@ -205,11 +182,6 @@ def create_design_change(
     record_audit(db, actor_id=current_user.id, action="created", entity_type="design_change",
                  entity_id=new_change.id, project_id=new_change.project_id,
                  details={"disciplines": sorted(relevant_disciplines)})
-    # A design change is this platform's RFI, which is why two agents want it:
-    # the RFI Agent tracks it for unanswered requests, and the Revision Impact
-    # Agent treats it as a revision whose consequences are worth tracing.
-    # Emitted after every validation has passed and the row is populated, so an
-    # event never describes a change that was rejected.
     from app.services.domain_event_dispatcher import emit_domain_event
     emit_domain_event(
         db, project_id=new_change.project_id, event_type="DESIGN_CHANGE_CREATED",
@@ -218,8 +190,6 @@ def create_design_change(
             "disciplines": sorted(relevant_disciplines),
         },
         correlation_id=f"design_change:{new_change.id}",
-        # One creation per row, ever: a stable key, so a retried request cannot
-        # announce the same new design change twice.
         idempotency_key=f"DESIGN_CHANGE_CREATED:{new_change.id}",
     )
     db.commit()
@@ -252,7 +222,6 @@ def acknowledge_design_change(
     aff.acknowledged = True
     aff.acknowledged_by_id = current_user.id
     
-    # Discipline acknowledgement completes technical coordination but does not approve the change.
     all_aff = db.query(DesignChangeAffectedDiscipline).filter(
         DesignChangeAffectedDiscipline.design_change_id == change_id
     ).all()
@@ -276,12 +245,7 @@ def approve_design_change(
     if not change:
         raise HTTPException(status_code=404, detail="Design change not found")
         
-    # The capability is configurable. Project access is re-checked inside
-    # `require`, and the discipline restriction below still applies on top.
     require(db, current_user, "design_change.approve", change.project_id)
-    # Approving is `design_change.approve`, which an office grants to whichever
-    # role reviews design work. The discipline boundary is unchanged, and now
-    # reads the configurable assignment rather than one enum value.
     if not has_permission(db, current_user, "design_change.approve", change.project_id):
         raise HTTPException(status_code=403, detail="You are not authorized to approve design changes")
     relevant = {change.source_discipline, *(item.discipline for item in change.affected_disciplines)}

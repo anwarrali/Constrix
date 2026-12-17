@@ -10,8 +10,6 @@ class SessionState {
   const SessionState({required this.status, this.user, this.error});
   final SessionStatus status;
   final User? user;
-  /// The failure that ended the last sign-in attempt, kept as the exception
-  /// rather than a rendered sentence so the screen can translate it.
   final Object? error;
 }
 
@@ -60,8 +58,6 @@ class SessionManager extends StateNotifier<SessionState> {
     try {
       await _repository.logout();
     } finally {
-      // Logging out locally must not depend on the server being reachable.
-      // This also lets the router leave authenticated screens immediately.
       state = const SessionState(status: SessionStatus.unauthenticated);
     }
   }

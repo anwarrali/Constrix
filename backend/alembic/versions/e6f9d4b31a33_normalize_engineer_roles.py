@@ -1,8 +1,3 @@
-"""normalize legacy engineer roles
-
-Revision ID: e6f9d4b31a33
-Revises: d5e8c3a20f22
-"""
 from alembic import op
 
 revision = "e6f9d4b31a33"

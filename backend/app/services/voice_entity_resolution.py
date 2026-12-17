@@ -1,24 +1,3 @@
-"""Turning what somebody *said* into the thing they meant.
-
-An engineer says "المهمة تبعت المخططات", "صاحب المشروع", "الأسبوع الجاي",
-"أولوية خطر", "مشكلة المواد". None of those is an identifier, a date, or an
-enum value, and every one of them has to become exactly that before any
-operation can run.
-
-The rule for all of it: **resolve against what the project actually contains,
-never against what the model believes.** Tasks and issues are matched inside
-the list the speaker is already authorized to see; people are matched inside
-the project's own team; dates are computed by `voice_dates`; priorities and
-issue states are matched against the platform's own enums. A model-supplied
-identifier is only ever *checked*, never trusted — which is what keeps a
-hallucinated UUID from reaching a database.
-
-Ambiguity is a result. Two people called Ahmad, two issues about materials, a
-weekday that could be today or next week: each of those returns "more than one
-fits" and the caller asks. Nothing here guesses when the cost of guessing is a
-wrong task, a wrong person, or a wrong date.
-"""
-
 from __future__ import annotations
 
 import re
@@ -40,21 +19,11 @@ from app.services.voice_task_matcher import (
     task_position,
 )
 
-#: Below this an issue is not plausibly the one that was meant.
 ISSUE_MATCH_THRESHOLD = 0.34
 
 
 @dataclass(frozen=True)
 class Person:
-    """One project member, reduced to what resolution and display need.
-
-    `role` describes the person's part in this project as space-separated
-    words — `project_manager`, `owner`, `contractor`, `consultant`, plus their
-    office and project role codes — which is what spoken role words are
-    matched against. It is derived from the project and the configurable roles
-    (`part_in_project`), never from the retired enum.
-    """
-
     user_id: UUID
     name: str
     role: str
@@ -64,11 +33,6 @@ class Person:
 
 
 def project_people(db: Session, *, project_id, exclude_user_id=None) -> list[Person]:
-    """Everyone active on this project, other than the speaker.
-
-    The team list is the whole universe of resolvable people: a name that does
-    not appear here cannot be resolved, and that refusal is the point.
-    """
     members = db.query(ProjectMember).filter(
         ProjectMember.project_id == project_id,
         ProjectMember.is_active == True,  # noqa: E712
@@ -98,13 +62,6 @@ def _reviewer_ids(db: Session, project_id) -> set:
 
 
 def part_in_project(db: Session, project, member: ProjectMember, person: User, reviewers: set) -> str:
-    """The words that name this person's part in the project.
-
-    The project's own client and manager are read off the project; an outside
-    participant from their party; a reviewer from the project's reviewer
-    assignments; and the office and project role codes are appended, so an
-    office's "Resident Engineer" still answers to "المهندس".
-    """
     words: list[str] = []
     if project is not None and person.id == project.project_manager_id:
         words.append("project_manager")
@@ -126,12 +83,6 @@ def part_in_project(db: Session, project, member: ProjectMember, person: User, r
 
 
 def project_owner(db: Session, project_id) -> Person | None:
-    """The project's owner, resolved from the project itself.
-
-    "ابعت لصاحب المشروع" needs no clarification and never should: the project
-    knows who its owner is, and asking would be the assistant pretending not
-    to.
-    """
     project = db.get(Project, project_id)
     if not project or not project.owner_id:
         return None
@@ -141,27 +92,16 @@ def project_owner(db: Session, project_id) -> Person | None:
     return Person(person.id, person.full_name or "", "owner")
 
 
-#: Spoken ways of naming somebody by their part in the project rather than by
-#: name. Substring-matched, because Arabic attaches the article and
-#: prepositions directly: "للاستشاري" is one word.
 _ROLE_WORDS: dict[str, tuple[str, ...]] = {
     "owner": ("مالك", "صاحب المشروع", "صاحب المشرو", "owner", "client"),
     "project_manager": ("مدير", "manager", "pm"),
     "engineer": ("مهندس", "engineer"),
-    # No "worker" entry. It matched `role in person.role` against the project's
-    # participants, and there are none — so it could only ever have shadowed a
-    # better match for an utterance that happened to contain "عامل".
     "consultant": ("استشار", "consultant", "reviewer"),
     "contractor": ("مقاول", "contractor"),
 }
 
 
 def match_people(spoken: str, people: list[Person]) -> list[Person]:
-    """The people an utterance names — by identifier, by name, or by role.
-
-    Returning several is a real outcome: "ابعت لأحمد" on a project with two
-    Ahmads is a question, not a coin toss.
-    """
     text = normalize(spoken)
     if not text:
         return []
@@ -178,9 +118,6 @@ def match_people(spoken: str, people: list[Person]) -> list[Person]:
     ]
     best = max((score for _, score in scored), default=0)
     if best:
-        # Only the closest matches. Saying a full name should not return
-        # everybody who shares a first name with them — but two people who
-        # match equally well still both come back, because that is a question.
         return [person for person, score in scored if score == best]
     for role, words in _ROLE_WORDS.items():
         if any(word in text for word in words):
@@ -191,17 +128,6 @@ def match_people(spoken: str, people: list[Person]) -> list[Person]:
 
 
 def _name_overlap(spoken_tokens: list[str], text: str, person: Person) -> int:
-    """How much of this person's name the utterance contains.
-
-    Arabic attaches prepositions to the following word, so "ابعت لأحمد" carries
-    the name as "لاحمد" — one token, no space, and invisible to an exact
-    comparison. A spoken token therefore counts when it *ends with* a name
-    token, which is what a leading clitic looks like after normalization.
-
-    Counting rather than answering yes/no is what lets a full name beat a
-    shared first name: "أحمد خليل" scores two against that person and one
-    against every other Ahmad on the project.
-    """
     normalized = normalize(person.name)
     if not normalized:
         return 0
@@ -217,8 +143,6 @@ def _name_overlap(spoken_tokens: list[str], text: str, person: Person) -> int:
     return matched
 
 
-#: Words that follow the same prepositions a name does but are not people.
-#: Compared after normalization, so "المهمة" and "مهمه" are the same entry.
 _NOT_A_PERSON: frozenset[str] = frozenset({
     "مهمه", "المهمه", "مهام", "المهام", "مشروع", "المشروع", "تقرير", "التقرير",
     "مشكله", "المشكله", "موقع", "الموقع", "شغل", "الشغل", "عمل", "العمل",
@@ -227,39 +151,17 @@ _NOT_A_PERSON: frozenset[str] = frozenset({
     "كل", "الكل", "هاي", "هذا", "هذه", "هيك", "حتى", "لانه", "لان",
 })
 
-#: Arabic function words that begin with the same ل- the name clitic does.
-#: "لازم" is not "ازم", and without this list every "لازم نخلص الشغل" would
-#: produce a sentence about a person nobody mentioned. Compared whole, after
-#: normalization.
 _LAM_WORDS: frozenset[str] = frozenset({
     "لازم", "لسه", "لسا", "لهيك", "لحتى", "لحد", "لكن", "لكنه", "لما", "لو",
     "لانه", "لان", "لغايه", "لعند", "لوحده", "للاسف", "لهلا", "ليش", "لهذا",
 })
 
-#: Only Arabic letters or a Latin word. A number, a percent sign or a date is
-#: never a person, and letting one through would put "19" in a sentence saying
-#: it could not be found.
 _NAME_TOKEN = re.compile(r"^(?:[ء-ي]{3,}|[A-Za-z]{2,})$")
 
-#: How many words of a spoken name to keep. "نور علي" is two; anything longer
-#: is the rest of the sentence.
 _MAX_NAME_WORDS = 2
 
 
 def named_person_reference(spoken: str | None) -> str | None:
-    """The words the speaker used to name somebody, when they named one.
-
-    Exists for one sentence: *"ما لقيت مستخدم باسم أحمد ضمن أعضاء المشروع."*
-    When a name resolves to nobody, the assistant has to say **which** name it
-    could not find — "who should be responsible for it?" is a question the
-    engineer has already answered, and asking it again reads as not listening.
-
-    Deliberately conservative. It reads a name only where Arabic and English
-    both mark one — the attached ل- clitic, or "to"/"for" — and refuses
-    anything that is plainly not a person. Returning None is a normal outcome,
-    and the caller falls back to wording that names no name rather than
-    inventing one.
-    """
     if not spoken:
         return None
     tokens = [token for token in re.split(r"[\s،,.؟?!:؛;]+", spoken.strip()) if token]
@@ -294,19 +196,6 @@ def named_person_reference(spoken: str | None) -> str | None:
 
 
 def assignable_people(db: Session, *, project_id) -> list[Person]:
-    """Project members who may actually hold a task.
-
-    Not the same list as `project_people`, and the difference is a real bug it
-    fixes: assignment used to resolve a spoken name against *every* member,
-    including the owner and anybody whose project role cannot carry work. The
-    name resolved, the draft reached the review card looking correct, and
-    execution failed at the tasks API with "every assignee must be an active
-    Engineer, Worker, Consultant, or assigned Project Manager" — a rule the
-    assistant could have applied before ever proposing it.
-
-    The eligibility rule is `task_assignment.assignee_refusal`, the one the
-    tasks API applies, so the two lists cannot drift.
-    """
     from app.services.task_assignment import assignee_refusal
 
     members = db.query(ProjectMember).filter(
@@ -335,23 +224,16 @@ def resolve_recipients(
     spoken: str,
     include_owner: bool = True,
 ) -> list[Person]:
-    """Who a message is for, from the words around it."""
     people = project_people(db, project_id=project_id, exclude_user_id=speaker_id)
     owner = project_owner(db, project_id) if include_owner else None
     if owner is not None and owner.user_id != speaker_id and any(
         word in normalize(spoken) for word in _ROLE_WORDS["owner"]
     ):
-        # The project has exactly one owner of record. Several people may carry
-        # an owner *role* on the team, and asking "which owner?" when the
-        # project itself knows the answer is the assistant being pedantic about
-        # something nobody is confused by.
         return [owner]
     if owner is not None and owner.user_id != speaker_id:
         if not any(person.user_id == owner.user_id for person in people):
             people = [*people, owner]
         elif any(word in normalize(spoken) for word in _ROLE_WORDS["owner"]):
-            # The owner may sit in the team list under a different project
-            # role; the spoken word "المالك" should still find them.
             people = [
                 Person(person.user_id, person.name, "owner")
                 if person.user_id == owner.user_id else person
@@ -360,14 +242,7 @@ def resolve_recipients(
     return match_people(spoken, people)
 
 
-
 def authorized_issues(db: Session, *, project_id, limit: int = 50) -> list[Issue]:
-    """Open-first issues on this project, newest first.
-
-    Scoped by project only, mirroring the issues API, which lets any project
-    member read the project's issues. The *write* path is still governed by
-    `app.api.issues.update_issue`, which decides who may change what.
-    """
     return db.query(Issue).filter(
         Issue.project_id == project_id
     ).order_by(
@@ -393,13 +268,6 @@ class IssueMatch:
 
 
 def rank_issues(spoken: str | None, issues: list[Issue]) -> list[IssueMatch]:
-    """Issues ordered by how well they fit what was said.
-
-    Word overlap rather than the task scorer: an issue's text is a sentence
-    somebody typed ("المواد الكهربائية ما وصلت"), not a coded task name, so
-    concepts and level numbers have nothing to work on and shared words are the
-    honest signal.
-    """
     text = normalize(spoken)
     spoken_tokens = {token for token in text.split() if len(token) > 2}
     ranked: list[IssueMatch] = []
@@ -419,11 +287,6 @@ def rank_issues(spoken: str | None, issues: list[Issue]) -> list[IssueMatch]:
 def match_issue(
     spoken: str | None, issues: list[Issue]
 ) -> tuple[UUID | None, list[IssueMatch]]:
-    """One issue, or the shortlist to ask about.
-
-    A positional reference ("المشكلة الثانية") indexes the same list the
-    engineer was just shown, exactly as it does for tasks.
-    """
     if not issues:
         return None, []
     position = task_position(spoken)
@@ -439,11 +302,8 @@ def match_issue(
     return None, (plausible or ranked)[:MAX_CANDIDATES]
 
 
-
 @dataclass(frozen=True)
 class ResolvedDate:
-    """A spoken date, resolved or not."""
-
     value: date | None
     spoken: str
     options: tuple[date, ...] = ()
@@ -456,14 +316,6 @@ class ResolvedDate:
 def resolve_date_field(
     value: str | None, *, fallback_text: str | None = None, today: date | None = None
 ) -> ResolvedDate | None:
-    """Read a payload date field, which arrives as whatever the speaker said.
-
-    The model is told to pass the words through untouched, so this accepts both
-    an already-ISO value (a corrected draft, or a client that sent a real date)
-    and a phrase like "الأسبوع الجاي". When the field itself says nothing, the
-    whole utterance is tried — people say "خلّي المهمة السادسة الأسبوع الجاي"
-    without repeating the date into a field.
-    """
     from app.services.voice_dates import resolve_spoken_date
 
     raw = (value or "").strip()

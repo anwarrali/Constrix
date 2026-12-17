@@ -75,7 +75,6 @@ Assert ($dashboard.milestoneTotal -ge 1 -and $dashboard.milestoneCompleted -ge 1
 
 $message = Send Post "/messages" @{ projectId=$project.id; receiverId=$engineer.id; content="Please review tomorrow's site plan." } $pm
 Assert (-not $message.isRead -and $message.sender.fullName) "Message send response failed"
-# The API must never expose conversations outside the authenticated user's sender/receiver scope.
 $conversation = Get "/messages?project_id=$($project.id)&participant_id=$((Get '/auth/me' $pm).id)" $engineerToken
 Assert ($conversation.items.id -contains $message.id) "Receiver conversation did not contain the message"
 $read = Send Put "/messages/$($message.id)/read" @{} $engineerToken

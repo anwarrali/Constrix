@@ -10,10 +10,6 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 SIGNATURE_VERIFIED_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".xls", ".xlsx",
     ".webp", ".wav", ".ogg", ".m4a", ".mp3", ".dwg", ".ifc",
-    # Added with the unified ingestion pipeline. Both are signature-checked
-    # below: `.zip` must start with the ZIP local-file-header magic, and `.dxf`
-    # must be either the binary DXF sentinel or readable text, which is what an
-    # ASCII DXF is. Neither is accepted on its extension alone.
     ".zip", ".dxf",
 }
 
@@ -55,17 +51,6 @@ UPLOAD_RULES = {
     "ifc": {
         ".ifc": {"application/x-step", "application/step", "text/plain", "application/octet-stream"},
     },
-    # The unified ingestion pipeline. It is the union of what the platform
-    # already accepts across `documents` and `ifc`, plus the two things a
-    # design delivery actually arrives as and no existing category allowed:
-    # a ZIP package and a DXF drawing. Deliberately a separate entry rather
-    # than a widening of `documents` — nothing that uploads a document today
-    # should start accepting archives because ingestion needed to.
-    #
-    # `application/octet-stream` appears throughout because browsers and
-    # site-office clients send it for anything they do not recognise. It is
-    # never accepted on its own: every extension listed here is in
-    # SIGNATURE_VERIFIED_EXTENSIONS, so the magic bytes still have to agree.
     "ingest": {
         ".pdf": {"application/pdf", "application/octet-stream"},
         ".doc": {"application/msword", "application/octet-stream"},
@@ -85,10 +70,6 @@ UPLOAD_RULES = {
 }
 
 
-#: Which detected format satisfies a claimed extension. Several extensions map
-#: to the same container format on purpose — a .docx and an .xlsx are both ZIP
-#: archives and magic bytes cannot separate them, so the extension is accepted
-#: as the discriminator here exactly as it always was.
 EXTENSION_FORMATS: dict[str, set[str]] = {
     ".jpg": {"JPEG"}, ".jpeg": {"JPEG"}, ".png": {"PNG"}, ".pdf": {"PDF"},
     ".docx": {"DOCX", "ZIP_CONTAINER"}, ".xlsx": {"XLSX", "ZIP_CONTAINER"},
@@ -97,29 +78,12 @@ EXTENSION_FORMATS: dict[str, set[str]] = {
     ".m4a": {"M4A", "MP4_CONTAINER"}, ".mp4": {"MP4", "MP4_CONTAINER"},
     ".webm": {"WEBM"}, ".mpeg": {"MP3"}, ".mpga": {"MP3"}, ".mp3": {"MP3"},
     ".dwg": {"DWG"}, ".ifc": {"IFC"},
-    # A plain `.zip` must be a ZIP container and nothing else. It is
-    # deliberately *not* allowed to be DOCX or XLSX: those have their own
-    # extensions, and letting a `.zip` resolve to an Office format would let a
-    # package upload smuggle in a file the archive walker would then not open.
     ".zip": {"ZIP_CONTAINER"},
-    # A DXF is either the binary form, which has a sentinel, or an ASCII text
-    # file, which by definition has no signature. TEXT is therefore accepted
-    # here for the same reason `.txt` is accepted on its name.
     ".dxf": {"DXF", "TEXT"},
 }
 
 
 def _matches_signature(extension: str, content: bytes) -> bool:
-    """Does the content match the extension it claims to be?
-
-    The magic-byte knowledge lives in `file_intelligence.FORMAT_SIGNATURES`, so
-    the upload gate and the classifier can never end up disagreeing about the
-    same bytes. This function still answers only the security question: is this
-    file allowed to call itself `.pdf`?
-
-    `.txt` has no signature — any byte sequence is arguably text — so it stays
-    the one extension accepted on its name alone, as before.
-    """
     if extension == ".txt":
         return True
     allowed = EXTENSION_FORMATS.get(extension)
@@ -167,12 +131,6 @@ async def save_upload(file: UploadFile, category: str) -> tuple[str, int]:
 
 
 def _private_size_limit(category: str) -> int:
-    """The byte ceiling for one private-storage category.
-
-    A table rather than the inline conditional it replaces, because there are
-    now three answers instead of two and a third `if` on that line would be the
-    point at which nobody can see what the limits are.
-    """
     if category == "ifc":
         return settings.IFC_MAX_FILE_MB * 1024 * 1024
     if category == "ingest":

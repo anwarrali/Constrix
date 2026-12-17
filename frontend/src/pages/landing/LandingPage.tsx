@@ -48,12 +48,6 @@ import { ROUTES } from "../../utils/constants";
 import { ConstrixLogo } from "../../components/brand/ConstrixLogo";
 import "./landing.css";
 
-/**
- * Every string on this page comes from the catalogue under `landing.*`, so the
- * marketing copy switches with the rest of the application rather than staying
- * English behind an Arabic shell. Lists are stored as arrays and read with
- * `returnObjects`, which keeps the copy editable in one place per language.
- */
 const useCopy = () => {
   const { t } = useTranslation();
   const list = (key: string) =>
@@ -70,9 +64,6 @@ type IconCardProps = {
   className?: string;
 };
 
-/* Tones map onto the product's semantic state ramp rather than onto an
-   arbitrary set of Tailwind hues, so a colour means the same thing on the
-   landing page as it does inside the application. */
 const toneClasses = {
   navy: "bg-primary/10 text-primary",
   amber: "bg-accent/10 text-accent",
@@ -134,7 +125,6 @@ const FlowArrow = ({
 }) => (
   <div className={`flow-arrow ${vertical ? "flow-arrow-vertical" : ""}`}>
     {label && <span>{label}</span>}
-    {/* The arrow points along the reading direction. */}
     {vertical ? (
       <ArrowDown size={19} />
     ) : (
@@ -1214,8 +1204,6 @@ export const LandingPage = () => {
         <div className="blueprint-grid" />
         <div className="landing-container relative">
           <div className="hero-copy">
-            {/* The brand stated once, at full strength, before the argument
-                begins. Everything below it is the existing messaging. */}
             <div className="mb-7 flex justify-center">
               <ConstrixLogo variant="full" size={46} inverted />
             </div>
@@ -1298,7 +1286,6 @@ export const LandingPage = () => {
           </div>
         </div>
       </section>
-      {/* §23 order: problem → workflow → features → AI → roles → BIM → mobile → accountability → CTA */}
       <ProblemValue />
       <TaskLifecycle />
       <DependencyFlow />

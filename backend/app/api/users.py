@@ -81,11 +81,6 @@ def search_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Search existing company users by name or email (for assigning to projects)."""
-    # This search exists to staff projects, so it follows the permission that
-    # staffs them. `project.manage_members` is project-scoped; asked without a
-    # project it answers "could this person manage a team anywhere", which is
-    # the right question for a directory lookup that precedes choosing one.
     if not (
         has_permission(db, current_user, "project.manage_members")
         or has_permission(db, current_user, "platform.manage_users")
@@ -101,11 +96,6 @@ def search_users(
     if role_id:
         query = query.filter(User.org_role_id == role_id)
     else:
-        # Everybody an office may staff onto a project, by the same predicate
-        # the candidate list and the assignment endpoint use. It used to narrow
-        # to two retired enum values, and only when the *searcher* happened to
-        # be a PROJECT_MANAGER — so the same query returned different people
-        # depending on a job title.
         query = query.filter(rbac.staffable_filter(db))
 
     return query.limit(20).all()
@@ -117,14 +107,6 @@ def eligible_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Who may be named a project's client or manager, decided by the server.
-
-    `purpose` is `project_owner` or `project_manager`. The project forms used
-    to filter the user list by the retired enum (`role === "owner"`), which a
-    role an office created could never satisfy; the same rules the project
-    endpoints enforce (`can_be_project_client`, `can_run_project`) now answer
-    here too, so the picker and the endpoint cannot disagree.
-    """
     if not (
         has_permission(db, current_user, "platform.create_project")
         or has_permission(db, current_user, "project.edit")
@@ -142,14 +124,6 @@ def eligible_users(
 
 
 def _requested_org_role(db: Session, role_id: uuid.UUID) -> Role:
-    """The office role this request names, or a 400 explaining why not.
-
-    Three refusals, and each one is a rule the office cannot configure around:
-    the role has to exist and be active, it has to belong to this office (or be
-    a shared template), and it has to be one accounts may be created under at
-    all — which excludes an archived role, such as the field-staff role that
-    retired worker accounts sit on.
-    """
     office = rbac.ensure_tenant_organization(db)
     role = db.get(Role, role_id)
     if role is None or not role.is_active:
@@ -165,11 +139,6 @@ def _requested_org_role(db: Session, role_id: uuid.UUID) -> Role:
 
 
 def _requested_disciplines(db: Session, discipline_ids: list[uuid.UUID]) -> list[uuid.UUID]:
-    """Validate the disciplines a request asks for, preserving their order.
-
-    Order matters only because the first is recorded as primary — the one
-    shown when a single discipline has to be named. It carries no authority.
-    """
     if not discipline_ids:
         return []
     office = rbac.ensure_tenant_organization(db)
@@ -198,12 +167,6 @@ def create_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Create an active account under one of the office's configured roles.
-
-    Gated on `platform.manage_users`, a permission the office administers. The
-    role decides the account's authority; refusing an archived role is an
-    invariant in `create_provisioned_user`, not a permission.
-    """
     require(db, current_user, "platform.manage_users")
 
     org_role = _requested_org_role(db, user_data.org_role_id)
@@ -240,21 +203,6 @@ def create_user(
                           "direct_account": True})
     db.commit()
     return response
-
-
-# `POST /users/engineers` and `POST /users/owners` stood here and are gone.
-#
-# Each hardcoded one legacy identity — `UserRole.ENGINEER`, `UserRole.OWNER` —
-# as the whole of what an account could be, which is exactly the shape a
-# configurable office cannot use: there is no endpoint to add for "Surveyor"
-# or "BIM Engineer" without adding one per job title forever. `POST /users`
-# takes `orgRoleId` and `disciplineIds` and covers all of them, including roles
-# an office invents after this release.
-#
-# Removed rather than deprecated because nothing called them: neither the web
-# client nor the Flutter app references either path, so there is no build in
-# the field that breaks. A deprecated alias would have been compatibility for
-# a caller that does not exist.
 
 
 @router.get("/profile", response_model=UserOut)
@@ -317,17 +265,6 @@ def change_password(
     if not verify_password(data.current_password, current_user.hashed_password):
         raise HTTPException(status_code=400, detail="Incorrect current password")
 
-    # Knowing the current password proves the session is not merely open; a
-    # code sent out-of-band proves the account's inbox is still controlled by
-    # its owner. A stolen session satisfies the first and not the second.
-    #
-    # The forced first-login change is exempt: the user has not signed in
-    # normally yet, may be acting on a temporary password from that same
-    # inbox, and blocking them here would lock them out of the platform
-    # entirely. `must_change_password` is already gated to this one endpoint
-    # by `get_current_user`.
-    # Captured before the flag is cleared below, so the audit records which
-    # path actually ran rather than always reporting the post-change state.
     forced_first_change = current_user.must_change_password
     if not forced_first_change:
         require_step_up(db, current_user, "security.change_password")
@@ -338,8 +275,6 @@ def change_password(
         current_user.invitation_accepted = True
     if current_user.status == UserStatus.PENDING:
         current_user.status = UserStatus.ACTIVE
-    # A password change had no audit record at all before this — one of the
-    # gaps the security audit turned up.
     record_audit(db, actor_id=current_user.id, action="password_changed",
                  entity_type="user", entity_id=current_user.id,
                  details={"stepUp": not forced_first_change,
@@ -366,9 +301,6 @@ def get_user_by_id(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Was `can_manage_all_users(current_user.role)`. `platform.manage_users`
-    # is the catalogue code for administering other people's accounts, and
-    # resolves identically for every account in the database.
     if not has_permission(db, current_user, "platform.manage_users") and current_user.id != user_id:
         raise HTTPException(status_code=403, detail="Not authorized to view this user")
 
@@ -411,10 +343,6 @@ def update_user_by_admin(
                 raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
             user.status = update_data.status
 
-        # Changing somebody's office role changes what they may do, so it takes
-        # the step-up challenge. `assign_org_role` moves `is_internal`
-        # with it, which is what keeps an account from being reclassified
-        # internal/external by half.
         if update_data.org_role_id is not None and update_data.org_role_id != user.org_role_id:
             org_role = _requested_org_role(db, update_data.org_role_id)
             require_step_up(db, current_user, "admin.change_user_role")
@@ -428,15 +356,12 @@ def update_user_by_admin(
                 organization_id=user.company_id or rbac.ensure_tenant_organization(db).id,
             )
         if update_data.discipline_ids is not None:
-            # An empty list clears them; omitting the field leaves them alone.
             wanted = _requested_disciplines(db, update_data.discipline_ids)
             rbac.set_user_disciplines(
                 db, user=user, discipline_ids=wanted,
                 primary_id=wanted[0] if wanted else None,
             )
 
-        # The engineering profile is updated when the request carries one, and
-        # never demanded.
         if update_data.engineer_profile:
             if user.engineer_profile:
                 user.engineer_profile.discipline = update_data.engineer_profile.discipline
@@ -479,9 +404,6 @@ def deactivate_user(
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == current_user.id:
         raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
-    # Locking someone out of the platform is high-impact and irreversible from
-    # their side, so it needs proof the administrator's session is genuinely
-    # theirs — not just that it is open.
     require_step_up(db, current_user, "admin.deactivate_user")
     user.status = UserStatus.INACTIVE
     record_audit(db, actor_id=current_user.id, action="deactivated", entity_type="user", entity_id=user.id)
@@ -516,7 +438,6 @@ def permanently_delete_user(
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == current_user.id:
         raise HTTPException(status_code=400, detail="You cannot permanently delete your own administrator account")
-    # The most destructive operation the platform exposes, and unrecoverable.
     require_step_up(db, current_user, "admin.delete_user")
 
     detachable_links = {
@@ -525,30 +446,6 @@ def permanently_delete_user(
         "projectMemberships": db.query(ProjectMember.id).filter(ProjectMember.user_id == user.id).count(),
         "taskAssignments": db.query(task_assignees.c.task_id).filter(task_assignees.c.user_id == user.id).count(),
     }
-    # Every one of these mirrors a real `ondelete="RESTRICT"` foreign key onto
-    # `users.id` — i.e. a row the database itself will never let this DELETE
-    # silently orphan or cascade away, because it is project history that has
-    # to survive the person who made it. This dict must stay a complete
-    # mirror of that set or `db.delete(user)` below throws a raw
-    # `IntegrityError` (or, before this fix, an unrelated `AttributeError` —
-    # `Message.receiver_id` doesn't exist on the current conversation-based
-    # messaging schema; only `sender_id` does) instead of the clean 409 this
-    # endpoint exists to give. `test_permanently_delete_user.py::
-    # test_every_restrict_foreign_key_to_users_has_a_blocker_check` pins
-    # completeness against the live schema so a new RESTRICT column added
-    # later fails a test instead of a delete request.
-    #
-    # Deliberately NOT checked here (each is `ondelete="SET NULL"` or
-    # `"CASCADE"` on `users.id`, so the database itself lets the delete
-    # through and either preserves the row with the actor blanked — audit_logs
-    # chief among them: the new "permanently_deleted" entry below is written
-    # before the delete and is never itself deleted, only older rows that
-    # named this user as actor lose that attribution — or removes a pure
-    # membership/association row that carries no content of its own):
-    # notifications, project_members, task_assignees, conversation_participants,
-    # engineer_profiles, user_permission_overrides, audit_logs.actor_id,
-    # projects.owner_id/project_manager_id, issues.assigned_to_id, and every
-    # other reviewed_by/approved_by/assigned_by attribution column.
     blockers = {
         "created tasks": db.query(Task.id).filter(Task.created_by_id == user.id).first(),
         "task comments": db.query(TaskComment.id).filter(TaskComment.author_id == user.id).first(),
@@ -574,14 +471,7 @@ def permanently_delete_user(
         "voice analyses": db.query(VoiceAnalysis.id).filter(VoiceAnalysis.user_id == user.id).first(),
         "voice execution logs": db.query(VoiceExecutionLog.id).filter(VoiceExecutionLog.actor_user_id == user.id).first(),
         "AI action history": db.query(AIActionVersion.id).filter(AIActionVersion.actor_user_id == user.id).first(),
-        # `ingested_files.uploaded_by_id` is RESTRICT for the same reason every
-        # other uploader column is: a file with no author is evidence nobody
-        # can account for. Note this covers package *members* too — they carry
-        # the uploader of the package they came out of.
         "ingested files": db.query(IngestedFile.id).filter(IngestedFile.uploaded_by_id == user.id).first(),
-        # `rag_index_jobs.requested_by_id` is RESTRICT for the same reason every
-        # other actor column is: a re-index run with no requester is a record
-        # nobody can account for.
         "RAG re-index runs": db.query(RagIndexJob.id).filter(RagIndexJob.requested_by_id == user.id).first(),
     }
     active_blockers = [label for label, found in blockers.items() if found]
@@ -616,8 +506,6 @@ def admin_reset_password(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    # Resetting someone else's password hands over their account, so it is
-    # gated on the administrator re-proving control of their own.
     require_step_up(db, current_user, "admin.reset_user_password")
     temporary_password = generate_temporary_password()
     user.hashed_password = hash_password(temporary_password)

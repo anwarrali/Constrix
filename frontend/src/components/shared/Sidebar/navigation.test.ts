@@ -1,9 +1,3 @@
-/**
- * The navigation model: which destinations a person is offered, and which one
- * is lit. The rail draws exactly this, so these cases are the menu each kind
- * of participant actually sees.
- */
-
 import { describe, expect, it } from "vitest";
 
 import { dashboardRoute, isItemActive, portfolioNavigation, projectNavigation, type NavGroup } from "./navigation";
@@ -14,8 +8,6 @@ const path = (module: string) => `/projects/${PROJECT}/${module}`;
 const holding = (...codes: string[]) => (code?: string) => !code || codes.includes(code);
 const ids = (groups: NavGroup[]) => groups.flatMap((group) => group.items.map((item) => item.id));
 
-// Default grants of the seeded role templates (see docs/RBAC). The model never
-// sees these names — only the permission codes.
 const ADMIN = holding(
   "platform.manage_users", "platform.manage_permissions", "org.manage_roles", "client_portal.view",
   "project.manage_members", "task.view", "task.view_all", "task.review", "document.view", "schedule.view",
@@ -40,8 +32,6 @@ describe("portfolio navigation", () => {
     expect(ids(groups)).not.toContain("people");
   });
 
-  // QA 2026-10-22: an administrator on no project team was offered pages that
-  // gather project work and could only come back empty or refused.
   it("offers portfolio work pages only to somebody who works in a project", () => {
     const working = ids(portfolioNavigation(t, ADMIN, true, true));
     expect(working).toEqual(expect.arrayContaining(["tasks", "coordination", "documents", "messages", "executive"]));
@@ -49,13 +39,11 @@ describe("portfolio navigation", () => {
     for (const id of ["tasks", "coordination", "documents", "messages", "executive"]) {
       expect(administering).not.toContain(id);
     }
-    // Administration and the project registry stay.
     expect(administering).toEqual(expect.arrayContaining(["dashboard", "projects", "people", "teams", "permissions", "roles"]));
   });
 
   it("sends an external client's dashboard to the owner overview", () => {
     expect(dashboardRoute(CLIENT, false)).toBe("/owner-dashboard");
-    // …and does not list that overview a second time under administration.
     expect(ids(portfolioNavigation(t, CLIENT, false))).not.toContain("executive");
   });
 
@@ -68,8 +56,6 @@ describe("project navigation", () => {
   it("shows a contractor its work but not review, schedule or team management", () => {
     const visible = ids(projectNavigation(t, CONTRACTOR, path));
     expect(visible).toEqual(expect.arrayContaining(["my-work", "tasks", "issues", "documents", "ifc", "coordination"]));
-    // The overview is project-wide metrics (`task.view_all`); a contractor
-    // sees only its own work, and the overview's endpoint refuses it.
     expect(visible).not.toContain("overview");
     expect(visible).not.toContain("reviews");
     expect(visible).not.toContain("schedule");
@@ -82,7 +68,6 @@ describe("project navigation", () => {
     const ids = work.items.map((item) => item.id);
     expect(ids.indexOf("milestones")).toBe(ids.indexOf("tasks") + 1);
     expect(work.items.find((item) => item.id === "milestones")!.to).toBe(path("milestones"));
-    // The route is guarded by schedule.view; the entry follows the same rule.
     expect(ids).not.toContain(undefined);
     const contractorWork = projectNavigation(t, CONTRACTOR, path).flatMap((group) => group.items.map((item) => item.id));
     expect(contractorWork).not.toContain("milestones");
@@ -94,8 +79,6 @@ describe("project navigation", () => {
     expect(groups.map((group) => group.id)).not.toContain("documents");
   });
 
-  // QA pass 2026-10-17, defect 7: Agents used to follow task.view, so every
-  // engineer saw it. It is granted explicitly now; the route and API agree.
   it("offers Agents only to someone granted agents.view", () => {
     expect(ids(projectNavigation(t, holding("task.view", "ai.view_insights"), path))).not.toContain("agents");
     expect(ids(projectNavigation(t, CONTRACTOR, path))).not.toContain("agents");

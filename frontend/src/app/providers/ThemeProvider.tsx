@@ -3,8 +3,6 @@ import { useThemeStore } from "../store/theme.store";
 import { useDirection } from "../../hooks/useDirection";
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  // Runs app-wide so direction is correct on public and auth pages too, not
-  // only inside the authenticated dashboard shell.
   useDirection();
   const { theme, dir } = useThemeStore();
 

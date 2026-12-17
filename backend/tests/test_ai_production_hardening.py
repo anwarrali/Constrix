@@ -45,14 +45,6 @@ def test_project_manager_task_creation_proposal_is_strict_and_high_risk():
 
 
 def test_task_creation_proposal_without_a_title_becomes_a_question_not_an_error():
-    """An unsaid field is asked for, never rejected.
-
-    Rejecting it in the schema failed the entire structured parse, so one
-    missing word turned into "AI analysis is temporarily unavailable". The
-    proposal is accepted, reported as incomplete, and the rules engine refuses
-    to execute anything with an outstanding field — so nothing is lost but the
-    dead end.
-    """
     proposal = SuggestedAction(
         type=SuggestedActionType.CREATE_TASK,
         reason="Incomplete request",

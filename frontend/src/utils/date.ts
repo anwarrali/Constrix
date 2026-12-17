@@ -19,7 +19,6 @@ import {
 } from "./constants";
 import { inclusiveDurationDays } from "./scheduleDates";
 
-/** The locale the user chose, not the one the browser happens to be set to. */
 const activeLocale = (): Locale | undefined =>
   (i18n.resolvedLanguage || i18n.language || "en").startsWith("ar") ? ar : undefined;
 

@@ -1,22 +1,3 @@
-/// Voice action execution: identity, and telling the truth about the result.
-///
-/// These reproduce a real production failure. A contractor engineer recorded
-/// one note that produced two actions — `UPDATE_TASK_PROGRESS` and
-/// `SUBMIT_TASK_FOR_REVIEW`. The review action is the one that reaches the
-/// consultant. What actually happened:
-///
-///   * the review action's payload was written onto the progress draft,
-///   * the progress action was then rejected for carrying the *other*
-///     action's fields,
-///   * the review action was never selected, so the consultant was never
-///     notified,
-///   * and the app displayed a green "Action completed".
-///
-/// The cause was positional identity: the confirm call took an index into the
-/// model's `suggestedActions` and used it to subscript the server's
-/// `actionDrafts` — a different list, ordered by a column that is identical
-/// for every draft of one analysis and could therefore come back in a
-/// different order once a row had been rewritten.
 library;
 
 import 'package:construction_field/core/network/api_client.dart';
@@ -29,11 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Records every call and answers with canned analysis payloads.
-///
-/// Critically, it can return the draft list in a **different order** on each
-/// response — which is exactly what the real server did, and what no test
-/// previously exercised.
 class _FakeApi implements ApiClient {
   _FakeApi({
     required this.drafts,
@@ -113,7 +89,6 @@ Map<String, dynamic> _draft({
   'requiredEvidence': <String>[],
 };
 
-/// The exact pair of actions from the production failure.
 List<Map<String, dynamic>> _productionDrafts() => [
   _draft(
     id: 'draft-progress',
@@ -203,10 +178,6 @@ void main() {
     test(
       'a reordered draft list mid-flow cannot misroute a payload',
       () async {
-        // This is the production bug. The server returned the drafts in a
-        // different order after the first PUT, because they were ordered by a
-        // timestamp identical for both. Positional addressing then wrote the
-        // review payload onto the progress draft.
         final drafts = _productionDrafts();
         final api = _FakeApi(drafts: drafts, reverseAfterFirstPut: true);
 
@@ -225,8 +196,6 @@ void main() {
           _analysisFrom(drafts),
         );
 
-        // The second PUT must still address the review draft even though the
-        // list it came back in was reversed.
         expect(api.putPaths[1], contains('draft-review'));
         expect(
           api.putBodies[1]['payload'],
@@ -251,8 +220,6 @@ void main() {
         _analysisFrom(drafts),
       );
 
-      // In the production failure the review draft was never selected and so
-      // was marked REMOVED — the consultant heard nothing.
       expect(api.confirmedDraftIds, ['draft-progress', 'draft-review']);
     });
 
@@ -283,7 +250,6 @@ void main() {
   });
 
   group('outcome semantics', () {
-    // Cases A-E from the brief.
     test('Case A — two valid actions both succeed', () {
       final results = [
         VoiceActionOutcome.fromJson(_result('UPDATE_TASK_PROGRESS', true)),
@@ -377,7 +343,6 @@ void main() {
       );
       final reason = outcome.reason(l10n)!;
       expect(reason, l10n.voiceOutcomeRejectedFields);
-      // Internal field names must not reach a site engineer.
       expect(reason, isNot(contains('recipientRoles')));
       expect(reason, isNot(contains('Unsupported')));
     });

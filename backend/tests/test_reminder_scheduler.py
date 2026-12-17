@@ -1,10 +1,3 @@
-"""Reminder scheduling: does it actually run, and does it stop spamming?
-
-The pure interval rules are covered in test_accountable_collaboration_policy.
-These tests cover the evaluation service and the scheduler tick against the real
-database, because "the model exists" is not evidence that reminders are sent.
-"""
-
 from datetime import datetime, time, timedelta, timezone
 from uuid import uuid4
 
@@ -49,11 +42,6 @@ def db():
 
 @pytest.fixture()
 def scenario(db):
-    """A project with an owner request that has been waiting well past its interval.
-
-    Committed rather than kept in a transaction because `evaluate_all_projects`
-    commits per project, and the scheduler tick opens its own session.
-    """
     suffix = uuid4().hex[:10]
     owner = with_office_role(db, User(full_name="Reminder Owner", email=f"owner-{suffix}@test.local",
                                       hashed_password="x", status=UserStatus.ACTIVE), "client_representative")
@@ -72,7 +60,6 @@ def scenario(db):
     )
     db.add(request)
     db.flush()
-    # Waiting since long before the CRITICAL first-reminder threshold.
     request.created_at = datetime.now(timezone.utc) - timedelta(days=3)
     db.commit()
     ids = {"project": project.id, "request": request.id, "owner": owner.id, "engineer": engineer.id}
@@ -138,7 +125,6 @@ def test_second_immediate_evaluation_does_not_duplicate_the_reminder(db, scenari
 def test_reminders_stop_at_the_configured_maximum(db, scenario):
     now = datetime.now(timezone.utc)
     for index in range(5):
-        # Each sweep is a full repeat interval later than the previous one.
         evaluate_project_reminders(db, scenario["project"].id, now=now + timedelta(hours=3 * index))
         db.flush()
     assert len(_reminders(db, scenario["request"].id)) == 3, "default maximum is 3 reminders"
@@ -192,7 +178,6 @@ def test_handled_request_is_no_longer_a_target(db, scenario):
 
 
 def test_read_is_not_treated_as_handled():
-    # READ deliberately stays actionable: only an answer or a resolution closes it.
     assert "READ" not in HANDLED_MESSAGE_STATUSES
     assert HANDLED_MESSAGE_STATUSES == ["RESPONDED", "RESOLVED"]
 
@@ -223,7 +208,6 @@ def test_scheduler_tick_runs_against_the_real_database_and_takes_the_lock():
 
 
 def test_a_second_worker_skips_the_sweep_while_the_lock_is_held():
-    """Two uvicorn workers must not dispatch the same reminder twice."""
     holder = engine.connect()
     try:
         assert holder.execute(
@@ -235,17 +219,10 @@ def test_a_second_worker_skips_the_sweep_while_the_lock_is_held():
         holder.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": scheduler.REMINDER_LOCK_KEY})
         holder.commit()
         holder.close()
-    # The lock must be free again once the other worker finishes.
     assert not scheduler.run_reminder_tick().get("skipped")
 
 
 def test_scheduler_status_reports_its_configuration():
-    """The exact key set, so adding one is a conscious act rather than drift.
-
-    `ragReaper` and `domainEvents` share this loop with separate cadences and
-    advisory locks. See
-    `services/rag/maintenance.py`.
-    """
     state = scheduler.status()
     assert set(state) == {
         "enabled", "intervalSeconds", "running", "lastRun", "ragReaper",
@@ -256,9 +233,6 @@ def test_scheduler_status_reports_its_configuration():
     reaper = state["ragReaper"]
     assert set(reaper) == {"enabled", "intervalMinutes", "staleAfterMinutes", "lastRun"}
     assert reaper["intervalMinutes"] >= 1
-    # The stale threshold must comfortably exceed a legitimate index, or the
-    # reaper starts seizing live runs — which is worse than leaving a stranded
-    # one a while longer.
     assert reaper["staleAfterMinutes"] >= 5
 
     events = state["domainEvents"]
@@ -272,8 +246,6 @@ def test_scheduler_status_reports_its_configuration():
 
 
 def test_the_reaper_holds_a_different_lock_from_the_reminder_sweep():
-    """Sharing a lock would let a slow reminder sweep on one worker stop the
-    reaper running on another."""
     assert scheduler.RAG_REAPER_LOCK_KEY != scheduler.REMINDER_LOCK_KEY
     assert scheduler.DOMAIN_EVENT_LOCK_KEY not in {
         scheduler.REMINDER_LOCK_KEY, scheduler.RAG_REAPER_LOCK_KEY,

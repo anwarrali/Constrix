@@ -86,7 +86,6 @@ export const getAvatarColor = (name: string): string => {
   return colors[Math.abs(hash) % colors.length];
 };
 
-/** "Senior Engineer · Civil": the office role's name, then the discipline. */
 export const formatAssigneeRole = (
   person: { orgRole?: { nameEn: string } | null; engineerProfile?: { discipline?: string } | null },
 ): string => {

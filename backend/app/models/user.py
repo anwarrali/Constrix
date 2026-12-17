@@ -1,11 +1,3 @@
-"""
-User accounts. What a person may do comes from their office role
-(`org_role_id` → `roles` → `role_permissions`); engineering discipline and the
-firm they work for are separate from authorization.
-
-Role-specific extra data lives in separate profile tables
-(EngineerProfile, ContractorProfile) to keep this table lean and normalized.
-"""
 import uuid
 
 from sqlalchemy import Boolean, ForeignKey, String
@@ -13,7 +5,6 @@ from sqlalchemy.dialects.postgresql import UUID, ENUM as PG_ENUM
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    #from app.models.company import Company
     from app.models.password_reset import PasswordResetToken
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,19 +38,10 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("companies.id"), nullable=True
     )
 
-    # --- Authorization -------------------------------------------------------
-    #: The office role this person holds — the source of every permission they
-    #: have. Required: an account cannot be written without one, so there is
-    #: no state in which somebody exists but nobody decided what they may do.
-    #: Set it with `rbac.apply_org_role`, which moves `is_internal` with it.
     org_role_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("roles.id", ondelete="RESTRICT"),
         nullable=False, index=True,
     )
-    #: Consulting-office staff, as opposed to somebody from a contractor,
-    #: subcontractor or the client. Follows the office role's
-    #: `is_internal_only`; denormalized because it is checked on nearly every
-    #: request.
     is_internal: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true", index=True,
     )
@@ -68,12 +50,6 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     notify_by_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notify_by_telegram: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    #: Read-only companions to `org_role_id` / `user_disciplines`, so a
-    #: response schema can render the configured model without every endpoint
-    #: assembling it by hand. Neither is a write path: roles are assigned
-    #: through `rbac.assign_org_role` and disciplines through
-    #: `rbac.set_user_disciplines`, which keep `is_internal` and the
-    #: organization membership in step.
     org_role: Mapped["Role | None"] = relationship(
         "Role", foreign_keys=[org_role_id], lazy="joined", viewonly=True,
     )
@@ -95,14 +71,6 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     owned_projects: Mapped[list["Project"]] = relationship(
         back_populates="owner", foreign_keys="Project.owner_id"
     )
-    # `project_members.user_id` is NOT NULL with `ondelete="CASCADE"` at the
-    # database level. Without `passive_deletes=True`, SQLAlchemy's
-    # unit-of-work does not trust that constraint: on `db.delete(user)` it
-    # loads this collection itself and tries to *nullify* `user_id` on each
-    # row first (the default ORM behaviour for a collection with no delete
-    # cascade), which fails with a NOT NULL violation before the DB's own
-    # CASCADE ever gets a chance to run. `passive_deletes=True` defers
-    # entirely to the database, which already does the right thing.
     project_memberships: Mapped[list["ProjectMember"]] = relationship(
         back_populates="user", foreign_keys="ProjectMember.user_id", passive_deletes=True
     )
@@ -110,8 +78,6 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         secondary="task_assignees", back_populates="assignees"
     )
     company: Mapped["Company | None"] = relationship(back_populates="users")
-    # Push delivery addresses. `passive_deletes` for the same reason as
-    # `project_memberships`: the FK already cascades in the database.
     device_tokens: Mapped[list["DeviceToken"]] = relationship(
         back_populates="user", passive_deletes=True
     )
@@ -122,8 +88,6 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class EngineerProfile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Extra fields specific to engineer-role users (any discipline)."""
-
     __tablename__ = "engineer_profiles"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -139,8 +103,6 @@ class EngineerProfile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     employee_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     can_act_as_project_manager: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
-    )  # only architect/civil normally true
+    )
 
     user: Mapped["User"] = relationship(back_populates="engineer_profile")
-
-

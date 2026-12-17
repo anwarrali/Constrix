@@ -1,17 +1,5 @@
-/**
- * Speak → see what was understood → confirm → it happens.
- *
- * The panel is a state machine with one rule that outranks every UX
- * consideration in it: **nothing mutates project data until the engineer has
- * seen the interpretation and pressed confirm.** Recording, transcription and
- * interpretation are all reversible and therefore automatic; the step after
- * them is not, and so it is manual, always, including when the system is
- * confident.
- *
- * Realtime is deliberately not re-implemented here. A confirmed update goes
- * through the ordinary backend services, which publish the ordinary events, so
- * every board already listening through `useRealtimeRefresh` updates itself.
- */
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,11 +26,8 @@ type Phase = "idle" | "recording" | "processing" | "review" | "executing" | "don
 
 interface Props {
   projectId: string;
-  /** Pre-selects a task when the panel is opened from one. */
   taskId?: string;
-  /** Called after a confirmed command finishes, so a host page can refetch. */
   onExecuted?: (command: VoiceCommand) => void;
-  /** Called once a recording has a transcript and structured interpretation. */
   onCommandReady?: (command: VoiceCommand) => void;
 }
 
@@ -58,7 +43,6 @@ const needsProgressCorrection = (draft: VoiceActionDraft) => {
   return Number.isFinite(proposed) && proposed < current && payload.correctionConfirmed !== true;
 };
 
-/** Human-readable field/value pairs for one interpreted action. */
 const payloadEntries = (draft: VoiceActionDraft): Array<[string, string]> =>
   Object.entries(payloadOf(draft) || {})
     .filter(([, value]) => value !== null && value !== undefined && value !== "")
@@ -89,7 +73,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
 
   useEffect(() => () => uploadRef.current?.abort(), []);
 
-  // Store only a pointer; authenticated server reads own the actual dialogue.
   useEffect(() => {
     let active = true;
     const id = sessionStorage.getItem(storageKey);
@@ -136,8 +119,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
       ),
     [clarifications],
   );
-  /* Any other open question about the draft — an issue's resolution note, a
-     status, a number — answered through `ClarificationAnswer`. */
   const otherClarificationFor = useCallback(
     (draft: VoiceActionDraft): VoiceClarification | undefined =>
       clarifications.find(
@@ -179,7 +160,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
 
   const send = useCallback(
     async (audio: Blob, filename: string, durationSeconds: number, captured: VoiceClientTiming) => {
-      // A new recording invalidates any interpretation still in flight.
       uploadRef.current?.abort();
       const controller = new AbortController();
       uploadRef.current = controller;
@@ -195,9 +175,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
             conversationId: command?.id,
             outputLanguage,
             durationSeconds,
-            // Derived from the recording itself, so a retry of the *same*
-            // audio is deduplicated by the server rather than interpreted and
-            // charged twice.
             idempotencyKey: recordingKeyRef.current,
             audio,
             filename,
@@ -206,10 +183,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
         );
         if (controller.signal.aborted) return;
         if (result.status === "FAILED") {
-          // The server stores a provider failure and answers 201 with the
-          // failed command. This used to be treated as success: the saved
-          // recording's retry was dropped and the review area showed nothing,
-          // which is the "voice stopped responding, no console error" report.
           const supportId = result.providerMetadata?.supportLogId as string | undefined;
           setRetryable({ blob: audio, filename, seconds: durationSeconds });
           setError(
@@ -230,8 +203,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
         setPhase("review");
       } catch (caught: unknown) {
         if (controller.signal.aborted) return;
-        // Hold the audio so a network failure costs the engineer a tap, not
-        // the whole spoken update.
         setRetryable({ blob: audio, filename, seconds: durationSeconds });
         setError(errorMessage(caught, t("voiceAssistant.processingFailed")));
         setPhase(command ? "review" : "idle");
@@ -282,9 +253,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
           ? await api.voice.answerClarification(command.id, clarification.id, selectedTaskId)
           : await api.voice.updateDraft(command.id, draft.id, {
               targetId: selectedTaskId,
-              // A correction acknowledgement applies to the old target only.
-              // The newly selected task is re-evaluated against its own live
-              // progress before confirmation.
               payload: { ...(payloadOf(draft) || {}), correctionConfirmed: false },
               selectedForExecution: true,
               rowVersion: command.rowVersion,
@@ -356,11 +324,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
       const executed = await api.voice.execute(confirmed.id, confirmed.rowVersion);
       setCommand(executed);
 
-      // Never claim success the backend did not report. A partially executed
-      // command has some actions rejected by validation or authorization, and
-      // saying "saved" there is the single most damaging lie this screen could
-      // tell an engineer who will not check. The success state is therefore
-      // derived from the results, not from the request having returned 200.
       const results = executed.actionResults || [];
       const failures = results.filter((item) => !item.success);
       if (results.length > 0 && failures.length === 0) {
@@ -368,8 +331,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
         toast.success(t("voiceAssistant.applied", { count: results.length }));
       } else {
         setPhase("review");
-        // The server's explanation, which names the rule that refused in the
-        // engineer's own language; its English `message` is for the log.
         const message =
           failures[0]?.userMessage || t("voiceAssistant.notApplied");
         setError(message);
@@ -386,8 +347,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
 
   const cancel = useCallback(async () => {
     if (command && ["READY_FOR_CONFIRMATION", "NEEDS_CLARIFICATION", "COMPLETED", "FAILED"].includes(command.status)) {
-      // Cancel server-side too, so an abandoned command cannot be confirmed
-      // later from another device.
       try { await api.voice.cancel(command.id); }
       catch (caught) { setError(errorMessage(caught, t("voiceAssistant.cancelFailed"))); return; }
     }
@@ -433,14 +392,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
     return parts.join(" · ");
   }, [command, t, timing]);
 
-  /* The server transcript is the only one shown once recording ends. The live
-     preview comes from the browser's own recogniser, which hears one language
-     at a time — it is set from the display language — so Arabic sentences
-     carrying English terms come out garbled in it. It used to stay on screen as
-     "the transcript" whenever the server's had not arrived (including after a
-     failure), which is why the website seemed to understand only the UI
-     language. The audio sent to the server is unaffected by any of this; the
-     server transcribes mixed Arabic-English speech without a language hint. */
   const livePreview = capture.state === "recording" ? capture.previewTranscript : "";
   const transcript = command?.rawTranscript || livePreview;
   const stored = command?.structuredResult?.answer;
@@ -499,8 +450,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
 
       <div className="flex flex-wrap items-center gap-3">
         {phase === "processing" ? (
-          // Never a dead end while the server works: the engineer can always
-          // walk away, and the recording stays available to retry.
           <Button variant="ghost" onClick={() => { uploadRef.current?.abort(); setPhase("idle"); }}>
             {t("voiceAssistant.cancel")}
           </Button>
@@ -558,7 +507,7 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
         </div>
       ) : null}
 
-      {error ? <p className="text-sm text-state-overdue" role="alert">{error}</p> : null}
+      {error ? <p className="text-sm text-state-overdue" role="alert">{localizeServerText(error, i18next.language)}</p> : null}
 
       {command && !["CANCELLED", "EXECUTED", "PARTIALLY_EXECUTED"].includes(command.status) ? (
         <fieldset disabled={replyBusy || phase === "processing" || phase === "executing" || phase === "recording"} className="space-y-3">
@@ -587,13 +536,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
 
       {phase === "review" || phase === "executing" || phase === "done" ? (
         <fieldset className="space-y-3" disabled={replyBusy}>
-          {/*
-            What the assistant said back, in the language it was spoken to.
-            This is the reply to a question ("المشروع منجز حوالي 45%…") and
-            also the one thing it still needs before it can propose anything
-            ("تمام، أي مهمة تقصد؟") — the same field either way, because to the
-            person listening they are both simply the answer.
-          */}
           {answer ? (
             <div
               className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
@@ -619,9 +561,6 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
             const needsTask = draft.missingFields.includes("target.taskId");
             const clarification = clarificationFor(draft);
             const otherQuestion = otherClarificationFor(draft);
-            // Only an action aimed at a task can have its task changed. An
-            // issue action is about an issue, and offering "choose another
-            // task" on it is what made a standalone issue look task-bound.
             const targetsTask = !draft.targetEntityType || draft.targetEntityType.toUpperCase() === "TASK";
             const needsCorrection = needsProgressCorrection(draft);
             return (

@@ -1,15 +1,3 @@
-"""Classification and validation, pinned without a database.
-
-These are the rules everything else in the pipeline is built on: what a file
-*is*, and whether it may be accepted at all. They are tested in isolation from
-storage, sessions and HTTP so that a failure here points at the rule rather
-than at the wiring around it — `test_ingestion_pipeline.py` covers the wiring.
-
-The security assertions in this file are the important ones. Every "unsupported
-type" and "content does not match its name" test corresponds to a way the
-platform could be persuaded to store something it does not think it is storing.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -29,7 +17,6 @@ ZIP = b"PK\x03\x04" + b"\x00" * 32
 OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 32
 DWG = b"AC1027" + b"\x00" * 32
 IFC = b"ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
-
 
 
 @pytest.mark.parametrize(
@@ -52,17 +39,11 @@ def test_every_supported_kind_lands_in_its_own_category(filename, head, expected
 
 
 def test_a_zip_named_as_an_office_document_is_never_walked_as_a_package():
-    """The distinction that keeps the archive walker away from a .docx.
-
-    Both are `PK\\x03\\x04`. If a .docx resolved to ZIP_PACKAGE, every Word
-    document would be expanded into its XML parts as separate project files.
-    """
     for name, expected in (("a.docx", FileCategory.DOCX), ("b.xlsx", FileCategory.XLSX)):
         assert classify_file(filename=name, head=ZIP).category is expected
 
 
 def test_the_bytes_beat_the_extension_when_they_disagree():
-    """A PDF called `.xlsx` is a PDF, and the disagreement is recorded."""
     result = classify_file(filename="quantities.xlsx", head=PDF)
     assert result.category is FileCategory.PDF
     assert result.detected_format == "PDF"
@@ -96,7 +77,6 @@ def test_a_drawing_format_implies_a_drawing_kind_whatever_it_is_named():
     assert result.document_kind == "DRAWING"
 
 
-
 def test_the_accepted_list_covers_what_a_design_delivery_actually_contains():
     accepted = set(accepted_extensions())
     assert {".pdf", ".docx", ".xlsx", ".dwg", ".dxf", ".ifc", ".zip"} <= accepted
@@ -115,7 +95,6 @@ def test_a_file_with_no_extension_is_refused():
 
 
 def test_renaming_an_executable_to_pdf_does_not_get_it_in():
-    """MIME/extension spoofing. The magic bytes are the authority."""
     with pytest.raises(IngestionRejected) as refusal:
         validate_bytes(filename="invoice.pdf", payload=b"MZ\x90\x00" + b"\x00" * 64)
     assert refusal.value.code == CONTENT_MISMATCH
@@ -140,7 +119,6 @@ def test_the_size_ceiling_follows_the_setting(monkeypatch):
 
 
 def test_a_text_file_is_accepted_on_its_name_because_it_has_no_signature():
-    """The one documented exception, unchanged from the existing upload gate."""
     assert validate_bytes(filename="site-notes.txt", payload=b"anything at all") == "TEXT"
 
 
@@ -148,7 +126,6 @@ def test_an_ascii_dxf_is_accepted_and_a_disguised_binary_is_not():
     assert validate_bytes(filename="plan.dxf", payload=b"0\nSECTION\n2\nHEADER\n") == "TEXT"
     with pytest.raises(IngestionRejected):
         validate_bytes(filename="plan.dxf", payload=PNG)
-
 
 
 @pytest.mark.parametrize(
@@ -170,7 +147,6 @@ def test_a_filename_can_never_become_a_path(raw, expected):
 
 
 def test_a_sanitised_name_is_never_empty():
-    """An empty name would produce a storage key ending in a separator."""
     for raw in ("...", "///", "\\\\"):
         assert sanitize_filename(raw)
 

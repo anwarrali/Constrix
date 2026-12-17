@@ -1,18 +1,3 @@
-"""IFC appears in the unified file view without the IFC engine being touched.
-
-Two properties matter here, and they pull in opposite directions:
-
-  * an IFC revision **must** show up in the project's file list, or "every file
-    on this project" is a lie;
-  * the ingestion layer **must not** become a second source of truth about IFC
-    processing state, because two copies of a status is how they drift.
-
-The resolution is derivation: one bookkeeping row, and a status read from the
-`IFCModelVersion` at process time. These tests pin the mapping, the
-idempotence, and — most importantly — that a bookkeeping failure can never take
-an IFC upload down with it.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -112,7 +97,6 @@ def make_version(db, world, *, status="READY", number=1, **overrides):
     return version
 
 
-
 def test_an_ifc_revision_becomes_a_file_in_the_unified_view(db, world):
     version = make_version(db, world)
     file = ifc_bridge.register_version(db, version)
@@ -121,7 +105,6 @@ def test_an_ifc_revision_becomes_a_file_in_the_unified_view(db, world):
     assert file.file_category == FileCategory.IFC.value
     assert file.source_entity_type == "IFC_MODEL_VERSION"
     assert file.source_entity_id == version.id
-    # The same storage object, not a copy: the IFC subsystem still owns it.
     assert file.storage_key == version.storage_key
     assert file.checksum_sha256 == version.file_hash
 
@@ -138,7 +121,6 @@ def test_registering_the_same_revision_twice_produces_one_row(db, world):
 
 
 def test_a_bookkeeping_failure_returns_none_rather_than_breaking_the_upload(db, world, monkeypatch):
-    """The property the IFC upload path depends on. See the module docstring."""
     version = make_version(db, world)
     monkeypatch.setattr(
         ifc_bridge.IngestedFile, "__init__",
@@ -148,19 +130,8 @@ def test_a_bookkeeping_failure_returns_none_rather_than_breaking_the_upload(db, 
 
 
 def test_a_database_level_failure_leaves_the_callers_transaction_usable(db, world):
-    """The reason the write sits in a SAVEPOINT.
-
-    Returning None is not enough on its own. A failed flush poisons the
-    session, so without `begin_nested` the *caller's* next statement — the
-    audit record and the commit in `upload_version` — would raise
-    `PendingRollbackError`, and the IFC upload this is meant to survive would
-    fail because of a bookkeeping row.
-    """
     version = make_version(db, world, number=1)
 
-    # An unrelated ingested file already occupying this version's storage key,
-    # so registering the version violates `uq_ingested_files_storage_key`. The
-    # idempotency lookup misses it, because it names no source entity.
     db.add(IngestedFile(
         project_id=world["project"].id, uploaded_by_id=world["manager"].id,
         original_filename="squatter.ifc", normalized_filename="squatter.ifc",
@@ -171,7 +142,6 @@ def test_a_database_level_failure_leaves_the_callers_transaction_usable(db, worl
 
     assert ifc_bridge.register_version(db, version) is None
 
-    # The proof: the session still works. Before the savepoint, this raised.
     db.add(IFCModelVersion(
         model_group_id=world["group"].id, project_id=world["project"].id,
         version_number=2, title="Rev 2", original_filename="after.ifc",
@@ -194,13 +164,10 @@ def test_a_backfill_registers_only_the_revisions_that_have_no_row(db, world):
     assert created == 2
     assert db.query(IngestedFile).filter(
         IngestedFile.project_id == world["project"].id).count() == 3
-    # Repeatable: running it again adds nothing.
     assert ifc_bridge.backfill_project(db, world["project"].id) == 0
 
 
-
 def test_the_status_map_covers_every_state_the_ifc_engine_can_be_in():
-    """A new IFC state must fail here, not produce a silently wrong status."""
     engine_states = set(VERSION_TRANSITIONS) | {
         target for targets in VERSION_TRANSITIONS.values() for target in targets
     }
@@ -276,7 +243,5 @@ def test_the_ifc_processor_prefers_the_engines_facts_when_a_version_exists(db, w
         ProcessorContext(db=db, file=file, storage=storage, depth=0)
     )
     assert outcome.status == state.READY
-    # The header says IFC2X3 and the engine says IFC4. The engine wins, because
-    # it comes from a full parse rather than a 64 KB read.
     assert outcome.metadata["details"]["ifcSchema"] == "IFC4"
     assert outcome.metadata["details"]["entityCount"] == 1200

@@ -14,21 +14,11 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import 'async_views.dart';
 
-/// What a person is doing when they send a record to a colleague.
-///
-/// All three run through the same authorized endpoint — the server is
-/// explicit that sharing an entity only ever writes a Message and never
-/// touches the entity's owner, assignee, status or verification state. The
-/// distinction is therefore **wording and intent**, and it matters: calling a
-/// consultation "Forward" tells a Consultant they now own a task they do not.
 enum ShareIntent {
-  /// Send this on to somebody else.
   forward,
 
-  /// Ask a colleague to advise. Nothing changes hands.
   askOpinion,
 
-  /// Send a copy into a conversation.
   share;
 
   String label(AppL10n l10n) => switch (this) {
@@ -56,15 +46,6 @@ enum ShareIntent {
   };
 }
 
-/// The actions a given kind of record offers, as specified by the product:
-///
-///   * Issue, Design Change — Forward and Ask for Opinion
-///   * Task — Ask for Opinion only (a task is never "forwarded"; reassignment
-///     is a different operation with different consequences)
-///   * Site Report, Document — Share
-///
-/// Formal verification of a site report by the Project Manager is a separate
-/// workflow and is deliberately not in this list.
 List<ShareIntent> intentsForEntity(String entityType) =>
     switch (entityType.toUpperCase()) {
       'ISSUE' || 'DESIGN_CHANGE' => const [
@@ -76,11 +57,6 @@ List<ShareIntent> intentsForEntity(String entityType) =>
       _ => const [],
     };
 
-/// Opens the contextual action sheet for a record.
-///
-/// A sheet rather than a row of buttons on every card: the brief is explicit
-/// that ten buttons per card is not the answer, and this keeps the list dense
-/// while still making the actions findable from the record itself.
 Future<void> showEntityActions({
   required BuildContext context,
   required String entityType,
@@ -149,11 +125,6 @@ Future<void> showEntityActions({
   );
 }
 
-/// Opens the recipient picker and performs the share/forward.
-///
-/// Exactly one of [entityType]/[entityId] and [messageId] is used: an entity
-/// goes through `POST /messages/share`, a message through
-/// `POST /messages/{id}/forward`.
 Future<void> showShareSheet({
   required BuildContext context,
   required ShareIntent intent,
@@ -178,7 +149,6 @@ Future<void> showShareSheet({
   );
 }
 
-/// The Forward action offered on a message in a conversation.
 Future<void> showForwardMessage({
   required BuildContext context,
   required ChatMessage message,
@@ -219,8 +189,6 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
   void initState() {
     super.initState();
     if (widget.intent == ShareIntent.askOpinion) {
-      // A consultation that arrives with no question is just a copy of a
-      // record. The prompt is editable; it only has to not be empty.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _note.text.isEmpty) {
           _note.text = context.l10n.shareOpinionPrefill;
@@ -327,8 +295,6 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
               .toList();
 
     return Padding(
-      // The keyboard inset is the sheet's own padding, so the note field and
-      // the send button stay above it instead of behind it.
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),

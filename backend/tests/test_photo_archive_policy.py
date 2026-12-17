@@ -44,16 +44,6 @@ class PhotoArchivePolicyTests(unittest.TestCase):
         self.assertTrue(category_belongs_to_project(None, "project-b", True))
 
     def test_05_archive_scope_and_tagging_are_not_decided_here(self):
-        """The role-name copies of both rules are gone, not relocated.
-
-        `archive_scope` and `human_tagging_allowed` answered "what may this
-        role see / tag" from a role name and had no production caller. The
-        shipped gates are `photo_archive._scope_archive` and
-        `field_submission_authorization.can_categorize_field_photo`, both of
-        which ask `has_permission`; they are covered against a real database in
-        test_photo_archive.py. Asserting their absence here is what stops the
-        role-name copy coming back.
-        """
         from app.services import photo_archive_policy
 
         self.assertFalse(hasattr(photo_archive_policy, "archive_scope"))

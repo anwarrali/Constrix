@@ -1,5 +1,3 @@
-"""Transaction, delivery, recovery and isolation contracts for the outbox."""
-
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -425,11 +423,6 @@ def test_queue_health_reports_counts_delay_duration_and_recovery(world):
     assert metrics["queueDelaySeconds"] == 0.0
 
 
-# ---------------------------------------------------------------------------
-# Agent delivery guarantees, ported from the Phase 2A job-runner tests when the
-# outbox worker replaced `agents.handle_event`. Same promises, new mechanism.
-# ---------------------------------------------------------------------------
-
 def _agents_delivery(db, event_id):
     db.expire_all()
     return db.query(DomainEventDelivery).filter_by(
@@ -462,7 +455,6 @@ def test_cooldown_defers_a_trailing_event_then_analyses_it(world, monkeypatch):
     second = _emit(db, world, key="second"); db.commit()
     _tick(db, "cooldown-2")
     deferred = _agents_delivery(db, second.id)
-    # Deferred, not acknowledged and not counted as a failed attempt.
     assert deferred.status == RETRY
     assert deferred.last_error_code == "DEFERRED_COOLDOWN"
     assert deferred.attempt_count == 0
@@ -512,7 +504,7 @@ def test_notification_failure_rolls_back_the_whole_agent_publication(world, monk
     monkeypatch.setattr(event_subscriber, "notify_for_findings", crash)
     _tick(db, "publish-1")
     assert _agents_delivery(db, event.id).status == RETRY
-    assert _agent_runs(db, event.id) == 0  # nothing half-published
+    assert _agent_runs(db, event.id) == 0
 
     monkeypatch.setattr(event_subscriber, "notify_for_findings", original)
     _make_due(db, _agents_delivery(db, event.id))

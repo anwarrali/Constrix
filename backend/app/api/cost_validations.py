@@ -10,9 +10,31 @@ from app.models.project import Project
 from app.schemas.cost_validation import CostValidationOut, CostValidationCreate, CostValidationReview
 from app.core.deps import get_current_user, user_has_project_access, accessible_project_ids
 from app.services.authorization import has_permission, require
-from app.models.enums import CostValidationStatus
+from app.models.enums import CostRiskLevel, CostValidationStatus
 
 router = APIRouter(prefix="/cost-validations", tags=["Cost Validations"])
+
+
+def variance_percentage(amount: float, baseline: float | None) -> float | None:
+    if not baseline:
+        return None
+    return round((float(amount) - float(baseline)) / float(baseline) * 100, 2)
+
+
+def risk_for_variance(variance: float | None) -> CostRiskLevel | None:
+    if variance is None:
+        return None
+    if variance <= 5:
+        return CostRiskLevel.LOW
+    if variance <= 15:
+        return CostRiskLevel.MEDIUM
+    if variance <= 30:
+        return CostRiskLevel.HIGH
+    return CostRiskLevel.CRITICAL
+
+
+def _counted(status: CostValidationStatus, certified) -> float:
+    return float(certified or 0) if status == CostValidationStatus.APPROVED else 0.0
 
 @router.get("", response_model=List[CostValidationOut])
 def list_cost_validations(
@@ -22,12 +44,6 @@ def list_cost_validations(
     current_user: User = Depends(get_current_user)
 ):
     query = db.query(CostValidation)
-    # "Works in every project" is `platform.work_in_all_projects` (QA-06B), which
-    # `accessible_project_ids` already answers by returning None. Reading the
-    # role instead meant two things went wrong: an administrator whose
-    # permission had been explicitly revoked still bypassed the filter, and a
-    # non-administrator who had been *granted* it got `None or []` — an empty
-    # list, so they saw nothing at all.
     accessible_ids = accessible_project_ids(db, current_user)
     if accessible_ids is not None:
         query = query.filter(CostValidation.project_id.in_(accessible_ids))
@@ -56,9 +72,6 @@ def get_cost_validation_by_id(
     val = db.query(CostValidation).filter(CostValidation.id == validation_id).first()
     if not val:
         raise HTTPException(status_code=404, detail="Cost validation request not found")
-    # Same project-membership rule as the sibling by-project listing above —
-    # a claim's UUID alone must not let an unrelated authenticated user read
-    # another project's cost/pricing data.
     if not user_has_project_access(db, current_user, val.project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     return val
@@ -72,10 +85,9 @@ def create_cost_validation(
     project = db.query(Project).filter(Project.id == val_data.project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    # Submitting a payment claim is project setup. `require` carries the
-    # project-access check that used to follow it separately.
     require(db, current_user, "project.edit", val_data.project_id)
         
+    variance = variance_percentage(val_data.requested_cost, val_data.planned_amount)
     new_val = CostValidation(
         project_id=val_data.project_id,
         requested_by_id=current_user.id,
@@ -84,9 +96,11 @@ def create_cost_validation(
         unit=val_data.unit,
         location=val_data.location,
         requested_cost=val_data.requested_cost,
+        planned_amount=val_data.planned_amount,
+        cost_variance_percentage=variance,
         market_price_min=None,
         market_price_max=None,
-        risk_level=None,
+        risk_level=risk_for_variance(variance),
         ai_suggestion=None,
         status=CostValidationStatus.PENDING
     )
@@ -107,27 +121,32 @@ def review_cost_validation(
     if not val:
         raise HTTPException(status_code=404, detail="Cost validation request not found")
         
-    # Certifying is `cost_validation.review` on this project, plus access to it.
     if not has_permission(
         db, current_user, "cost_validation.review", val.project_id
     ) or not user_has_project_access(db, current_user, val.project_id):
         raise HTTPException(status_code=403, detail="Only an assigned consultant can certify payment claims")
     if review_data.status == CostValidationStatus.APPROVED and review_data.certified_amount is None:
         raise HTTPException(status_code=400, detail="certifiedAmount is required when approving a claim")
+    if review_data.status == CostValidationStatus.PENDING:
+        raise HTTPException(status_code=400, detail="A review must approve, reject or ask for more information")
+
+    project = db.query(Project).filter(Project.id == val.project_id).with_for_update().first()
+    val = db.query(CostValidation).filter(CostValidation.id == validation_id).with_for_update().first()
+    before = _counted(val.status, val.certified_amount)
+
     val.status = review_data.status
     val.review_notes = review_data.review_notes
     val.reviewed_by_id = current_user.id
     val.certified_amount = review_data.certified_amount
-    if val.planned_amount:
-        val.cost_variance_percentage = ((float(val.certified_amount or 0) - float(val.planned_amount)) / float(val.planned_amount)) * 100
-    
-    # If approved, add to project spent budget
-    if review_data.status == CostValidationStatus.APPROVED:
-        project = db.query(Project).filter(Project.id == val.project_id).first()
-        if project:
-            current_spent = float(project.budget_spent or 0)
-            project.budget_spent = current_spent + float(val.certified_amount or 0)
-            
+    if review_data.certified_amount is not None:
+        val.cost_variance_percentage = variance_percentage(
+            review_data.certified_amount, val.planned_amount or val.requested_cost)
+        val.risk_level = risk_for_variance(val.cost_variance_percentage)
+
+    after = _counted(val.status, val.certified_amount)
+    if project is not None and after != before:
+        project.budget_spent = round(float(project.budget_spent or 0) + after - before, 2)
+
     db.commit()
     db.refresh(val)
     return val

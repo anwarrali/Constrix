@@ -15,10 +15,8 @@ export const ExecutiveOverviewPage = () => {
 
   useEffect(() => {
     api.projects.list({ limit: 100 }).then(async (response) => {
-      // Only projects whose work this person can open (see OwnerDashboard).
       const assigned = (response.data || []).filter((project) => project.canOpenWork !== false);
       setProjects(assigned);
-      // One refused or failed project must not blank every card.
       const settled = await Promise.allSettled(assigned.map((project) => api.projects.getOwnerDashboard(project.id)));
       setDetails(settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])));
     }).finally(() => setLoading(false));

@@ -59,9 +59,6 @@ def get_engineer_project_dashboard(
 ):
     from fastapi import HTTPException
 
-    # The field dashboard belongs to whoever is doing work on the project.
-    # Membership is the gate; the figures below are already filtered to the
-    # caller's own assignments.
     membership = db.query(ProjectMember).filter(
         ProjectMember.project_id == project_id,
         ProjectMember.user_id == current_user.id,
@@ -73,11 +70,6 @@ def get_engineer_project_dashboard(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    # Deadline notifications are no longer generated here. Reading a dashboard
-    # used to create and commit notifications as a side effect, which meant a
-    # deadline was only ever noticed when somebody happened to open this page
-    # (and never at all for users who do not). The reminder scheduler now owns
-    # that evaluation — see `reminder_service.evaluate_project_reminders`.
     today = date.today()
     tasks = db.query(Task).filter(
         Task.project_id == project_id,
@@ -197,26 +189,11 @@ def get_dashboard_stats(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # A portfolio dashboard is only meaningful to somebody who sees more than
-    # their own assignments. `task.view_all` is that distinction, asked without
-    # a project because this page has none.
     if not has_permission(db, current_user, "task.view_all"):
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Open a project to see your assigned work")
     projects_query = db.query(Project)
-    # Same "view-all gate first" shape as `_scoped_projects_query`
-    # (app.api.projects) and `accessible_project_ids` (app.core.deps): this
-    # used to hardcode `role != ADMIN` here, its own third copy of the same
-    # scoping logic, which meant granting `platform.view_all_projects` to a
-    # non-admin changed nothing on this specific dashboard. Default behaviour
-    # is unchanged - only ADMIN holds the permission by default.
-    # QA-06B: these are task figures — work, not registry — so the portfolio
-    # spans every project only for `platform.work_in_all_projects`.
     if not can_work_in_all_projects_effective(db, current_user):
-        # Membership, ownership or management — the same union
-        # `accessible_project_ids` resolves. The branch this replaces gave a
-        # PROJECT_MANAGER only the projects they managed and ignored their
-        # memberships, which is the asymmetry the redesign removed.
         member_ids = db.query(ProjectMember.project_id).filter(
             ProjectMember.user_id == current_user.id, ProjectMember.is_active == True
         )
@@ -234,18 +211,14 @@ def get_dashboard_stats(
         inclusive_duration_days(start_date, end_date)
         for start_date, end_date in scheduled_ranges
     )
-    # See the note in `get_engineer_project_dashboard`: deadline evaluation
-    # belongs to the scheduler, not to a read request.
     active_projects_count = projects_query.filter(Project.status == ProjectStatus.ACTIVE).count()
     
-    # 2. Open Issues
     open_issues_count = db.query(Issue).filter(Issue.project_id.in_(project_ids), Issue.status == IssueStatus.OPEN).count()
     critical_issues_count = db.query(Issue).filter(
         Issue.project_id.in_(project_ids), Issue.status == IssueStatus.OPEN,
         Issue.severity == IssueSeverity.CRITICAL
     ).count()
     
-    # 3. Tasks Due Today
     today = date.today()
     tasks_due_today_count = db.query(Task).filter(
         Task.project_id.in_(project_ids), Task.planned_end_date == today,
@@ -260,12 +233,10 @@ def get_dashboard_stats(
     unresolved_changes_count = db.query(DesignChange).filter(DesignChange.project_id.in_(project_ids),
         DesignChange.status.in_([DesignChangeStatus.PROPOSED, DesignChangeStatus.UNDER_REVIEW])).count()
     
-    # 4. Team Members
     team_members_count = db.query(ProjectMember.user_id).filter(
         ProjectMember.project_id.in_(project_ids), ProjectMember.is_active == True
     ).distinct().count()
     
-    # 5. Task Completion (for each project)
     projects = projects_query.all()
     task_completion = []
     for project in projects:
@@ -318,8 +289,6 @@ def get_project_dashboard(project_id: uuid.UUID, db: Session = Depends(get_db),
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    # Project-wide metrics are for somebody who sees project-wide work.
-    # `user_has_project_access` has already settled that they are on it.
     if not has_permission(db, current_user, "task.view_all", project_id):
         raise HTTPException(status_code=403, detail="Open your own work for assigned-task metrics")
     today = date.today()

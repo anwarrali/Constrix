@@ -1,33 +1,3 @@
-"""Who should hear about a finding.
-
-An automatic analysis used to notify exactly one person: the project manager
-whose authority the run borrowed. That is safe and it is nearly useless — a
-clash in the electrical model reaches the manager and nobody who could act on
-it, so either the manager forwards everything by hand or findings quietly go
-nowhere.
-
-This decides the recipients instead, from three things the platform already
-knows and an office already configures:
-
-  * **permission** — can this person act on a finding at all;
-  * **discipline** — is this finding about work they cover;
-  * **responsibility** — do they carry the site, or the project.
-
-Nothing here names a role. "The structural engineer gets the structural
-findings" would be exactly the hardcoding the redesign removed; what it means
-is "somebody whose disciplines include structural", and an office that models
-structural and civil as one discipline, or splits MEP into three, gets the
-right answer without the platform knowing how they organise.
-
-## What this does not change
-
-The decision to *notify at all* still belongs to
-`agents.notification_policy.decide_notification` — confidence, severity and
-certainty, unchanged. This only answers "and to whom". A finding nobody
-qualifies for still reaches the accountable principal, because an unrouted
-finding is worse than an imprecise one.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -42,16 +12,11 @@ from app.models.user import User
 from app.services import rbac, work_scope
 from app.services.authorization import has_permission
 
-#: A recipient must be able to do something about a finding. This is the
-#: permission the AI Intelligence screen itself requires, so routing can never
-#: notify somebody about a page they would be refused.
 ACT_ON_FINDINGS = "ai.review_insight"
 
 
 @dataclass(frozen=True)
 class Recipients:
-    """Who to tell, and why — the reason is kept so a run can be explained."""
-
     user_ids: set[uuid.UUID] = field(default_factory=set)
     reasons: dict[uuid.UUID, str] = field(default_factory=dict)
 
@@ -63,14 +28,6 @@ class Recipients:
 
 
 def _finding_discipline_codes(db: Session, insight) -> set[str]:
-    """The disciplines a finding is about.
-
-    Two vocabularies reach this. A finding raised from project data carries an
-    office discipline code; one raised from a model carries IFC classification
-    names (`STRUCTURAL`, `PLUMBING`…). `Discipline.ifc_disciplines` is the
-    join between them, which is why an office can call something `mep` and
-    still be matched by a finding tagged `PLUMBING`.
-    """
     affected = insight.affected_json or {}
     raw: set[str] = set()
     for key in ("disciplines", "discipline", "affectedDisciplines"):
@@ -95,7 +52,6 @@ def _finding_discipline_codes(db: Session, insight) -> set[str]:
 
 
 def resolve(db: Session, *, project_id: uuid.UUID, insight, principal: User) -> Recipients:
-    """The people who should hear about this finding."""
     recipients = Recipients()
 
     def add(user_id: uuid.UUID, reason: str) -> None:
@@ -107,9 +63,6 @@ def resolve(db: Session, *, project_id: uuid.UUID, insight, principal: User) -> 
             recipients.user_ids.add(user_id)
             recipients.reasons[user_id] = reason
 
-    # The accountable person, always. A finding that reaches nobody is a
-    # finding that did not happen, and the principal is who the run was
-    # performed on behalf of.
     add(principal.id, "accountable for this project")
 
     project = db.get(Project, project_id)
@@ -130,14 +83,9 @@ def resolve(db: Session, *, project_id: uuid.UUID, insight, principal: User) -> 
         if person is None or person.status != UserStatus.ACTIVE:
             continue
 
-        # Agent findings are the office's own review material. An external
-        # participant is never told about one — what a contractor learns is
-        # what somebody decided to tell them.
         if rbac.is_external_participant(db, person, project_id):
             continue
 
-        # Eligibility. Routing must never tell somebody about a finding they
-        # would be refused when they clicked it.
         if not has_permission(db, person, ACT_ON_FINDINGS, project_id):
             continue
 
@@ -149,14 +97,9 @@ def resolve(db: Session, *, project_id: uuid.UUID, insight, principal: User) -> 
             if held & codes:
                 add(member.user_id, f"covers {', '.join(sorted(held & codes))}")
             elif member.is_site_engineer and not held:
-                # Site responsibility with no discipline recorded: they walk
-                # the whole site, so a finding about any part of it is theirs.
                 add(member.user_id, "carries site responsibility")
             continue
 
-        # No discipline on the finding — it is about the project as a whole.
-        # Site engineers and whoever runs the work get it; a specialist does
-        # not need every general observation.
         if member.is_site_engineer:
             add(member.user_id, "carries site responsibility")
         elif work_scope.sees_all_tasks(db, person, project_id):

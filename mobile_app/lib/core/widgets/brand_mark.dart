@@ -3,25 +3,6 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n_labels.dart';
 import '../theme/app_colors.dart';
 
-/// The Constrix brand mark and lockup.
-///
-/// The symbol is a chamfered structural frame — the plan of a braced core,
-/// the cut corner of a section detail — with a two-node connection tail
-/// leaving its lower-right chamfer. The frame is the *Struct*: enclosure,
-/// structure, the thing being built. The tail is the *IQ*: a relationship
-/// travelling out of the structure, through a junction node, to a resolved
-/// decision point. That is why the tail is drawn in the accent colour while
-/// the frame stays in ink.
-///
-/// The geometry is transcribed coordinate-for-coordinate from the web
-/// component (`frontend/src/components/brand/ConstrixLogo.tsx`) on the same
-/// 32×32 grid, then scaled. Drawing it rather than shipping a bitmap is what
-/// keeps the two platforms provably identical: if the web mark changes, the
-/// diff here is the same set of numbers, and the mark stays crisp at every
-/// density without an asset pipeline.
-///
-/// This replaces a bronze rounded square containing `Icons.domain_rounded`,
-/// which was neither the brand colour nor the brand shape.
 class ConstrixMark extends StatelessWidget {
   const ConstrixMark({
     super.key,
@@ -30,13 +11,10 @@ class ConstrixMark extends StatelessWidget {
     this.tailColor,
   });
 
-  /// Rendered size in logical pixels. The mark is on a 32-unit grid.
   final double size;
 
-  /// Colour of the structural frame. Defaults to brand ink.
   final Color? frameColor;
 
-  /// Colour of the connection tail. Defaults to the brand accent.
   final Color? tailColor;
 
   @override
@@ -48,8 +26,6 @@ class ConstrixMark extends StatelessWidget {
         frame: frameColor ?? AppColors.brandInk,
         tail: tailColor ?? AppColors.brandAccent,
       ),
-      // The mark carries the product name for screen readers; the wordmark
-      // beside it is decorative once this is announced.
       isComplex: false,
       child: const SizedBox.expand(),
     ),
@@ -64,8 +40,6 @@ class _MarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Everything below is expressed in the 32-unit grid of the source SVG
-    // and scaled once, so the numbers can be compared to the web directly.
     final unit = size.width / 32;
     Offset p(double x, double y) => Offset(x * unit, y * unit);
 
@@ -75,8 +49,6 @@ class _MarkPainter extends CustomPainter {
       ..strokeWidth = 3 * unit
       ..strokeJoin = StrokeJoin.round;
 
-    // The structural frame: a square with both diagonals cut, drawn as a
-    // closed chamfered octagon so the corners read as fabricated joints.
     final framePath = Path()
       ..moveTo(10.5 * unit, 2.6 * unit)
       ..lineTo(17.5 * unit, 2.6 * unit)
@@ -89,10 +61,6 @@ class _MarkPainter extends CustomPainter {
       ..close();
     canvas.drawPath(framePath, framePaint);
 
-    // The connection tail, on the same 45° as the chamfer it leaves. Two
-    // segments with a gap, so the junction reads as an open node rather than
-    // a blob — no background-coloured knockout, which keeps the mark safe on
-    // any surface.
     final tailStroke = Paint()
       ..color = tail
       ..style = PaintingStyle.stroke
@@ -122,12 +90,6 @@ class _MarkPainter extends CustomPainter {
       old.frame != frame || old.tail != tail;
 }
 
-/// The wordmark: "Constr" in ink, "ix" in the accent.
-///
-/// Set in the interface face rather than as outlines so it stays crisp at
-/// every size — the Latin wordmark is the brand in both locales, which is
-/// normal practice for engineering software sold across scripts, so this is
-/// deliberately *not* translated.
 class ConstrixWordmark extends StatelessWidget {
   const ConstrixWordmark({super.key, this.size = 20, this.inverted = false});
 
@@ -144,11 +106,9 @@ class ConstrixWordmark extends StatelessWidget {
             text: 'Constr',
             style: TextStyle(color: ink),
           ),
-          TextSpan(
+          const TextSpan(
             text: 'ix',
-            style: TextStyle(
-              color: inverted ? AppColors.navMark : AppColors.brandAccent,
-            ),
+            style: TextStyle(color: AppColors.brandAccent),
           ),
         ],
       ),
@@ -156,18 +116,13 @@ class ConstrixWordmark extends StatelessWidget {
         fontSize: size,
         fontWeight: FontWeight.w600,
         height: 1,
-        letterSpacing: -0.014 * size, // --tracking-heading
+        letterSpacing: -0.011 * size,
       ),
-      textDirection: TextDirection.ltr, // the wordmark never mirrors
+      textDirection: TextDirection.ltr,
     );
   }
 }
 
-/// The primary lockup: symbol plus wordmark, optionally with the descriptor.
-///
-/// One lockup serves the app bar, the splash and the sign-in screen; only the
-/// variant changes. That is what stops the product picking up three slightly
-/// different logos in three different places.
 class ConstrixLogo extends StatelessWidget {
   const ConstrixLogo({
     super.key,
@@ -184,8 +139,6 @@ class ConstrixLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final lockup = Row(
       mainAxisSize: MainAxisSize.min,
-      // The lockup is a fixed piece of artwork: it reads left-to-right even
-      // in Arabic, exactly as the web lockup does.
       textDirection: TextDirection.ltr,
       children: [
         ConstrixMark(size: size, frameColor: inverted ? Colors.white : null),
@@ -205,7 +158,7 @@ class ConstrixLogo extends StatelessWidget {
           style: TextStyle(
             fontSize: size * 0.34,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.085 * size * 0.34, // --tracking-label
+            letterSpacing: 0.07 * size * 0.34,
             color: inverted ? Colors.white70 : AppColors.mutedForeground,
           ),
         ),
@@ -214,8 +167,6 @@ class ConstrixLogo extends StatelessWidget {
   }
 }
 
-/// Backwards-compatible alias for the widget this file used to export, so
-/// existing screens keep compiling while they migrate to [ConstrixLogo].
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.compact = false});
   final bool compact;

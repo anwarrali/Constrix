@@ -4,10 +4,6 @@ from uuid import UUID
 from app.ai.action_schemas import ActionRuleResult, VoiceAction, VoiceActionType
 
 
-#: The permission each action that changes project data needs. The proposal
-#: is checked against it before the speaker is asked to confirm; execution
-#: checks again. Was `role in {"engineer", "project_manager"}` on the retired
-#: enum, which refused every role an office created.
 ACTION_PERMISSIONS = {
     VoiceActionType.UPDATE_TASK_PROGRESS: "task.update_progress",
     VoiceActionType.UPDATE_TASK_STATUS: "task.update_progress",
@@ -25,11 +21,6 @@ def validate_proposed_action(
     selected_project_id: UUID,
     may: Callable[[str], bool],
 ) -> tuple[VoiceAction, ActionRuleResult]:
-    """Check a proposed action before the speaker confirms it.
-
-    `may(code)` answers whether the speaker holds a permission code on the
-    selected project — normally `has_permission(db, user, code, project_id)`.
-    """
     errors: list[str] = []
     warnings: list[str] = []
     requires_clarification = action.requires_clarification

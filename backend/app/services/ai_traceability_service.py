@@ -1,5 +1,3 @@
-"""Normalized AI source traceability and stale-insight invalidation."""
-
 import hashlib
 import json
 from datetime import datetime, timezone

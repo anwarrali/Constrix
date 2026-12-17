@@ -1,10 +1,3 @@
-"""task review workflow
-
-Revision ID: 9c31f7292a10
-Revises: 8bb2a0d86e6d
-Create Date: 2026-07-11 00:00:00.000000
-"""
-
 from typing import Sequence, Union
 
 from alembic import op

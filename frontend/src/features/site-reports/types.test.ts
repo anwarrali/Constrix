@@ -5,7 +5,6 @@ import {
   type SiteReportTemplate,
 } from "./types";
 
-
 const template = (companyId: string | null, projectId: string | null = null): SiteReportTemplate => ({
   companyId,
   projectId,
@@ -15,7 +14,6 @@ const template = (companyId: string | null, projectId: string | null = null): Si
   isActive: true,
   fields: [],
 });
-
 
 describe("site report template scope", () => {
   it("keeps company template controls available to an authorized company user", () => {

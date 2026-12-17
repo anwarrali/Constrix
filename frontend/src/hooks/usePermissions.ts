@@ -2,18 +2,6 @@ import { useEffect } from "react";
 import { useAuthStore } from "../app/store/auth.store";
 import { usePermissionStore } from "../app/store/permission.store";
 
-/**
- * The authenticated user's effective permissions, backend-derived from the
- * central authorization resolver (`GET /access-control/me`), cached so every
- * component that needs a capability check does not each trigger a fetch.
- *
- * This is UX visibility only: the backend re-checks every protected operation
- * regardless of what this hook reports, so it never widens what a person can
- * actually do — it only decides what the interface offers them up front.
- *
- * Most components should reach this indirectly through [[useRole]], which
- * layers the pre-existing role/permission developer API on top.
- */
 export const usePermissions = () => {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -37,8 +25,6 @@ export const usePermissions = () => {
     }
   }, [isAuthenticated, user, loadedForUserId, fetchPermissions, clearPermissions]);
 
-  /* Inside an open project, that project's answer once it has arrived;
-     the office-wide one otherwise (and while it loads). */
   const scoped = project && project.id === activeProjectId && project.codes ? project.codes : permissions;
   const hasPermission = (code: string): boolean => scoped?.includes(code) ?? false;
   const hasAnyPermission = (codes: string[]): boolean => codes.some(hasPermission);
@@ -48,7 +34,6 @@ export const usePermissions = () => {
     permissions,
     isLoading,
     error,
-    /** True once a real (possibly empty) permission list has been loaded for the current user. */
     isReady: permissions !== null && (!activeProjectId || project?.id === activeProjectId),
     hasPermission,
     hasAnyPermission,

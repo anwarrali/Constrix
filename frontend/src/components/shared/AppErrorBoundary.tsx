@@ -5,17 +5,6 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 
-/**
- * The last line of defense against a blank white screen.
- *
- * Async request failures already funnel through `errorMessage` into a toast;
- * this catches the other kind of failure — an unexpected render-time crash
- * anywhere in the routed app — and shows a translated, actionable message
- * instead of an empty page with nothing in it for the user to act on.
- *
- * Mirrors `IFCTabErrorBoundary` (`features/ifc/components/IFCShared.tsx`),
- * scoped to the whole router instead of one workspace tab.
- */
 interface Props extends WithTranslation {
   children: ReactNode;
 }

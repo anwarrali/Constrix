@@ -50,7 +50,6 @@ class QueryResult:
         return 0
 
 
-#: The undeletable office administrator role, as the stub session reports it.
 ADMIN_ROLE_ID = uuid.uuid4()
 
 
@@ -64,7 +63,6 @@ class BootstrapSession:
         self.commits = 0
 
     def execute(self, *args, **kwargs):
-        # The advisory lock `bootstrap_admin` takes first; a stub has nobody to wait for.
         return None
 
     def query(self, entity):
@@ -96,8 +94,6 @@ class AuthSession:
         if entity is RevokedToken:
             return QueryResult()
         if entity is RateLimitHit:
-            # Login now counts failed attempts per account (the audit found it
-            # entirely unthrottled). The stub reports "no prior attempts".
             return QueryResult()
         if entity is User:
             return QueryResult(first=self.user)
@@ -115,13 +111,6 @@ class AuthSession:
 
 @pytest.fixture(autouse=True)
 def stand_in_office_role(monkeypatch):
-    """These tests are about credentials, run against a stub session.
-
-    Seeding and resolving the `org_admin` role needs a real database, which the
-    stub is not; that behaviour is covered end to end, against a freshly
-    migrated database, by `test_fresh_deployment_rbac.py`. Here the account is
-    handed a role id so the credential flow runs as it would after that step.
-    """
     def assign(_db, user):
         user.org_role_id = ADMIN_ROLE_ID
         user.is_internal = True
@@ -174,8 +163,6 @@ def test_fresh_bootstrap_hash_authenticates_and_wrong_password_is_rejected(migra
         SimpleNamespace(username=user.email, password="SafeStagePass12345"),
         AuthSession(user),
     )
-    # Authorization is resolved from the role on every request, never carried
-    # in the token.
     assert "role" not in token
     assert user.must_change_password is True
 
@@ -238,7 +225,7 @@ def test_explicit_recovery_resets_only_pending_bootstrap_admin_and_audits(migrat
 
 def test_recovery_cannot_reset_an_ordinary_user(migration_head):
     user = pending_admin()
-    user.org_role_id = uuid.uuid4()  # some office role other than administration
+    user.org_role_id = uuid.uuid4()
     user.is_superuser = False
     db = BootstrapSession(existing=user, admins=[], user_count=1)
 

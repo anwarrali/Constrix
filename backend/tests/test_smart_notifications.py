@@ -1,11 +1,3 @@
-"""Smart notifications: priority, deduplication, state-awareness, escalation.
-
-The load-bearing promise of this system is that repeated evaluation is safe.
-Every reminder test therefore runs the sweep at least twice and asserts the
-second run is a no-op, and every "stop" test changes the underlying object and
-asserts the reminders genuinely cease.
-"""
-
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -130,10 +122,7 @@ def _notifications(db, user_id, category=None):
     return query.all()
 
 
-# --- deduplication: the core promise ----------------------------------------
-
 def test_notify_without_a_dedupe_key_repeats(db, world):
-    """One-off events (a new message) must arrive every time they happen."""
     for _ in range(2):
         notify(db, user_id=world["engineer"].id, title="New message", message="hi",
                project_id=world["project"].id)
@@ -154,7 +143,6 @@ def test_the_same_dedupe_key_still_reaches_a_different_user(db, world):
     notify(db, user_id=world["other"].id, title="Due", message="x", dedupe_key="shared")
     assert len(_notifications(db, world["engineer"].id)) == 1
     assert len(_notifications(db, world["other"].id)) == 1
-
 
 
 @pytest.mark.parametrize("days,expected", [
@@ -193,19 +181,14 @@ def test_an_overdue_critical_path_task_escalates_to_critical(db, world):
 
 
 def test_an_upcoming_task_never_escalates_on_context(db, world):
-    """Only a missed date is worth shouting about; a critical-path task that is
-    merely due tomorrow is still just due tomorrow."""
     task = _task(db, world, days_from_today=1, critical=True)
     stage, priority = deadline_stage(task, date.today())
     assert escalate_for_context(task, stage, priority) == PRIORITY_NORMAL
 
 
-# --- deadline sweep: idempotent, state-aware --------------------------------
-
 def test_the_deadline_sweep_notifies_the_assignee_once(db, world):
     _task(db, world, days_from_today=1)
     assert evaluate_task_deadlines(db, world["project"].id) == 1
-    # Running again observes the same state and must add nothing.
     assert evaluate_task_deadlines(db, world["project"].id) == 0
     notifications = _notifications(db, world["engineer"].id, category="DEADLINE")
     assert len(notifications) == 1
@@ -214,8 +197,6 @@ def test_the_deadline_sweep_notifies_the_assignee_once(db, world):
 
 
 def test_a_task_progresses_from_due_tomorrow_to_due_today_to_overdue(db, world):
-    """Each stage is its own notification — the old implementation deduped on
-    title, so a task could only ever warn once and its text then froze."""
     task = _task(db, world, days_from_today=1)
     evaluate_task_deadlines(db, world["project"].id)
 
@@ -258,15 +239,7 @@ def test_an_upcoming_deadline_does_not_disturb_the_manager(db, world):
 
 
 def test_deadline_evaluation_uses_the_calendar_date_not_the_utc_instant(db, world):
-    """Regression: the sweep first derived "today" from `datetime.now(utc).date()`.
-
-    For any server whose local date is ahead of UTC, that is a different day
-    for part of every day — so a task due tomorrow was silently seen as two
-    days out and "due today" could fire a day late. Passing an explicit
-    calendar date must select exactly the stage that date implies.
-    """
     task = _task(db, world, days_from_today=1)
-    # Evaluated as if it were already tomorrow: the task is then due *today*.
     assert evaluate_task_deadlines(db, world["project"].id,
                                    today=date.today() + timedelta(days=1)) == 1
     keys = {n.message_key for n in _notifications(db, world["engineer"].id, category="DEADLINE")}
@@ -277,7 +250,6 @@ def test_deadline_notifications_do_not_leak_across_projects(db, world):
     _task(db, world, days_from_today=0)
     evaluate_task_deadlines(db, world["other_project"].id)
     assert not _notifications(db, world["engineer"].id, category="DEADLINE")
-
 
 
 def _submitted_report(db, world, *, age_days=0):
@@ -304,7 +276,6 @@ def test_an_unverified_site_report_reminds_the_manager_once_due(db, world):
     evaluate_project_reminders(db, world["project"].id)
     reminders = _notifications(db, world["manager"].id, category="REMINDERS")
     assert len(reminders) == 1
-    # A second sweep at the same moment must not repeat it.
     evaluate_project_reminders(db, world["project"].id)
     assert len(_notifications(db, world["manager"].id, category="REMINDERS")) == 1
 
@@ -316,7 +287,6 @@ def test_verifying_a_site_report_stops_its_reminders(db, world):
 
     report.review_status = "approved"
     db.flush()
-    # Far enough in the future that another reminder would certainly be due.
     evaluate_project_reminders(db, world["project"].id,
                               now=datetime.now(timezone.utc) + timedelta(days=30))
     assert len(_notifications(db, world["manager"].id, category="REMINDERS")) == before
@@ -332,7 +302,6 @@ def test_a_manager_is_not_reminded_about_their_own_report(db, world):
     db.flush()
     evaluate_project_reminders(db, world["project"].id)
     assert not _notifications(db, world["manager"].id, category="REMINDERS")
-
 
 
 def _issue(db, world, severity, *, age_days=5, status=IssueStatus.OPEN, assignee=None):
@@ -354,7 +323,6 @@ def test_a_high_severity_unresolved_issue_is_reminded(db, world):
 
 
 def test_a_low_severity_issue_is_never_chased(db, world):
-    """Nudging about every minor open issue is the spam this system avoids."""
     _issue(db, world, IssueSeverity.LOW, age_days=90)
     evaluate_project_reminders(db, world["project"].id)
     assert not _notifications(db, world["manager"].id, category="REMINDERS")
@@ -386,9 +354,7 @@ def test_an_assigned_issue_reminds_the_assignee_not_the_manager(db, world):
     assert not _notifications(db, world["manager"].id, category="REMINDERS")
 
 
-
 def test_reminders_stop_at_the_configured_maximum_and_escalate_in_priority(db, world):
-    """Repeated sweeps must chase, get louder, then fall silent — never loop."""
     _submitted_report(db, world, age_days=3)
     now = datetime.now(timezone.utc)
     for step in range(6):
@@ -399,7 +365,6 @@ def test_reminders_stop_at_the_configured_maximum_and_escalate_in_priority(db, w
         ReminderEvent.target_type == "SITE_REPORT",
         ReminderEvent.recipient_id == world["manager"].id,
     ).all()
-    # The default rule permits three nudges; the loop ran six times.
     assert len(reminders) == 3 == len(events)
     priorities = [priority_rank(item.priority) for item in
                   sorted(reminders, key=lambda value: value.created_at)]

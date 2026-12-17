@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The panel, and the three judgements it makes on the user's behalf.
- *
- * 1. **Retry is offered only where it can help.** The server says whether a
- *    failure is retryable. A scanned PDF and an unparsed DWG are finished, and
- *    a button that cannot change the outcome is worse than no button.
- * 2. **Upload is offered only to somebody the server would accept.** The same
- *    `document.upload` code the endpoint checks.
- * 3. **It stops polling once everything has settled.** An idle Files tab must
- *    not keep a request loop running.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -161,7 +150,6 @@ describe("ProjectFilesPanel", () => {
     expect(
       screen.queryByRole("button", { name: "ingestion.retry" }),
     ).not.toBeInTheDocument();
-    // The reason is still shown — the file is not broken, it is limited.
     expect(
       screen.getByText("The pages carry no text layer."),
     ).toBeInTheDocument();
@@ -281,7 +269,6 @@ describe("ProjectFilesPanel", () => {
     await vi.advanceTimersByTimeAsync(4000);
     expect(await screen.findByTestId("index-status")).toHaveTextContent("ingestion.index.ready");
 
-    // Indexed: nothing left to wait for, so the polling stops.
     const calls = ingestionApi.list.mock.calls.length;
     await vi.advanceTimersByTimeAsync(20000);
     expect(ingestionApi.list).toHaveBeenCalledTimes(calls);
@@ -305,7 +292,6 @@ describe("ProjectFilesPanel", () => {
     ingestionApi.constraints.mockRejectedValue(new Error("offline"));
     render(<ProjectFilesPanel projectId={PROJECT} />);
     expect(await screen.findByText("specification.pdf")).toBeInTheDocument();
-    // A convenience call failing is not worth a toast in the user's face.
     expect(toast.error).not.toHaveBeenCalled();
   });
 

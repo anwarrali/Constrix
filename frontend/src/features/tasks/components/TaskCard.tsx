@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useNavigate } from "react-router-dom";
 import { useVocabulary } from "../../../utils/vocabulary";
 import { useTranslation } from "react-i18next";
@@ -80,7 +81,7 @@ export const TaskCard = ({ task, onEdit, onDelete }: TaskCardProps) => {
         </div>
 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Due: {formatDate(task.plannedEndDate || "")}</span>
+          <span>{i18next.t("tasks.due", { date: formatDate(task.plannedEndDate || "") })}</span>
           {overdue && <span className="text-state-overdue font-medium">{t("taskCard.overdue")}</span>}
         </div>
 
@@ -96,7 +97,7 @@ export const TaskCard = ({ task, onEdit, onDelete }: TaskCardProps) => {
           </div>
         </div>
 
-        <div className="flex min-w-0 items-center gap-3 border-t pt-2" title={assignees.map((assignee) => assignee.fullName).join(", ") || "Unassigned"}>
+        <div className="flex min-w-0 items-center gap-3 border-t pt-2" title={assignees.map((assignee) => assignee.fullName).join(", ") || i18next.t("tasks.unassigned")}>
           {primaryAssignee ? <>
             <div className="flex shrink-0 -space-x-2">
               {assignees.slice(0, 2).map((assignee) => <div key={assignee.id} className="relative flex h-7 w-7 items-center justify-center overflow-hidden border-2 border-card text-[10px] font-semibold text-white" style={{ backgroundColor: getAvatarColor(assignee.fullName) }}>

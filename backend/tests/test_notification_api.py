@@ -1,16 +1,3 @@
-"""The notification HTTP surface, exercised through the real app.
-
-These go through `TestClient` rather than calling the endpoint functions
-directly, because the security properties under test live in the dependency
-layer: calling a handler directly bypasses `Depends(get_current_user)` entirely
-and would make an unprotected endpoint look protected. The same reasoning as
-the note in `test_step_up_security.py`.
-
-What is being pinned here is mostly *isolation*: that one user's notifications,
-unread count, read state and registered devices are unreachable from another
-user's session, no matter which endpoint is asked.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -47,7 +34,6 @@ def db():
 
 @pytest.fixture()
 def people(db):
-    """Two active users. Isolation is only testable with a second person."""
     suffix = uuid4().hex[:10]
 
     def user(name):
@@ -65,8 +51,6 @@ def people(db):
     try:
         yield first, second
     finally:
-        # Deleting the users cascades their notifications and device tokens,
-        # so this leaves no residue in a shared development database.
         for person in (first, second):
             db.query(Notification).filter(Notification.user_id == person.id).delete()
             db.query(DeviceToken).filter(DeviceToken.user_id == person.id).delete()
@@ -105,10 +89,7 @@ def _make_notification(db, user, title="Task assigned", **kwargs):
     return notification
 
 
-
-
 def test_every_notification_route_refuses_an_anonymous_caller(client):
-    """The whole surface, not a sample: an unauthenticated route is a leak."""
     for method, path in (
         ("get", "/api/v1/notifications"),
         ("get", "/api/v1/notifications/unread-count"),
@@ -120,8 +101,6 @@ def test_every_notification_route_refuses_an_anonymous_caller(client):
     ):
         response = getattr(client, method)(path)
         assert response.status_code == 401, f"{method.upper()} {path} → {response.status_code}"
-
-
 
 
 def test_history_is_paginated_and_newest_first(db, client, people):
@@ -136,7 +115,6 @@ def test_history_is_paginated_and_newest_first(db, client, people):
     assert page_one["total"] == 5
     assert page_one["totalPages"] == 3
     assert len(page_one["items"]) == 2
-    # Newest first, and page 2 continues rather than repeating page 1.
     assert page_one["items"][0]["title"] == "Paged 4"
     assert not {n["id"] for n in page_one["items"]} & {n["id"] for n in page_two["items"]}
 
@@ -167,7 +145,6 @@ def test_unread_count_is_per_user(db, client, people):
 
 
 def test_fetching_one_notification_that_is_not_yours_is_a_404(db, client, people):
-    """404, not 403 — a foreign id must not be confirmed to exist."""
     first, second = people
     notification = _make_notification(db, first)
 
@@ -179,10 +156,7 @@ def test_fetching_one_notification_that_is_not_yours_is_a_404(db, client, people
     ).status_code == 200
 
 
-
-
 def test_marking_read_works_through_both_patch_and_put(db, client, people):
-    """PATCH is correct; PUT is kept because shipped clients call it."""
     user, _ = people
     headers = _auth(client, user)
 
@@ -224,8 +198,6 @@ def test_read_all_stops_at_the_callers_own_rows(db, client, people):
     assert theirs.is_read is False
 
 
-
-
 def _register(client, headers, token, platform="android", **extra):
     return client.post(
         "/api/v1/notifications/devices",
@@ -235,7 +207,6 @@ def _register(client, headers, token, platform="android", **extra):
 
 
 def test_registering_a_device_never_echoes_the_token_back(client, people):
-    """The token is a delivery address; the API describes the device instead."""
     user, _ = people
     headers = _auth(client, user)
     token = f"tok-{uuid4().hex}"
@@ -264,7 +235,6 @@ def test_a_user_can_register_several_devices_and_sees_only_their_own(client, peo
 
 
 def test_registering_the_same_device_twice_is_idempotent(client, people):
-    """Clients re-register on every app start; that must not grow the table."""
     user, _ = people
     headers = _auth(client, user)
     token = f"tok-{uuid4().hex}"
@@ -276,7 +246,6 @@ def test_registering_the_same_device_twice_is_idempotent(client, people):
 
 
 def test_a_shared_handset_follows_whoever_signed_in(client, people):
-    """A site tablet changes hands; its pushes must not follow the old user."""
     first, second = people
     token = f"tok-shared-{uuid4().hex}"
 
@@ -302,7 +271,7 @@ def test_you_cannot_unregister_a_device_by_guessing_its_token(client, people):
         headers=_auth(client, second),
         json={"token": token},
     )
-    assert response.status_code == 204  # nothing matched; nothing to report
+    assert response.status_code == 204
     assert len(client.get(
         "/api/v1/notifications/devices", headers=_auth(client, first)
     ).json()) == 1, "the owner's device must survive"
@@ -321,17 +290,12 @@ def test_signing_out_retires_the_device(db, client, people):
     assert response.status_code == 204
     assert client.get("/api/v1/notifications/devices", headers=headers).json() == []
 
-    # Retired, not deleted: the row is what distinguishes "never registered"
-    # from "signed out" when a missing notification is investigated.
     row = db.query(DeviceToken).filter(DeviceToken.token == token).one()
     assert row.is_active is False
     assert row.deactivated_reason == "signed out"
 
 
-
-
 def test_the_dev_trigger_is_absent_unless_explicitly_enabled(client, people):
-    """404 rather than 403: a disabled endpoint should not confirm it exists."""
     user, _ = people
     assert settings.NOTIFICATION_DEV_TEST_ENABLED is False, (
         "the flag must default to false, or a production deployment that "
@@ -344,7 +308,6 @@ def test_the_dev_trigger_is_absent_unless_explicitly_enabled(client, people):
 
 
 def test_the_dev_trigger_can_only_ever_notify_the_caller(db, client, monkeypatch, people):
-    """Even switched on, there is no parameter that redirects it."""
     first, second = people
     monkeypatch.setattr(settings, "NOTIFICATION_DEV_TEST_ENABLED", True)
 
@@ -354,7 +317,6 @@ def test_the_dev_trigger_can_only_ever_notify_the_caller(db, client, monkeypatch
     assert response.status_code == 200, response.text
     assert response.json()["userId"] == str(first.id)
 
-    # And it landed in the caller's history, not the other user's.
     assert client.get(
         "/api/v1/notifications/unread-count", headers=_auth(client, first)
     ).json()["count"] == 1

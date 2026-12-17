@@ -1,11 +1,3 @@
-"""Format identification, the capability registry, and document classification.
-
-The upload signature gate is security-relevant and predates this module, so the
-first section pins the refactor: `_matches_signature` now asks
-`identify_format` instead of carrying its own copy of the magic bytes, and must
-answer exactly as it did before for every extension and every payload.
-"""
-
 import pytest
 
 from app.services.file_intelligence import (
@@ -35,7 +27,6 @@ TEXT = b"Bill of Quantities\nItem 1\n"
 
 
 def _original_matches_signature(extension: str, content: bytes) -> bool:
-    """The implementation as it stood before the shared table existed."""
     if extension in {".jpg", ".jpeg"}:
         return content.startswith(b"\xff\xd8\xff")
     if extension == ".png":
@@ -73,11 +64,6 @@ PAYLOADS = {
     "html": b"<html><body>hi</body></html>",
     "frame_sync_mp3": b"\xff\xfb\x90\x00" + b"\x00" * 32,
 }
-#: Extensions the unified ingestion pipeline *added* to the gate. The
-#: characterization below asserts that a refactor changed nothing, and these
-#: are a deliberate widening rather than a refactor — so they are excluded from
-#: it and covered by their own assertions underneath. Anything else appearing
-#: here would mean an accepted type had quietly changed behaviour.
 DELIBERATELY_WIDENED = {".zip", ".dxf"}
 
 EXTENSIONS = sorted(
@@ -94,13 +80,6 @@ def test_the_signature_gate_answers_exactly_as_it_did_before(extension, name):
 
 
 def test_the_two_newly_accepted_extensions_are_still_signature_checked():
-    """Widening the gate did not mean trusting a name.
-
-    `.zip` and `.dxf` were added for design-package ingestion. Both go through
-    the same magic-byte check as everything else: a ZIP must actually be one,
-    and a `.dxf` must be either the binary sentinel or readable text, which is
-    what an ASCII DXF is.
-    """
     assert _matches_signature(".zip", ZIP)
     assert not _matches_signature(".zip", PDF)
     assert not _matches_signature(".zip", PAYLOADS["junk"])
@@ -111,8 +90,6 @@ def test_the_two_newly_accepted_extensions_are_still_signature_checked():
 
 
 def test_a_plain_zip_is_never_resolved_to_an_office_format():
-    """Otherwise a package upload could smuggle in a file the archive walker
-    would then decline to open."""
     assert identify_format(ZIP, ".zip") == "ZIP_CONTAINER"
 
 
@@ -120,7 +97,6 @@ def test_the_signature_gate_still_rejects_a_disguised_file():
     assert not _matches_signature(".pdf", b"<script>alert(1)</script>")
     assert not _matches_signature(".ifc", b"ISO-10303-21;\nHEADER;\n")
     assert not _matches_signature(".png", JPEG)
-
 
 
 @pytest.mark.parametrize("content, expected", [
@@ -137,12 +113,10 @@ def test_the_extension_only_breaks_ties_between_container_formats():
     assert identify_format(ZIP, ".xlsx") == "XLSX"
     assert identify_format(OLE2, ".doc") == "DOC"
     assert identify_format(OLE2, ".xls") == "XLS"
-    # Without the hint the honest answer is the container itself.
     assert identify_format(ZIP) == "ZIP_CONTAINER"
 
 
 def test_an_extension_cannot_override_a_signature_that_already_matched():
-    # A PDF called `.xlsx` is still a PDF. Identification reports what it is.
     assert identify_format(PDF, ".xlsx") == "PDF"
     assert identify_format(IFC, ".pdf") == "IFC"
 
@@ -151,15 +125,7 @@ def test_ifc_is_recognised_despite_a_byte_order_mark_and_leading_whitespace():
     assert identify_format(b"\xef\xbb\xbf\n  " + IFC) == "IFC"
 
 
-
 def test_every_registered_format_either_has_a_destination_or_explains_why_not():
-    """The gate's "extracted information has a clear destination", enforced.
-
-    Being readable is not the same as being stored: plain text can be read but
-    nothing keeps it, and saying so is the honest declaration. What must never
-    happen is a format that neither names a destination nor explains its
-    absence, because that leaves a reader guessing.
-    """
     for capability in REGISTRY.values():
         assert capability.destination or capability.limitation, \
             f"{capability.format_id} names no destination and gives no reason"
@@ -186,7 +152,6 @@ def test_pdf_is_the_indexable_document_format():
 
 
 def test_dwg_is_declared_as_stored_but_not_extracted():
-    """The Phase 3 decision, written down where it can be checked."""
     dwg = capability_for("DWG")
     assert dwg.text_extractable is False
     assert dwg.destination is None
@@ -194,12 +159,6 @@ def test_dwg_is_declared_as_stored_but_not_extracted():
 
 
 def test_a_spreadsheet_is_honest_about_what_is_read():
-    """Cell values are read now (openpyxl, read-only); formulas never run.
-
-    Updated when XLSX gained a cell reader for RAG. The honesty that matters
-    moved: the limitation must say formulas are not evaluated and that charts
-    and drawings are not interpreted.
-    """
     xlsx = capability_for("XLSX")
     assert xlsx.destination == "ingested_files.metadata_json"
     assert xlsx.indexable is True
@@ -210,8 +169,6 @@ def test_a_spreadsheet_is_honest_about_what_is_read():
 def test_a_word_document_now_declares_the_text_it_can_actually_give_up():
     docx = capability_for("DOCX")
     assert docx.text_extractable is True
-    # Readable is not retrievable. Nothing indexes this text yet, and claiming
-    # otherwise would promise an answer the RAG layer cannot give.
     assert docx.indexable is False
     assert "not indexed for retrieval" in docx.limitation
 
@@ -229,10 +186,7 @@ def test_an_unregistered_format_reports_no_capability_rather_than_failing():
 
 
 def test_auxiliary_formats_are_deliberately_outside_the_registry():
-    # Audio and legacy Office containers carry no project document content;
-    # listing them would imply an extraction path that does not exist.
     assert not AUXILIARY_FORMATS & set(REGISTRY)
-
 
 
 def classify(**kwargs) -> Classification:
@@ -285,7 +239,6 @@ def test_a_document_with_no_evidence_is_not_given_a_plausible_label():
 
 
 def test_a_partial_word_does_not_count_as_evidence():
-    # "invoiced" in a sentence is not an invoice.
     result = classify(filename="notes.pdf", content=PDF,
                       text_sample="The works were invoiced separately last month")
     assert result.document_type == "OTHER"
@@ -302,8 +255,6 @@ def test_a_schedule_is_recognised_from_programme_wording():
                     text_sample="CONSTRUCTION PROGRAMME — Rev C").document_type == "SCHEDULE"
 
 
-# --- Advisory, never authoritative -----------------------------------------
-
 def test_disagreement_with_a_declared_type_is_reported_not_enforced():
     result = classify(filename="x.pdf", content=PDF, text_sample="BILL OF QUANTITIES",
                       declared_type="CONTRACT")
@@ -319,8 +270,6 @@ def test_agreeing_with_the_declared_type_is_not_a_disagreement():
 
 
 def test_the_default_dropdown_value_is_not_treated_as_a_decision():
-    # "OTHER" is what the form sends when nobody chose anything. Flagging a
-    # disagreement with it would make the flag meaningless.
     result = classify(filename="x.pdf", content=PDF, text_sample="BILL OF QUANTITIES",
                       declared_type="OTHER")
     assert result.disagrees_with_declared is False

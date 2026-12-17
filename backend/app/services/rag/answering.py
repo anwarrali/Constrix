@@ -1,24 +1,3 @@
-"""Turning retrieved passages into an answer that can be trusted.
-
-The design constraint that shapes everything here: on a construction contract,
-a confident wrong answer is worse than no answer. Someone acts on "retention is
-10%" without checking. So three separate mechanisms push toward grounding, and
-none of them relies on the model choosing to behave:
-
-1. **The prompt forbids outside knowledge** and requires an explicit
-   not-found response.
-2. **Citations are built from the retrieved chunk records**, never parsed out
-   of the model's prose. A citation therefore *cannot* point at a page that
-   was not retrieved — the model has no channel to invent one.
-3. **`found` is computed, not claimed.** If nothing was retrieved, the answer
-   is the not-found message and no model call is made at all.
-
-The model is asked to mark an unsupported answer with a sentinel token rather
-than being trusted to phrase a refusal consistently, because "I could not find
-that" and "The document does not specify" and a plausible fabrication are hard
-to tell apart downstream. A sentinel is unambiguous.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -37,10 +16,8 @@ from app.services.rag.fact_extraction import extract_plain_fact, missing_sensiti
 
 logger = logging.getLogger("uvicorn.error").getChild("rag.answering")
 
-#: What the model emits when the context does not support an answer.
 NOT_FOUND_TOKEN = "INSUFFICIENT_CONTEXT"
 
-#: What the user sees in that case.
 NOT_FOUND_MESSAGE = (
     "That information was not found in the indexed documents."
 )
@@ -100,14 +77,6 @@ ANSWER_RESPONSE_FORMAT = {
 
 @dataclass(frozen=True)
 class Citation:
-    """What a passage came from, precise enough to open and check.
-
-    The source is a `ChunkSource`, so a citation that names nothing — or that
-    names both a document and a file — cannot be built. `document_id` and
-    `ingested_file_id` stay readable as properties, so every existing consumer
-    keeps working and a Document citation is byte-for-byte what it was.
-    """
-
     source: ChunkSource
     title: str
     page: int
@@ -125,7 +94,6 @@ class Citation:
 
     @property
     def source_type(self) -> str:
-        """"DOCUMENT" or "INGESTED_FILE"."""
         return self.source.kind
 
 
@@ -140,19 +108,10 @@ class Answer:
 
 
 class AnswerError(Exception):
-    """The answering model could not be reached or returned nothing usable."""
+    pass
 
 
 def build_context(chunks: Sequence[RetrievedChunk]) -> str:
-    """The numbered passages the model may use, and nothing else.
-
-    Each block names its source and page so the model can cite precisely, and
-    so a human reading the prompt in a log can verify the answer's basis.
-
-    "Source" rather than "Document": half of these may be ingested files now,
-    and a prompt that mislabels a spreadsheet as a document invites the model
-    to repeat that mistake in its answer.
-    """
     blocks = []
     for position, item in enumerate(chunks, start=1):
         blocks.append(
@@ -168,14 +127,6 @@ def _snippet(text: str, limit: int = 300) -> str:
 
 
 def _citations_from(chunks: Sequence[RetrievedChunk]) -> list[Citation]:
-    """Citations built from the retrieved records themselves.
-
-    Deliberately not derived from the model's output: parsing [1] markers out
-    of prose would let a hallucinated marker become a citation, which is the
-    exact failure this system exists to prevent. Over-citing a passage the
-    model did not lean on is a far cheaper error than citing a page that was
-    never retrieved.
-    """
     locator = re.compile(
         r'\[Sheet\s+"([^"]+)"\s*\|\s*Cells\s+([A-Z]+\d+):([A-Z]+\d+)\]', re.I
     )
@@ -207,8 +158,6 @@ def _conflict_answer(conflicts: Sequence[Conflict], labels: dict[int, int]) -> s
 
 
 class AnswerService:
-    """Generates a grounded answer. Client injectable, so tests need no network."""
-
     def __init__(self, client: Any | None = None, model: str | None = None):
         self._client = client
         self._model = model or settings.OPENAI_RAG_MODEL
@@ -231,19 +180,11 @@ class AnswerService:
         return self._client
 
     def answer(self, question: str, chunks: Sequence[RetrievedChunk]) -> Answer:
-        # Nothing retrieved means nothing to ground an answer in. Saying so
-        # without calling the model is both cheaper and safer: a model given
-        # an empty context is being invited to improvise.
         if not chunks:
             return Answer(
                 answer=NOT_FOUND_MESSAGE, found=False, citations=[], chunks_used=0
             )
 
-        # A conflict is a deterministic property of the retrieved evidence;
-        # it must not depend on the model first producing a reply that passes
-        # extractive validation.  The old order converted real cross-document
-        # conflicts into generic NO_EVIDENCE whenever the reply formatting was
-        # rejected before conflict detection ran.
         conflicts = find_conflicts(question, [], chunks)
         if conflicts:
             conflict_ids = sorted({i for conflict in conflicts for i in conflict.chunk_ids})
@@ -256,14 +197,7 @@ class AnswerService:
                 outcome="CONFLICTING_EVIDENCE",
             )
 
-        # Plainly labelled facts do not need a generative pass.  Returning the
-        # exact source excerpt is both more reliable and more private than
-        # sending the passage to an external answering model, and it keeps the
-        # same page-aware citation path as every other answer.
         fact = extract_plain_fact(question, chunks)
-        # The question alone may not name the property ("What grade is
-        # required?"), so re-check conflicts with the excerpt as the claim:
-        # C30 in one passage and C40 in another is a conflict, not a fact.
         fact_conflicts = find_conflicts(question, [fact.excerpt], chunks) if fact else []
         if fact_conflicts:
             conflict_ids = sorted({i for conflict in fact_conflicts for i in conflict.chunk_ids})
@@ -311,8 +245,6 @@ class AnswerService:
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_message},
                 ],
-                # Low but not zero: deterministic enough to be reproducible,
-                # without the degenerate repetition greedy decoding can show.
                 temperature=0.1,
                 response_format=ANSWER_RESPONSE_FORMAT,
             )
@@ -330,9 +262,6 @@ class AnswerService:
         if not text:
             raise AnswerError("The answering model returned an empty response")
 
-        # The sentinel may arrive alone or wrapped in a sentence; either way it
-        # means the same thing, and the user gets our wording rather than the
-        # model's.
         if NOT_FOUND_TOKEN in text:
             return Answer(
                 answer=NOT_FOUND_MESSAGE,
@@ -341,11 +270,6 @@ class AnswerService:
                 chunks_used=len(chunks),
             )
 
-        # The schema uses an empty claims array for a grounded abstention. Keep
-        # the old sentinel above as a compatibility fallback for injectable
-        # clients and older providers, but the configured OpenAI path is
-        # constrained to JSON so punctuation or prose cannot corrupt citation
-        # parsing before deterministic validation runs.
         if text.startswith("{"):
             try:
                 structured = json.loads(text)
@@ -381,13 +305,8 @@ class AnswerService:
                 found=False, citations=[], chunks_used=len(chunks),
                 outcome="ANSWER_VALIDATION_FAILED",
             )
-        # Return only supporting citations, with markers aligned to that list.
         labels = {original: position for position, original in enumerate(used, 1)}
         if text.startswith("{"):
-            # validate() has checked the exact structured contract above and
-            # `used` contains only citations that actually include a claim's
-            # verbatim quote. Drop model over-citations before renumbering so
-            # an irrelevant extra id cannot become a citation — or a KeyError.
             text = "\n".join(
                 claim["quote"] + " " + " ".join(
                     f"[{labels[item]}]" for item in claim["citations"] if item in labels

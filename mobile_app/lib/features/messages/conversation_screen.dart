@@ -115,9 +115,6 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
 
   String _titleFor(BuildContext context) {
     if (_conversation?.title?.isNotEmpty == true) return _conversation!.title!;
-    // An entity thread is named after the entity: "Task Discussion" in
-    // English, the Arabic equivalent in Arabic. The entity *type* is a known
-    // enum, so it is translated; nothing user-written is.
     if (widget.contextType != null) {
       return context.l10n.conversationContextTitle(
         context.l10n.entityLabel(widget.contextType),
@@ -205,15 +202,9 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
             message: message,
           );
           return GestureDetector(
-            // Forwarding is reachable from the message itself rather than
-            // from a button on every bubble. Long press is the convention;
-            // tap is bound to the same thing because a bubble has no other
-            // tap meaning here, and a feature nobody can find is not shipped.
             onTap: forward,
             onLongPress: forward,
             child: Align(
-            // Directional alignment: my own messages sit on the trailing
-            // edge, which is the right in English and the left in Arabic.
             alignment: mine
                 ? AlignmentDirectional.centerEnd
                 : AlignmentDirectional.centerStart,
@@ -229,15 +220,9 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!mine) Text(message.sender.fullName,
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                // A forwarded message must never read as if the forwarder
-                // wrote the original: the quoted block names the true
-                // original sender, which the server resolves to the root of
-                // the chain even after several hops.
                 if (message.forwardOrigin != null)
                   _QuotedOrigin(origin: message.forwardOrigin!, onDark: mine),
                 Text(message.content, style: TextStyle(color: mine ? Colors.white : null)),
-                // A shared entity carries a label so the recipient can see
-                // what kind of record this is about at a glance.
                 if (message.isEntityShare)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -247,9 +232,6 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
                     ),
                   ),
                 const SizedBox(height: 3),
-                // Was `DateFormat.jm()` with no locale, so an Arabic session
-                // got an English clock. `formatTime` takes the locale from
-                // the tree and applies the app's digit policy.
                 Text(context.formatTime(message.createdAt),
                     style: TextStyle(
                         fontSize: 9,
@@ -264,8 +246,6 @@ class _ConversationScreenState extends ConsumerState<ConversationScreen> {
   }
 }
 
-
-/// The quoted original inside a forwarded message.
 class _QuotedOrigin extends StatelessWidget {
   const _QuotedOrigin({required this.origin, required this.onDark});
   final ForwardOrigin origin;
@@ -281,8 +261,6 @@ class _QuotedOrigin extends StatelessWidget {
         color: onDark
             ? Colors.white.withValues(alpha: 0.10)
             : AppColors.muted,
-        // A leading rule rather than a full box: the web uses the same
-        // quote device, and `BorderDirectional` mirrors it under RTL.
         border: BorderDirectional(
           start: BorderSide(color: tint.withValues(alpha: 0.55), width: 2),
         ),
@@ -298,8 +276,6 @@ class _QuotedOrigin extends StatelessWidget {
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
-                  // The label is translated; the sender's name and the
-                  // quoted content below it never are.
                   context.l10n.communicationForwardedFrom(
                     origin.sender.fullName,
                   ),
@@ -329,15 +305,11 @@ class _QuotedOrigin extends StatelessWidget {
   }
 }
 
-/// Labels which kind of project record a shared message is about.
 class _SharedEntityChip extends StatelessWidget {
   const _SharedEntityChip({required this.entityType, required this.onDark});
   final String entityType;
   final bool onDark;
 
-  /// Only the icon is fixed per entity type; the wording comes from the
-  /// shared `entityLabel` table so a shared issue is called the same thing
-  /// here, in a conversation title, and anywhere else it is named.
   static const _icons = <String, IconData>{
     'ISSUE': Icons.report_problem_outlined,
     'TASK': Icons.checklist_rounded,

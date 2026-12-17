@@ -46,15 +46,6 @@ class SectionHeader extends StatelessWidget {
   );
 }
 
-/// One line of the "Today" list: a thing that needs a person, how many of
-/// them there are, and where to go to deal with it.
-///
-/// This replaced a six-cell grid of metric squares. The grid gave equal
-/// weight to "6 overdue" and "0 blocked", so the screen looked identical
-/// whether the project was on fire or completely clear — a person had to read
-/// six numbers to find that out. A list that only carries what is non-zero,
-/// worst first, answers the field question in one glance and disappears
-/// entirely when there is nothing to answer.
 class AttentionRow extends StatelessWidget {
   const AttentionRow({
     super.key,
@@ -225,8 +216,6 @@ class ProjectProgressCard extends StatelessWidget {
                   color: AppColors.accent,
                 ),
                 Text(
-                  // Was '${progress.round()}%', which hardcoded the Western
-                  // percent sign and bypassed the app's number policy.
                   context.formatPercent(progress),
                   style: const TextStyle(
                     color: Colors.white,
@@ -340,8 +329,6 @@ class SmartSummaryCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                // These two were hardcoded English literals even though the
-                // catalogue already carried both keys.
                 state == SmartSummaryState.ready
                     ? context.l10n.dashboardLiveData
                     : context.l10n.dashboardAiReady,

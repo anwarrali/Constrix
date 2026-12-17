@@ -1,12 +1,3 @@
-"""Reminders must chase unanswered work without becoming notification spam.
-
-The rules live in `collaboration_policy`; this exercises the whole loop against
-the real database: an unanswered client request produces one reminder when it
-is due, produces nothing on a repeat sweep, escalates on the configured
-interval, stops at the maximum, and stops immediately once the request has been
-handled.
-"""
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -93,7 +84,6 @@ def _request(world, *, priority="NORMAL", status="ASSIGNED"):
     )
     world["db"].add(item)
     world["db"].flush()
-    # created_at is server-defaulted; the waiting clock is what matters here.
     item.created_at = SUBMITTED_AT
     world["db"].flush()
     return item
@@ -107,8 +97,6 @@ def _sweep(world, minutes_after_submission):
 
 
 def _reminders(world):
-    # The session is configured with autoflush=False and the service leaves the
-    # commit to its caller, so pending rows must be flushed to be counted.
     world["db"].flush()
     return world["db"].query(ReminderEvent).filter(
         ReminderEvent.project_id == world["project"].id).count()
@@ -116,7 +104,6 @@ def _reminders(world):
 
 def test_a_fresh_request_is_not_reminded(world):
     _request(world)
-    # The NORMAL default waits a full day before the first nudge.
     assert _sweep(world, 30) == 0
     assert _reminders(world) == 0
 
@@ -138,7 +125,6 @@ def test_the_reminder_reaches_the_assigned_person_only(world):
 
 
 def test_sweeping_again_immediately_does_not_send_a_second_reminder(world):
-    """The exact spam case: the scheduler runs every few minutes."""
     _request(world)
     assert _sweep(world, 25 * 60) == 1
     assert _sweep(world, 25 * 60 + 5) == 0
@@ -174,5 +160,4 @@ def test_answering_the_request_stops_the_reminders(world):
 
 def test_a_critical_request_is_chased_sooner_than_a_normal_one(world):
     _request(world, priority="CRITICAL")
-    # CRITICAL defaults to two hours rather than a day.
     assert _sweep(world, 3 * 60) == 1

@@ -1,20 +1,10 @@
-"""Every seeded role template grants exactly what it is written to grant.
-
-The templates are the platform's own statement of what each kind of role does
-(`app.core.role_templates`). Pinning the result here makes any change to what a
-role grants a deliberate edit in two places, reviewed as such, rather than a
-side effect of touching a base set. The sets were captured when templates
-stopped deriving their permissions from the retired role enum, and are
-identical to what that derivation produced, so the move changed nobody's access.
-"""
-
 from app.core.permission_catalogue import BY_CODE
 from app.core.role_templates import BY_CODE_TEMPLATE, LEGACY_CONSULTANT_TEMPLATE, TEMPLATES
 from app.services import rbac
 
 EXPECTED: dict[str, frozenset[str]] = {
     "org_admin": frozenset({
-        "agents.view",  # QA pass 2026-10-17: the Agents page is granted explicitly
+        "agents.view",
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "client_portal.view", "cost_validation.review", "design_change.propose",
         "design_change.view", "document.share_external", "document.upload",
@@ -33,7 +23,7 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.update_progress", "task.view", "task.view_all",
     }),
     "office_director": frozenset({
-        "platform.work_in_all_projects",  # QA-06B: leadership keeps project work
+        "platform.work_in_all_projects",
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "client_portal.view", "cost_validation.review", "design_change.propose",
         "design_change.view", "document.share_external", "document.upload",
@@ -52,7 +42,7 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.update_progress", "task.view", "task.view_all",
     }),
     "technical_director": frozenset({
-        "platform.work_in_all_projects",  # QA-06B: leadership keeps project work
+        "platform.work_in_all_projects",
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "client_portal.view", "cost_validation.review", "design_change.propose",
         "design_change.view", "document.share_external", "document.upload",
@@ -70,7 +60,7 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.view_all",
     }),
     "project_manager": frozenset({
-        "agents.view",  # 2026-12-02: agent findings are addressed to the PM
+        "agents.view",
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "cost_validation.review", "design_change.propose", "design_change.view",
         "document.share_external", "document.upload", "document.view",
@@ -241,15 +231,6 @@ def test_the_archived_template_grants_nothing():
 
 
 def test_no_external_template_carries_office_wide_authority():
-    """An external role is project-scoped by construction.
-
-    The office-only ceiling is applied later, at resolution
-    (`rbac.resolved_permissions` strips the whole `office_only` set from an
-    external participant, and `effective_permissions` strips `never_external`
-    again after overrides) — so an external template may *list* office work it
-    shares a base set with, and still never confer it. That is asserted on
-    resolved permissions in test_external_party_isolation.py.
-    """
     for template in _all_templates().values():
         if template.is_internal_only:
             continue

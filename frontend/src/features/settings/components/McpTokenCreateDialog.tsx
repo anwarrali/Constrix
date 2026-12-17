@@ -16,23 +16,6 @@ import {
   type McpTokenCreated,
 } from "../../../types/mcp";
 
-/**
- * Minting a token, in two steps inside one dialog.
- *
- * The second step is not a separate modal and not a toast, because it carries
- * the only copy of the secret that will ever exist. Keeping it in the dialog
- * the person deliberately opened means closing it is also deliberate — and
- * while it is showing, an accidental click outside cannot take it away.
- *
- * ## What this form does not validate
- *
- * The lifetime is sent as typed. The server caps it, refuses anything longer
- * with a sentence saying what the cap is, and `errorMessage` puts that
- * sentence on screen. Duplicating the number here would give the client a
- * second opinion about a server setting an operator can change — and the
- * client's copy would be the one that went stale.
- */
-
 interface ProjectOption {
   id: string;
   name: string;
@@ -42,7 +25,6 @@ interface McpTokenCreateDialogProps {
   isOpen: boolean;
   onClose: () => void;
   projects: ProjectOption[];
-  /** Called once, after the person dismisses the secret. */
   onCreated: () => void;
 }
 
@@ -60,8 +42,6 @@ export const McpTokenCreateDialog = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [created, setCreated] = useState<McpTokenCreated | null>(null);
 
-  // A dialog that reopens holding the previous token's secret would be a way
-  // to see a credential without having just created it. Reset on every open.
   useEffect(() => {
     if (!isOpen) return;
     setName("");
@@ -97,9 +77,6 @@ export const McpTokenCreateDialog = ({
     }
   };
 
-  // The list is refreshed on the way out rather than the moment the token
-  // exists, so the row cannot appear behind a dialog the person is still
-  // reading the secret from.
   const handleClose = () => {
     if (created) onCreated();
     onClose();
@@ -114,8 +91,6 @@ export const McpTokenCreateDialog = ({
       size={created ? "full" : "md"}
       title={created ? t("mcpClients.createdTitle") : t("mcpClients.createTitle")}
       description={created ? undefined : t("mcpClients.createSubtitle")}
-      // While the secret is on screen, a stray click on the overlay would
-      // destroy the only copy of it.
       closeOnOverlayClick={!created}
       footer={
         created ? (

@@ -4,29 +4,14 @@ import '../../l10n/app_localizations.dart';
 import '../../features/voice_command/voice_errors.dart';
 import '../network/network_exceptions.dart';
 
-/// Shorthand for the generated lookup, so screens read
-/// `context.l10n.tasksTitle` rather than `AppL10n.of(context).tasksTitle`.
 extension L10nContext on BuildContext {
   AppL10n get l10n => AppL10n.of(this);
 }
 
-/// Translations for values that arrive from the API as bare enum strings.
-///
-/// The generated `AppL10n` exposes static getters, not a map, so something
-/// has to turn `"under_review"` into a sentence. Doing it once here is what
-/// keeps the rule "no language conditionals in widgets" true: a screen asks
-/// for `l10n.statusLabel(task.status)` and never knows which language it is
-/// in. Unrecognised values fall back to the raw value with underscores
-/// removed — the honest answer for a status the app has no wording for yet,
-/// and the same thing the web's `defaultValue` does.
 extension L10nLabels on AppL10n {
   String _humanise(String? value) =>
       (value ?? '').replaceAll('_', ' ').trim();
 
-  /// Task, issue, project, review, design-change and site-report statuses.
-  ///
-  /// One table for all of them because the values do not collide and a
-  /// caller should not have to know which entity a status came from.
   String statusLabel(String? value) =>
       switch (value?.toLowerCase().trim()) {
         'backlog' => statusBacklog,
@@ -60,8 +45,6 @@ extension L10nLabels on AppL10n {
         _ => _humanise(value),
       };
 
-  /// Task/issue priority and severity, plus the notification priorities from
-  /// the Smart Notification system.
   String priorityLabel(String? value) =>
       switch (value?.toLowerCase().trim()) {
         'low' => priorityLow,
@@ -90,7 +73,6 @@ extension L10nLabels on AppL10n {
         _ => _humanise(value),
       };
 
-  /// The voice flow's own failures.
   String describeVoiceFailure(VoiceFailure failure) => switch (failure) {
     VoiceFailure.microphonePermission => voiceMicPermissionRequired,
     VoiceFailure.recordBeforeTranscribing => voiceRecordBeforeTranscribe,
@@ -101,9 +83,6 @@ extension L10nLabels on AppL10n {
     VoiceFailure.actionUnavailable => voiceActionUnavailable,
   };
 
-  /// The intents the voice analyser can propose. Unknown intents are
-  /// humanised rather than hidden: a new server-side intent should still be
-  /// legible while its translation is being added.
   String voiceIntentLabel(String intent) => switch (intent.toUpperCase()) {
     'UPDATE_TASK_PROGRESS' => voiceIntentUpdateProgress,
     'REPORT_ISSUE' => voiceIntentReportIssue,
@@ -113,8 +92,6 @@ extension L10nLabels on AppL10n {
     _ => _humanise(intent),
   };
 
-  /// The action-centre counters, keyed by the field names
-  /// `GET /collaboration/my-action-center` returns.
   String actionCountLabel(String key) => switch (key) {
     'needsMyResponse' => collabNeedsMyResponse,
     'ownerRequests' => collabOwnerRequests,
@@ -133,8 +110,6 @@ extension L10nLabels on AppL10n {
     _ => _humanise(value),
   };
 
-  /// Which face of the work a field photo shows. Like the issue categories,
-  /// the stored value is the upper-case code and only the display changes.
   String photoViewLabel(String value) => switch (value.toUpperCase()) {
     'FRONT' => viewFront,
     'BACK' => viewBack,
@@ -146,22 +121,7 @@ extension L10nLabels on AppL10n {
     _ => value.toLowerCase(),
   };
 
-  /// Audit-log actions, as they appear in a project's activity feed.
-  ///
-  /// The feed carries the raw action identifier — `progress_updated`,
-  /// `reminders_dispatched`, `site_report_verified` — and a device pass caught
-  /// those being shown to a site manager verbatim. Humanising the underscores
-  /// was not a fix: `reminders dispatched` is still a database word.
-  ///
-  /// The backend defines roughly a hundred actions, most of them
-  /// administrative and none of them ever seen by a field user. This table
-  /// covers the ones that actually reach a project feed; **anything else
-  /// resolves to a translated generic sentence rather than to the identifier**,
-  /// which is the whole point — a person must never be shown an internal name.
-  /// The actor and the timestamp beside it carry the specifics.
   String activityLabel(String? value) {
-    // Some endpoints send an already-prose action ("Evidence verified")
-    // rather than a code, so normalise both shapes into one key.
     final key = (value ?? '')
         .trim()
         .toLowerCase()
@@ -207,7 +167,6 @@ extension L10nLabels on AppL10n {
     };
   }
 
-  /// The five entity types Task 2.1 can share into a conversation.
   String entityLabel(String? value) => switch (value?.toUpperCase().trim()) {
     'ISSUE' => entityIssue,
     'TASK' => entityTask,
@@ -217,11 +176,6 @@ extension L10nLabels on AppL10n {
     _ => _humanise(value),
   };
 
-  /// Issue categories are keyed by their **English text**, because that text
-  /// is the value the API already stores. Translating the display without
-  /// touching the stored value is the whole point: an issue raised in an
-  /// Arabic session must be indistinguishable, in the database, from one
-  /// raised in English.
   String issueCategoryLabel(String value) => switch (value) {
     'Material unavailable' => issueCategoryMaterialUnavailable,
     'Previous task incomplete' => issueCategoryPreviousTaskIncomplete,
@@ -237,13 +191,6 @@ extension L10nLabels on AppL10n {
     _ => value,
   };
 
-  /// Turns a thrown error into a sentence the user can act on.
-  ///
-  /// The server's own `detail` text is deliberately ignored: it is English
-  /// prose generated by the backend, so showing it would put untranslated
-  /// English in an Arabic UI. Known status codes get a translated sentence
-  /// and anything else gets the generic one — Phase 15's rule, and the
-  /// reason `NetworkException` keeps `statusCode` as structured data.
   String describeError(Object? error) {
     if (error is VoiceException) return describeVoiceFailure(error.failure);
     if (error is! NetworkException) return errorGeneric;
@@ -261,11 +208,6 @@ extension L10nLabels on AppL10n {
     };
   }
 
-  /// Sign-in failures, which need their own wording.
-  ///
-  /// The generic 401 sentence ("You are not signed in") is true but useless
-  /// on the sign-in screen itself, and the throttle response is worth saying
-  /// out loud so a user who has been locked out knows to wait.
   String describeLoginError(Object? error) {
     if (error is! NetworkException) return errorGeneric;
     return switch (error.failure) {

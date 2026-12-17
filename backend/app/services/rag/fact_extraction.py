@@ -1,5 +1,3 @@
-"""Conservative deterministic extraction for plainly labelled document facts."""
-
 from __future__ import annotations
 
 import re
@@ -61,9 +59,6 @@ def _matches(kind: str, excerpt: str) -> bool:
     if kind == "PROJECT_NAME":
         if re.search(r"\bproject\s+name\s*[:#-]", text):
             return True
-        # Many specifications put the name in a short title line rather than
-        # a labelled field.  Restrict this fallback to title-like uppercase
-        # text so ordinary prose cannot be mistaken for a project name.
         return (
             3 <= len(excerpt) <= 120
             and excerpt == excerpt.upper()
@@ -76,15 +71,12 @@ def _matches(kind: str, excerpt: str) -> bool:
 def extract_plain_fact(
     question: str, chunks: Sequence[RetrievedChunk]
 ) -> ExtractedFact | None:
-    """Return an exact source excerpt for a recognized, plainly stated fact."""
     kind = _kind(question)
     if kind is None:
         return None
     for position, item in enumerate(chunks, start=1):
         for excerpt in _parts(item.chunk.content):
             if _matches(kind, excerpt) and not QUALIFIER.search(excerpt):
-                # A qualified statement ("only for blinding", "not approved")
-                # is not a plain fact; it goes through the validated path.
                 return ExtractedFact(excerpt=excerpt, chunk_position=position)
     return None
 
@@ -97,12 +89,6 @@ _SENSITIVE_LITERAL_GROUPS = (
 
 
 def missing_sensitive_literal(question: str, chunks: Sequence[RetrievedChunk]) -> bool:
-    """Refuse sensitive identifiers when their literal subject is absent.
-
-    This is intentionally narrow.  It prevents a generative model from being
-    asked to improvise a passport or financial identifier, without pretending
-    that arbitrary semantic absence can be proven by keyword matching.
-    """
     query = question.casefold()
     corpus = "\n".join(item.chunk.content for item in chunks).casefold()
     for group in _SENSITIVE_LITERAL_GROUPS:

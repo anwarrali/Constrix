@@ -1,15 +1,3 @@
-"""Staffing a project, consultants included.
-
-The reported defect: configuring one consultant to review every discipline
-produced `POST /projects/{id}/members` 400. The candidate list could not find
-consultant accounts, and offered accounts the endpoint then refused.
-
-Both now answer to the same configured data: the picker filters by the office
-role an account holds, and who may be staffed at all is one predicate
-(`rbac.staffable_filter` / `rbac.is_staffable`) shared by the list and the
-endpoint, so they cannot disagree.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -56,10 +44,8 @@ def world(db):
         "admin": user("TeamAdmin", "org_admin"),
         "manager": user("TeamPm", "project_manager"),
         "owner": user("TeamOwner", "client_representative"),
-        # The two shapes a consultant can take.
         "pure_consultant": user("PureConsultant", "legacy_consultant"),
         "external_engineer": user("ExternalConsultant", "senior_engineer"),
-        # A contractor-side engineer, and a retired worker account.
         "engineer": user("SiteEngineer", "contractor_representative"),
         "worker": user("ExternalWorker", "archived_field_staff"),
     }
@@ -70,8 +56,6 @@ def world(db):
     db.add(project)
     db.flush()
     db.add(ProjectMember(project_id=project.id, user_id=people["manager"].id, is_active=True))
-    # An outside firm on this project, so the one structural rule about site
-    # responsibility has something to be asserted against.
     party = ProjectParty(project_id=project.id, kind="MAIN_CONTRACTOR",
                          display_name=f"Contractor {suffix}", is_primary=True)
     db.add(party)
@@ -87,12 +71,6 @@ def world(db):
 
 
 def _purge(db, project_ids, user_ids):
-    """Remove what the fixture created.
-
-    Several of these endpoints commit (`add_project_member`, `update_project`),
-    so rolling the session back is not enough: without this the fixture would
-    leave its people and projects behind on every run.
-    """
     db.rollback()
     params = {"projects": list(project_ids), "users": list(user_ids)}
     for statement in (
@@ -132,20 +110,12 @@ def _assign(db, world, person, *, site_engineer=False, actor="admin"):
     return add_project_member(world["project"].id, payload, db=db, current_user=world[actor])
 
 
-
 def test_consultant_role_accounts_are_offered_under_their_role(db, world):
-    """Both consultant shapes are found by filtering on the role each holds."""
     assert world["pure_consultant"].id in _offered(db, world, role_id=_role_id(world, "pure_consultant"))
     assert world["external_engineer"].id in _offered(db, world, role_id=_role_id(world, "external_engineer"))
 
 
 def test_a_retired_worker_account_is_not_offered_at_all(db, world):
-    """Workers are no longer an account type the platform staffs projects with.
-
-    The account survives so its historical field evidence stays attributable,
-    and it holds no permissions — so offering it as a candidate would invite an
-    assignment that grants nothing.
-    """
     assert world["worker"].id not in _offered(db, world, role_id=_role_id(world, "worker"))
     assert world["worker"].id not in _offered(db, world)
 
@@ -160,7 +130,6 @@ def test_unfiltered_list_includes_every_assignable_account(db, world):
     offered = _offered(db, world)
     assert {world["pure_consultant"].id, world["external_engineer"].id,
             world["engineer"].id} <= offered
-
 
 
 def test_project_wide_consultant_can_be_assigned(db, world):
@@ -190,23 +159,7 @@ def test_engineer_scoped_assignment_keeps_the_site_engineer_flag(db, world):
     assert member.is_site_engineer is True
 
 
-# --- The validation that must stay -----------------------------------------
-
 def test_a_retired_account_cannot_be_staffed_onto_a_project(db, world):
-    """The rule that replaced "the project role must match the global role".
-
-    That older rule compared two retired enum values and refused when they
-    disagreed. It cannot survive configurable roles — what somebody is *on* a
-    project is now a role the office defines, and `_validated_project_role`
-    enforces the only structural rule that remains (an internal-only role
-    cannot be given to somebody taking part for an outside party).
-
-    What does survive is this: an account parked on a role that exists to hold
-    history rather than to be worked under cannot be put on a project at all.
-    Assigning one would create a membership granting nothing. It is refused
-    here and excluded from the candidate list, by the same predicate, so the
-    endpoint and the list that feeds it cannot drift apart.
-    """
     with pytest.raises(HTTPException) as error:
         _assign(db, world, "worker")
     assert error.value.status_code == 400
@@ -214,25 +167,11 @@ def test_a_retired_account_cannot_be_staffed_onto_a_project(db, world):
 
 
 def test_a_consultant_side_account_may_carry_site_responsibility(db, world):
-    """The office is the consultant, so its reviewers are its own people.
-
-    This used to be refused. The rule read `is_external_consultant`, which
-    treated an account carrying the retired affiliation as an outside party —
-    the one reading of the old model the confirmed product direction reverses.
-    A consultant-side user is consulting-office staff on the internal
-    `senior_engineer` role, and nothing about carrying the site on the office's
-    own project is closed to them.
-
-    What survives is the rule that was always the real one, asserted below:
-    site responsibility follows the *membership*, and a membership that points
-    at an outside party does not carry it.
-    """
     member = _assign(db, world, "external_engineer", site_engineer=True)
     assert member.is_site_engineer is True
 
 
 def test_site_responsibility_is_refused_for_an_outside_party(db, world):
-    """The one structural rule, and it reads the assignment, not the account."""
     payload = ProjectMemberAssignExisting(
         user_id=world["engineer"].id,
         is_site_engineer=True, party_id=world["party"].id,

@@ -1,11 +1,3 @@
-"""Step-up authentication and OTP security.
-
-The properties under test are the ones an attacker would probe: can a code be
-replayed, reused across purposes, used by another account, brute-forced, or
-recovered from the database or the audit trail — and can step-up ever be
-mistaken for authorization.
-"""
-
 import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -81,11 +73,9 @@ OTHER_PURPOSE = "admin.change_user_role"
 
 
 def _fresh(db, user, purpose=PURPOSE, now=None):
-    """Issue a challenge, bypassing the resend cooldown between tests."""
     rate_limit_service.clear(db, scope=step_up_service.SEND_SCOPE,
                              key=f"{user.id}:{purpose}")
     return request_challenge(db, user, purpose, now=now)
-
 
 
 def test_the_code_has_the_configured_length_and_is_numeric(db, people):
@@ -94,7 +84,6 @@ def test_the_code_has_the_configured_length_and_is_numeric(db, people):
 
 
 def test_generated_codes_are_not_predictable(db, people):
-    """A weak generator would repeat quickly across a small sample."""
     codes = set()
     for index in range(25):
         _, code = _fresh(db, people["admin"], now=datetime.now(timezone.utc) + timedelta(hours=index))
@@ -106,11 +95,8 @@ def test_the_plaintext_code_is_never_stored(db, people):
     challenge, code = _fresh(db, people["admin"])
     assert challenge.code_hash != code
     assert code not in challenge.code_hash
-    # And the stored digest is keyed, so a database dump alone cannot reverse
-    # a six-digit space by brute force.
     from hashlib import sha256
     assert challenge.code_hash != sha256(code.encode()).hexdigest()
-
 
 
 def test_the_correct_code_verifies_and_grants_step_up(db, people):
@@ -139,7 +125,6 @@ def test_an_expired_code_is_rejected(db, people):
 
 
 def test_a_code_cannot_be_replayed(db, people):
-    """Scenario E: first use succeeds, the second must not."""
     _, code = _fresh(db, people["admin"])
     verify_challenge(db, people["admin"], PURPOSE, code)
     with pytest.raises(HTTPException):
@@ -147,7 +132,6 @@ def test_a_code_cannot_be_replayed(db, people):
 
 
 def test_a_code_from_another_purpose_cannot_be_used(db, people):
-    """Scenario F: purpose binding."""
     _, code = _fresh(db, people["admin"], purpose=PURPOSE)
     with pytest.raises(HTTPException):
         verify_challenge(db, people["admin"], OTHER_PURPOSE, code)
@@ -160,7 +144,6 @@ def test_a_code_issued_to_another_user_cannot_be_used(db, people):
 
 
 def test_every_failure_reports_the_same_message(db, people):
-    """Distinguishable errors would tell an attacker which guess was closer."""
     messages = set()
     challenge, code = _fresh(db, people["admin"])
     wrong = "000000" if code != "000000" else "111111"
@@ -181,7 +164,6 @@ def test_every_failure_reports_the_same_message(db, people):
     assert len(messages) == 1
 
 
-
 def test_the_challenge_locks_after_the_configured_attempts(db, people):
     challenge, code = _fresh(db, people["admin"])
     wrong = "000000" if code != "000000" else "111111"
@@ -190,14 +172,11 @@ def test_the_challenge_locks_after_the_configured_attempts(db, people):
             verify_challenge(db, people["admin"], PURPOSE, wrong)
     db.refresh(challenge)
     assert challenge.invalidated_reason == "LOCKED"
-    # Even the genuine code is worthless once the challenge is locked.
     with pytest.raises(HTTPException):
         verify_challenge(db, people["admin"], PURPOSE, code)
 
 
-
 def test_a_resend_invalidates_the_previous_code(db, people):
-    """Scenario H: resending must not leave two working codes."""
     first_challenge, first_code = _fresh(db, people["admin"])
     _, second_code = _fresh(db, people["admin"])
     assert first_code != second_code
@@ -216,17 +195,14 @@ def test_resending_too_quickly_is_refused(db, people):
 
 
 def test_too_many_sends_in_the_window_are_refused(db, people):
-    """Scenario I: the cooldown alone must not allow unlimited codes."""
     now = datetime.now(timezone.utc)
     for index in range(settings.OTP_MAX_SENDS_PER_WINDOW):
-        # Spaced past the cooldown but inside the window.
         request_challenge(db, people["admin"], PURPOSE,
                           now=now + timedelta(seconds=index * (settings.OTP_RESEND_COOLDOWN_SECONDS + 5)))
     with pytest.raises(HTTPException) as error:
         request_challenge(db, people["admin"], PURPOSE,
                           now=now + timedelta(seconds=settings.OTP_MAX_SENDS_PER_WINDOW * (settings.OTP_RESEND_COOLDOWN_SECONDS + 5)))
     assert error.value.status_code == 429
-
 
 
 def test_a_sensitive_action_without_step_up_is_denied(db, people):
@@ -239,11 +215,10 @@ def test_a_sensitive_action_without_step_up_is_denied(db, people):
 def test_a_sensitive_action_with_a_valid_grant_is_allowed(db, people):
     _, code = _fresh(db, people["admin"])
     verify_challenge(db, people["admin"], PURPOSE, code)
-    require_step_up(db, people["admin"], PURPOSE)  # must not raise
+    require_step_up(db, people["admin"], PURPOSE)
 
 
 def test_a_grant_authorizes_one_action_only(db, people):
-    """The grant is consumed, so a second protected call re-challenges."""
     _, code = _fresh(db, people["admin"])
     verify_challenge(db, people["admin"], PURPOSE, code)
     require_step_up(db, people["admin"], PURPOSE)
@@ -278,20 +253,11 @@ def test_an_unknown_purpose_is_rejected(db, people):
     assert error.value.status_code == 422
 
 
-# --- authorization is independent of step-up (Phase 20) ----------------------
-
 def test_step_up_does_not_grant_permission(db, people):
-    """A verified non-admin still cannot perform an admin-only action.
-
-    This is the property that keeps OTP from becoming a privilege escalation:
-    the endpoint's permission dependency runs regardless of any grant.
-    """
     from app.services.authorization import has_permission
     _, code = _fresh(db, people["engineer"], purpose=OTHER_PURPOSE)
     verify_challenge(db, people["engineer"], OTHER_PURPOSE, code)
-    # The grant exists and is valid...
     assert consume_grant(db, people["engineer"], OTHER_PURPOSE) is not None
-    # ...and confers no authority whatsoever.
     assert not has_permission(db, people["engineer"], "platform.manage_users")
 
 
@@ -303,8 +269,6 @@ def test_a_deactivated_user_holds_no_permissions_even_with_a_grant(db, people):
     from app.services.authorization import effective_permissions
     assert effective_permissions(db, people["admin"]) == set()
 
-
-# --- secret hygiene ----------------------------------------------------------
 
 def test_the_code_never_appears_in_the_audit_trail(db, people):
     challenge, code = _fresh(db, people["admin"])
@@ -349,17 +313,8 @@ def test_rate_limit_keys_never_contain_a_secret(db, people):
 
 
 def test_the_development_code_echo_is_disabled_by_default():
-    """A production deployment must never hand the code back over the API."""
     assert settings.OTP_DEV_ECHO_ENABLED is False
 
-
-# --- authorization enforced over real HTTP (Phase 20) ------------------------
-#
-# The resolver-level test above proves a grant confers no permission. This one
-# proves the *endpoint* refuses too, through the real FastAPI stack with its
-# dependencies active — the distinction matters, because calling an endpoint
-# function directly bypasses `Depends(require_permission(...))` entirely and
-# would make an unprotected endpoint look protected.
 
 def test_a_valid_grant_does_not_let_a_non_admin_deactivate_a_user(db, people):
     from fastapi.testclient import TestClient
@@ -368,7 +323,6 @@ def test_a_valid_grant_does_not_let_a_non_admin_deactivate_a_user(db, people):
     from app.services import rbac
 
     engineer, victim = people["engineer"], people["other"]
-    # An ordinary target, so the only reason left to refuse is the caller.
     assert rbac.apply_template_role(db, victim, "engineer") is not None
     db.add(StepUpGrant(
         user_id=engineer.id, purpose="admin.deactivate_user",
@@ -390,7 +344,6 @@ def test_a_valid_grant_does_not_let_a_non_admin_deactivate_a_user(db, people):
 
 
 def test_the_step_up_endpoints_never_return_the_code(db, people):
-    """The API must not hand back what it just emailed."""
     from fastapi.testclient import TestClient
     from app.main import app
 
@@ -410,22 +363,17 @@ def test_the_step_up_endpoints_never_return_the_code(db, people):
     stored = db.query(OtpChallenge).filter(
         OtpChallenge.user_id == admin.id, OtpChallenge.purpose == PURPOSE,
     ).order_by(OtpChallenge.created_at.desc()).first()
-    # Nothing in the payload may reconstruct the code or its stored digest.
     assert stored.code_hash not in json.dumps(body)
 
-
-# --- permission editing: one verification per sitting (QA pass 2026-10-17) ----
 
 PERMISSIONS = "admin.change_permissions"
 
 
 def test_one_verification_covers_a_run_of_permission_changes(db, people):
-    """Editing a permission matrix is many small changes; each one used to
-    demand a fresh e-mailed code. Within the grant's validity it does not now."""
     _, code = _fresh(db, people["admin"], purpose=PERMISSIONS)
     verify_challenge(db, people["admin"], PERMISSIONS, code)
     for _ in range(5):
-        require_step_up(db, people["admin"], PERMISSIONS)  # must not raise
+        require_step_up(db, people["admin"], PERMISSIONS)
 
 
 def test_the_permission_window_still_expires(db, people):

@@ -10,6 +10,7 @@ import { useNotificationStore } from "../../../app/store/notification.store";
 import { useProjectWorkspace } from "../../../features/projects/context/ProjectWorkspaceContext";
 import { ROUTES } from "../../../utils/constants";
 import { timeAgo } from "../../../utils/date";
+import { useNotificationText } from "../../../features/notifications/notificationText";
 
 interface NotificationDropdownProps {
   isOpen: boolean;
@@ -20,7 +21,8 @@ export const NotificationDropdown = ({
   isOpen,
   onClose,
 }: NotificationDropdownProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const notificationText = useNotificationText();
   const {
     notifications,
     isLoading,
@@ -102,13 +104,13 @@ export const NotificationDropdown = ({
                 <div className="flex items-start gap-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">
-                      {notification.title}
+                      {notificationText(notification).title}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                      {notification.message}
+                      {notificationText(notification).body}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {timeAgo(notification.createdAt)}
+                      {timeAgo(notification.createdAt, i18n.language?.startsWith("ar") ? "ar" : "en")}
                     </p>
                   </div>
                   {!notification.isRead && (

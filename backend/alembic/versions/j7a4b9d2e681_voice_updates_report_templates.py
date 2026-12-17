@@ -1,9 +1,3 @@
-"""Voice updates and versioned site report templates.
-
-Revision ID: j7a4b9d2e681
-Revises: f2b4d6e8a901
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -72,4 +66,3 @@ def downgrade() -> None:
     op.drop_index("ix_voice_analyses_is_saved_update", table_name="voice_analyses")
     for column in ("correction_history", "saved_at", "update_category", "is_saved_update"):
         op.drop_column("voice_analyses", column)
-

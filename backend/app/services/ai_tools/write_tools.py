@@ -1,20 +1,3 @@
-"""Write handlers. None of them writes.
-
-Every one builds a proposal and returns it for a human to confirm. That is not
-timidity, it is the architecture the platform already has: a voice instruction
-becomes a draft, the draft is confirmed by the person who gave it, and only
-then does `VoiceRulesEngine` re-check everything and execute through the same
-service the web UI calls. An agent tool that wrote directly would have skipped
-the confirmation *and* the re-check, which is precisely the bypass Phase 5
-forbids.
-
-So these tools reuse the registry that already decides who may do what
-(`voice_capabilities.CAPABILITIES`) and refuse early, in words, when the caller
-could not perform the operation anyway. A proposal that reaches a human is one
-the backend has already agreed it would accept — and the backend will still
-check again at execution, because that check is the one that counts.
-"""
-
 from __future__ import annotations
 
 from app.models.issue import Issue
@@ -27,13 +10,6 @@ from app.services.voice_capabilities import capability_for, is_available
 
 
 def _capability_or_refuse(db, actor: User, project_id, action: SuggestedActionType):
-    """The same gate the voice path applies, applied before proposing.
-
-    Refusing here is a courtesy, not the security boundary: it lets an agent be
-    told "you cannot do this" instead of building a proposal a person would
-    confirm only to have execution reject it. The boundary is still the rules
-    engine at execution time.
-    """
     capability = capability_for(action)
     if capability is None:
         raise ToolError("UNSUPPORTED", f"No capability is registered for {action.value}", status=400)
@@ -83,13 +59,6 @@ def create_task(db, actor: User, project_id, args) -> dict:
 
 
 def update_task(db, actor: User, project_id, args) -> dict:
-    """Mapped to the specific operation, not a general "update".
-
-    The platform has no single update-a-task permission: changing progress,
-    schedule and details are separate capabilities with separate rules. The
-    tool takes the general shape an agent expects and resolves it to the
-    capability that actually governs what is being changed.
-    """
     if args.progress_percentage is None and args.status is None and args.note is None:
         raise ToolError("INVALID_ARGUMENTS", "Nothing to update was supplied", status=400)
     action = (
@@ -140,13 +109,6 @@ def update_issue(db, actor: User, project_id, args) -> dict:
 
 
 def send_message(db, actor: User, project_id, args) -> dict:
-    """Proposed, never sent.
-
-    Messaging has no catalogue permission because the messaging service decides
-    per recipient — so this cannot pre-check who may be written to, and does not
-    pretend otherwise. The recipient check happens where it belongs, when a
-    confirmed message is actually sent.
-    """
     capability = _capability_or_refuse(db, actor, project_id, SuggestedActionType.SEND_PROJECT_MESSAGE)
     payload = {
         "recipientId": str(args.recipient_id), "body": args.body,

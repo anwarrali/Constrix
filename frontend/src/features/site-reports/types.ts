@@ -13,12 +13,9 @@ export interface SiteReportTemplateField {
 
 export interface SiteReportTemplate {
   id?: string;
-  /** Null means the built-in Constrix template for an independent project. */
   companyId: string | null;
-  /** Set for an administrator-managed template scoped to an independent project. */
   projectId?: string | null;
   name: string;
-  /** Administrator-selected language frozen into every report snapshot. */
   language: SiteReportTemplateLanguage;
   version: number;
   isActive: boolean;

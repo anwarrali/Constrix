@@ -1,27 +1,3 @@
-"""Two capabilities migrated onto the central resolver in this pass.
-
-`schedule.view` (Gantt / critical path / delay analysis): the endpoints used to
-gate on a hardcoded "Engineers are blocked from the portfolio view" rule plus
-bare project membership, which let any other member — including a Worker,
-who was never meant to hold this — reach the full schedule. `require` closes
-that gap; project membership itself is unchanged (still required underneath).
-
-`ai.view_insights`: the endpoint gated purely on `can_ifc`'s "VIEW" verb
-(the same broad IFC-visibility set the model workspace uses, which includes
-Worker). The catalogue's own `ai.view_insights` entry is narrower and is now
-layered on top, additive to the existing IFC check, matching the pattern
-already used for `ai.review_insight` / `ai.promote_insight` in the same file.
-The catalogue default was also corrected to include Owner — the frontend has
-always routed Owner to this page and the endpoint has always allowed it, the
-catalogue entry just never said so; this is a documentation fix, not a grant.
-
-Each capability gets the same four questions: does the default role succeed,
-does a role outside the default get 403, does an administrator's revoke
-actually block someone who used to be let in, and does an administrator's
-grant actually let someone in who used to be blocked — all without touching
-project membership.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -84,25 +60,10 @@ def world(db):
 
     people = {
         "admin": user("RbacAdmin", "org_admin"),
-        # QA-06B: an administrator reaches project work by being on the team.
-        # This one is not, to pin that the role alone opens nothing.
         "outside_admin": user("RbacOutsideAdmin", "org_admin"),
         "manager": user("RbacPm", "project_manager"),
         "owner": user("RbacOwner", "client_representative"),
-        # schedule.view's default is the "legacy_consultant" *role*, not an
-        # Engineer carrying the external-consultant affiliation — those are two
-        # different shapes elsewhere in this app and must not be conflated here.
-        # Confirmed intentional, not a migration artifact, in the investigation
-        # below `test_a_consultant_engineer_is_intentionally_excluded_...`:
-        # the pre-catalogue hardcoded rule already blocked every Engineer
-        # (see this file's module docstring), the frontend has never had a
-        # schedule/Gantt route for either Engineer variant (only Admin/PM/
-        # Owner do), and `"legacy_consultant"` itself can never be a real
-        # stored role (`UserCreateByAdmin` persists it as unified Engineer) —
-        # so this default has only ever really meant {ADMIN, PM, OWNER} in
-        # practice, consistently, on both sides of the stack.
         "consultant": user("RbacConsultant", "legacy_consultant"),
-        # The real "Consultant" shape: Engineer + external_consultant.
         "consultant_engineer": user("RbacConsultantEngineer", "senior_engineer"),
         "engineer": user("RbacEngineer", "contractor_representative"),
         "worker": user("RbacWorker", "archived_field_staff"),
@@ -132,17 +93,6 @@ def _grant(db, user, code, allowed=True, project_id=None):
 
 
 def _configure_role(db, user, code, allowed):
-    """Change what the role this person holds may do, on the live mechanism.
-
-    The role is **copied first**, into a row belonging to this test alone, and
-    the copy is what gets edited. Editing the seeded template in place would
-    outlive the test — the templates are shared by every office and by every
-    other test in the run, and `set_role_permission` writes to the database, so
-    one test granting `schedule.edit` to Engineer would hand it to every
-    engineer in every later test. That is the same reason
-    `organization._editable_role` copies a template into an office before
-    letting it be changed.
-    """
     from app.models.rbac import Role, RolePermission
     from app.services import rbac
     from uuid import uuid4 as _uuid4
@@ -165,7 +115,6 @@ def _configure_role(db, user, code, allowed):
     db.flush()
 
 
-
 def test_the_default_holders_can_see_the_gantt(db, world):
     for key in ("admin", "manager", "consultant", "owner"):
         result = get_gantt_data(world["project"].id, db=db, current_user=world[key])
@@ -173,7 +122,6 @@ def test_the_default_holders_can_see_the_gantt(db, world):
 
 
 def test_an_administrator_not_on_the_project_does_not_reach_its_schedule_or_insights(db, world):
-    """QA-06B: system administration does not open a project's work."""
     with pytest.raises(HTTPException) as error:
         get_gantt_data(world["project"].id, db=db, current_user=world["outside_admin"])
     assert error.value.status_code == 403
@@ -183,7 +131,6 @@ def test_an_administrator_not_on_the_project_does_not_reach_its_schedule_or_insi
 
 
 def test_a_worker_member_no_longer_reaches_the_schedule(db, world):
-    """The gap this migration closes: bare membership used to be enough."""
     with pytest.raises(HTTPException) as error:
         get_gantt_data(world["project"].id, db=db, current_user=world["worker"])
     assert error.value.status_code == 403
@@ -196,50 +143,12 @@ def test_an_engineer_member_still_cannot_see_the_portfolio_schedule(db, world):
 
 
 def test_a_consultant_engineer_is_intentionally_excluded_from_the_portfolio_schedule(db, world):
-    """Investigated, not assumed: is a real Consultant Engineer's exclusion
-    from `schedule.view` a leftover of the legacy CONSULTANT-role migration
-    (a bug — they should be let in), or the actual current architecture (not
-    a bug — leave it closed)? Every independent source agrees on the latter:
-
-    * This file's own module docstring: the pre-catalogue hardcoded rule
-      already read "Engineers are blocked from the portfolio view", with no
-      affiliation carve-out — `schedule.view`'s default is a faithful copy of
-      behaviour that predates the permission system entirely, not something
-      introduced or narrowed by it.
-    * `app.core.permission_catalogue`'s own design rule ("keeping the
-      defaults identical to the previous hardcoded behaviour is deliberate")
-      backs the same conclusion from the other direction.
-    * The frontend has never had a Gantt/critical-path route for *either*
-      Engineer variant — `frontend/src/utils/constants.ts` defines
-      `PM_PROJECT_SCHEDULE` and the generic `PROJECT_SCHEDULE`/`SCHEDULE`,
-      but no `ENGINEER_PROJECT_SCHEDULE` or `CONSULTANT_PROJECT_SCHEDULE`
-      exists alongside every other `CONSULTANT_PROJECT_*` route that does
-      (dashboard, reviews, design-changes, issues, IFC, AI intelligence,
-      messages, ...). No page anywhere calls the gantt/critical-path/
-      delay-analysis endpoints for a Consultant Engineer to reach even if
-      this test allowed it.
-    * A Consultant Engineer's actual review workflow — `task.review`,
-      `design_change.approve`, `cost_validation.review`, IFC findings/
-      suggestions — is scoped to individual items assigned for their review,
-      not portfolio-wide schedule visibility; nothing in that workflow reads
-      Gantt/critical-path data.
-
-    So this stays closed: a real Consultant Engineer, unlike the literal
-    (unreachable) CONSULTANT role sharing this default's name, was never
-    granted this by the pre-catalogue behaviour either. Nothing was widened
-    or narrowed by migrating this permission onto `require`.
-    """
     with pytest.raises(HTTPException) as error:
         get_gantt_data(world["project"].id, db=db, current_user=world["consultant_engineer"])
     assert error.value.status_code == 403
 
 
 def test_an_administrator_can_still_grant_a_specific_consultant_engineer_the_schedule(db, world):
-    """The point of a configurable resolver: "intentionally closed by
-    default" is not "hardcoded shut". An administrator can open it for one
-    person on one project through Access Control without this file's
-    conclusion above needing to change, and without it opening for anyone
-    else."""
     _grant(db, world["consultant_engineer"], "schedule.view", project_id=world["project"].id)
     assert get_gantt_data(world["project"].id, db=db, current_user=world["consultant_engineer"])
     with pytest.raises(HTTPException):
@@ -255,7 +164,6 @@ def test_revoking_schedule_view_from_consultants_blocks_the_endpoint(db, world):
 
 
 def test_granting_schedule_view_lets_a_worker_in_without_widening_membership(db, world):
-    """A grant is still an AND with project access, not a bypass of it."""
     _grant(db, world["worker"], "schedule.view")
     assert get_gantt_data(world["project"].id, db=db, current_user=world["worker"])
 
@@ -281,7 +189,6 @@ def test_critical_path_and_delay_analysis_follow_the_same_rule(db, world):
         get_delay_analysis(world["project"].id, db=db, current_user=world["worker"])
 
 
-
 def test_the_default_holders_can_list_insights(db, world):
     for key in ("admin", "manager", "consultant", "engineer", "owner"):
         assert list_insights(world["project"].id, db=db, current_user=world[key], page=1, page_size=50) == []
@@ -302,15 +209,6 @@ def test_revoking_ai_view_insights_from_engineers_blocks_the_endpoint(db, world)
 
 
 def test_a_grant_of_ai_view_insights_still_requires_project_access(db, world):
-    """A grant is an AND with project access, never a bypass of it.
-
-    The subject used to be a Worker, which no longer holds anything at all —
-    retired accounts sit on a permissionless role, so granting them one code
-    would not get them past `can_ifc` and the test would be proving the wrong
-    refusal. A contractor-side engineer is the right narrow subject: genuinely
-    on the project, genuinely limited, and `ai.view_insights` is one of the
-    codes an external participant may legitimately hold.
-    """
     _grant(db, world["engineer"], "ai.view_insights")
     assert list_insights(world["project"].id, db=db, current_user=world["engineer"], page=1, page_size=50) == []
 
@@ -328,8 +226,6 @@ def test_a_grant_of_ai_view_insights_still_requires_project_access(db, world):
 
 
 def test_owner_holds_ai_view_insights_by_default_matching_shipped_frontend_routing(db, world):
-    """Pins the catalogue correction: this was already true in the UI/endpoint,
-    the catalogue entry just didn't say so."""
     assert has_permission(db, world["owner"], "ai.view_insights", world["project"].id)
 
 

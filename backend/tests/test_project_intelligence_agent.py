@@ -1,13 +1,3 @@
-"""The Project Intelligence Agent: an LLM reads the project, software verifies it.
-
-The model is replaced by a fake that answers from the prompt it was actually
-sent, so these tests prove the parts that must hold whatever a real model says:
-it is given the project's records with references, an invented reference or an
-invented quote never reaches a reviewer, a single-source claim cannot pose as a
-detected contradiction, a failed model call is reported as "could not analyse",
-and a verified finding is stored and routed to the people who must act.
-"""
-
 import json
 import re
 from types import SimpleNamespace
@@ -27,14 +17,12 @@ from tests.test_agents_integration import db, world  # noqa: F401  (fixtures)
 AGENT = registry.PROJECT_INTELLIGENCE_AGENT.name
 
 
-# ---------------------------------------------------------------- unit level
-
 def test_quote_must_appear_in_the_cited_record():
     text = 'Task "Pour ground slab"; status=in_progress; progress=20.0%'
     assert quote_supported("status=in_progress", text)
     assert quote_supported("Pour  ground SLAB", text)
-    assert not quote_supported("progress=90%", text)            # changed number
-    assert not quote_supported("curing compound applied", text)  # never said
+    assert not quote_supported("progress=90%", text)
+    assert not quote_supported("curing compound applied", text)
     assert not quote_supported("", text)
 
 
@@ -66,7 +54,7 @@ def test_verified_finding_keeps_evidence_and_caps_confidence():
     finding = verify(_raw(), _registry())
     assert finding is not None
     assert finding.certainty is Certainty.DETECTED
-    assert finding.confidence == 0.9  # DETECTED ceiling, not the model's 0.99
+    assert finding.confidence == 0.9
     assert {e.source_type for e in finding.evidence} == {"TASK", "SITE_REPORT"}
     assert finding.affected["disciplines"] == ["structural"]
     assert finding.affected["ar"]["title"] == "عنوان"
@@ -84,7 +72,7 @@ def test_single_source_cannot_be_a_detected_contradiction():
                          {"ref": "T42", "quote": "made up"}])
     finding = verify(raw, _registry())
     assert finding.certainty is Certainty.INFERRED
-    assert 0.4 < finding.confidence <= 0.5  # halved for the rejected item, then capped
+    assert 0.4 < finding.confidence <= 0.5
     assert finding.affected["rejectedEvidence"] == 1
 
 
@@ -92,11 +80,7 @@ def test_unknown_category_is_rejected():
     assert verify(_raw(category="ASTROLOGY"), _registry()) is None
 
 
-# ------------------------------------------------------------- integration
-
 class FakeModel:
-    """Answers from the prompt it receives, like a model would."""
-
     def __init__(self, respond):
         self.respond = respond
         self.prompts = []
@@ -110,8 +94,6 @@ class FakeModel:
 
 
 def _contradiction(prompt):
-    # Called for every focused report check and for the project review; only
-    # a prompt holding both records can support the contradiction.
     task = re.search(r'\[(T\d+)\] Task "Pour ground slab"', prompt)
     report = re.search(r"\[(R\d+)\] Site report[^\n]*reported progress=80", prompt)
     if not (task and report):
@@ -140,11 +122,10 @@ def test_agent_reads_project_and_stores_only_verified_findings(db, world, enable
     db.commit()
 
     assert run.ok, run.error
-    # The project review sees everything; the focused checks see one report each.
     prompt = next(p for p in model.prompts if "## Design changes" in p)
     assert '"Pour ground slab"' in prompt and "Relocate riser shaft" in prompt
     assert "Concrete delivery delayed again" in prompt
-    assert len(run.findings) == 1  # the hallucinated hazard is gone
+    assert len(run.findings) == 1
     finding = run.findings[0]
     assert finding.certainty is Certainty.DETECTED
     assert finding.affected["rejectedEvidence"] == 1
@@ -154,7 +135,6 @@ def test_agent_reads_project_and_stores_only_verified_findings(db, world, enable
     assert insight.source_engine == "PROJECT_INTELLIGENCE_AGENT_V1"
     assert insight.evidence_json["certainty"] == "DETECTED"
 
-    # Running again updates the same finding instead of duplicating it.
     again = run_agent(db, user=world["manager"], project_id=world["project"].id, name=AGENT)
     db.commit()
     assert again.stored_insight_ids == run.stored_insight_ids
@@ -195,7 +175,6 @@ def test_prompt_renders_every_section_with_references():
 
 
 def test_every_agent_subscription_reaches_the_event_worker():
-    # Site-report events were once emitted but never delivered to any agent.
     from app.services.domain_event_handlers import AGENT_EVENT_TYPES
     subscribed = {event for agent in registry.RULE_AGENTS + (registry.PROJECT_INTELLIGENCE_AGENT,)
                   for event in agent.subscribes_to}
@@ -203,7 +182,6 @@ def test_every_agent_subscription_reaches_the_event_worker():
 
 
 def test_a_restated_problem_updates_the_earlier_finding():
-    # The model renamed and re-categorised the same problem on a second run.
     from app.services.agents.intelligence import PriorFinding, match_prior
     first = verify(_raw(), _registry())
     stored = PriorFinding.from_tool({"title": first.title, "affected": first.affected})
@@ -222,8 +200,6 @@ def test_each_site_report_gets_its_own_focused_check(db, world, enabled, monkeyp
     run_agent(db, user=world["manager"], project_id=world["project"].id, name=AGENT, persist=False)
     db.rollback()
     focused = [p for p in model.prompts if "## Design changes" not in p]
-    # The fixture's three task-linked reports are each checked on their own,
-    # with their task beside them.
     assert len(focused) >= 3
     assert all(p.count("Site report") == 1 for p in focused)
     assert all('Task "Pour ground slab"' in p for p in focused)
@@ -250,3 +226,27 @@ def test_same_statement_cited_with_and_without_its_requirement_is_one_problem():
     stored = PriorFinding(full.identity_key, frozenset(), frozenset(
         f"{e.source_type}:{e.source_id}" for e in full.evidence))
     assert match_prior(alone, [stored]) == full.identity_key
+
+
+def test_a_written_summary_counts_as_report_content():
+    from app.services.agents.analyzers import report_has_substance
+    assert report_has_substance({"summaryText": "Level 2 columns concreted; 14 m3 placed in 12 columns."})
+    assert report_has_substance({"workCompleted": "Formwork"})
+    assert not report_has_substance({"summaryText": "ok"})
+    assert not report_has_substance({})
+
+
+def test_extra_root_certificates_are_added_to_the_trust_bundle(tmp_path, monkeypatch):
+    import os
+    from app.core.extra_ca import trust_extra_certificates
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    assert trust_extra_certificates(str(tmp_path)) is None
+    assert "SSL_CERT_FILE" not in os.environ
+    (tmp_path / "notes.txt").write_text("not a certificate")
+    (tmp_path / "inspector.pem").write_text(
+        "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n")
+    bundle = trust_extra_certificates(str(tmp_path))
+    text = open(bundle, encoding="ascii").read()
+    assert "MIIBfake" in text and text.count("BEGIN CERTIFICATE") > 100
+    assert os.environ["SSL_CERT_FILE"] == bundle == os.environ["REQUESTS_CA_BUNDLE"]

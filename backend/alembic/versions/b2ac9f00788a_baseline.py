@@ -1,10 +1,3 @@
-"""baseline
-
-Revision ID: b2ac9f00788a
-Revises: 
-Create Date: 2026-06-16 17:42:52.857619
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
@@ -12,7 +5,6 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 from sqlalchemy import text
 
-# revision identifiers, used by Alembic.
 revision: str = 'b2ac9f00788a'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
@@ -22,7 +14,6 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     conn = op.get_bind()
     
-    # Helper function to check if enum exists
     def enum_exists(enum_name: str) -> bool:
         result = conn.execute(
             text("SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = :enum_name)"),
@@ -30,30 +21,25 @@ def upgrade() -> None:
         ).scalar()
         return result
     
-    # Create all enum types with create_type=False to prevent auto-creation
-    # This tells SQLAlchemy "the enum already exists or will be created manually"
     
-    # user_status enum
     user_status = postgresql.ENUM(
         "active", "inactive", "suspended", "pending",
         name="user_status",
-        create_type=False  # Don't auto-create
+        create_type=False
     )
     if not enum_exists('user_status'):
         user_status.create(conn, checkfirst=True)
     
-    # user_role enum
     user_role = postgresql.ENUM(
         'ADMIN', 'OWNER', 'PROJECT_MANAGER', 'ARCHITECT', 
         'CIVIL_ENGINEER', 'ELECTRICAL_ENGINEER', 'MECHANICAL_ENGINEER', 
         'CONTRACTOR', 'SUPERVISOR',
         name='user_role',
-        create_type=False  # Don't auto-create
+        create_type=False
     )
     if not enum_exists('user_role'):
         user_role.create(conn, checkfirst=True)
     
-    # engineer_discipline enum
     engineer_discipline = postgresql.ENUM(
         'ARCHITECT', 'CIVIL', 'ELECTRICAL', 'MECHANICAL',
         name='engineer_discipline',
@@ -62,7 +48,6 @@ def upgrade() -> None:
     if not enum_exists('engineer_discipline'):
         engineer_discipline.create(conn, checkfirst=True)
     
-    # project_status enum
     project_status = postgresql.ENUM(
         'PLANNING', 'ACTIVE', 'ON_HOLD', 'DELAYED', 'COMPLETED', 'CANCELLED',
         name='project_status',
@@ -71,7 +56,6 @@ def upgrade() -> None:
     if not enum_exists('project_status'):
         project_status.create(conn, checkfirst=True)
     
-    # cost_risk_level enum
     cost_risk_level = postgresql.ENUM(
         'LOW', 'MEDIUM', 'HIGH', 'CRITICAL',
         name='cost_risk_level',
@@ -80,7 +64,6 @@ def upgrade() -> None:
     if not enum_exists('cost_risk_level'):
         cost_risk_level.create(conn, checkfirst=True)
     
-    # cost_validation_status enum
     cost_validation_status = postgresql.ENUM(
         'PENDING', 'APPROVED', 'REJECTED', 'NEEDS_REVIEW',
         name='cost_validation_status',
@@ -89,7 +72,6 @@ def upgrade() -> None:
     if not enum_exists('cost_validation_status'):
         cost_validation_status.create(conn, checkfirst=True)
     
-    # task_status enum
     task_status = postgresql.ENUM(
         'BACKLOG', 'TODO', 'IN_PROGRESS', 'UNDER_REVIEW', 'BLOCKED', 'DONE', 'CANCELLED',
         name='task_status',
@@ -98,7 +80,6 @@ def upgrade() -> None:
     if not enum_exists('task_status'):
         task_status.create(conn, checkfirst=True)
     
-    # task_priority enum
     task_priority = postgresql.ENUM(
         'LOW', 'MEDIUM', 'HIGH', 'CRITICAL',
         name='task_priority',
@@ -107,7 +88,6 @@ def upgrade() -> None:
     if not enum_exists('task_priority'):
         task_priority.create(conn, checkfirst=True)
     
-    # design_change_status enum
     design_change_status = postgresql.ENUM(
         'PROPOSED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'IMPLEMENTED',
         name='design_change_status',
@@ -116,7 +96,6 @@ def upgrade() -> None:
     if not enum_exists('design_change_status'):
         design_change_status.create(conn, checkfirst=True)
     
-    # document_type enum
     document_type = postgresql.ENUM(
         'DRAWING', 'REPORT', 'CONTRACT', 'PERMIT', 'SPECIFICATION', 'INVOICE', 'OTHER',
         name='document_type',
@@ -125,7 +104,6 @@ def upgrade() -> None:
     if not enum_exists('document_type'):
         document_type.create(conn, checkfirst=True)
     
-    # issue_severity enum
     issue_severity = postgresql.ENUM(
         'LOW', 'MEDIUM', 'HIGH', 'CRITICAL',
         name='issue_severity',
@@ -134,7 +112,6 @@ def upgrade() -> None:
     if not enum_exists('issue_severity'):
         issue_severity.create(conn, checkfirst=True)
     
-    # issue_status enum
     issue_status = postgresql.ENUM(
         'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED',
         name='issue_status',
@@ -143,7 +120,6 @@ def upgrade() -> None:
     if not enum_exists('issue_status'):
         issue_status.create(conn, checkfirst=True)
     
-    # dependency_type enum
     dependency_type = postgresql.ENUM(
         'FINISH_TO_START', 'START_TO_START', 'FINISH_TO_FINISH', 'START_TO_FINISH',
         name='dependency_type',
@@ -152,7 +128,6 @@ def upgrade() -> None:
     if not enum_exists('dependency_type'):
         dependency_type.create(conn, checkfirst=True)
     
-    # reschedule_reason enum
     reschedule_reason = postgresql.ENUM(
         'DEPENDENCY_DELAY', 'RESOURCE_DELAY', 'WEATHER', 'MATERIAL_DELAY', 
         'DESIGN_CHANGE', 'MANUAL', 'OTHER',
@@ -162,7 +137,6 @@ def upgrade() -> None:
     if not enum_exists('reschedule_reason'):
         reschedule_reason.create(conn, checkfirst=True)
     
-    # voice_processing_status enum
     voice_processing_status = postgresql.ENUM(
         'UPLOADED', 'TRANSCRIBING', 'TRANSCRIBED', 'LINKED', 'FAILED',
         name='voice_processing_status',
@@ -171,7 +145,6 @@ def upgrade() -> None:
     if not enum_exists('voice_processing_status'):
         voice_processing_status.create(conn, checkfirst=True)
     
-    # media_type enum
     media_type = postgresql.ENUM(
         'IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT',
         name='media_type',
@@ -191,14 +164,12 @@ def upgrade() -> None:
     if not enum_exists('notification_status'):
         notification_status.create(conn, checkfirst=True)
     
-    # Now create all tables - use the enum objects we defined above
     op.create_table('users',
         sa.Column('full_name', sa.String(length=150), nullable=False),
         sa.Column('email', sa.String(length=255), nullable=False),
         sa.Column('hashed_password', sa.String(length=255), nullable=False),
         sa.Column('phone_number', sa.String(length=30), nullable=True),
         sa.Column('avatar_url', sa.String(length=500), nullable=True),
-        # Use the enum objects directly (with create_type=False)
         sa.Column('role', user_role, nullable=False),
         sa.Column('status', user_status, nullable=False, server_default=text("'pending'::user_status")),
         sa.Column('is_email_verified', sa.Boolean(), nullable=False),
@@ -498,8 +469,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Keep your existing downgrade function exactly as it was
-    # ### commands auto generated by Alembic - please adjust! ###
     op.drop_index('ix_notifications_status', table_name='notifications')
     op.drop_index('ix_notifications_user_id', table_name='notifications')
     op.drop_table('notifications')

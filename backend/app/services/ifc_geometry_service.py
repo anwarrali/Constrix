@@ -1,9 +1,3 @@
-"""Cached IFC geometry generation for the interactive web viewer.
-
-The BIMGEO1 artifact is intentionally simple and stream-friendly:
-8-byte magic, uint32 JSON-header length, UTF-8 header, then contiguous
-float32 positions, uint32 ExpressIDs-per-vertex, and uint32 indices.
-"""
 from __future__ import annotations
 
 import json
@@ -29,9 +23,6 @@ from app.services.private_storage import private_storage
 MAGIC = b"BIMGEO1\x00"
 
 
-#: Cap on per-element boxes carried back from the worker. Bounds travel through
-#: the result queue, so an unbounded federated model could otherwise return a
-#: payload far larger than the mesh summary it accompanies.
 MAX_ELEMENT_BOUNDS = 200_000
 
 
@@ -45,12 +36,6 @@ def build_geometry_artifact(
     version_id: str,
     source_hash: str,
 ) -> dict:
-    """Convert one IFC source to the documented BIMGEO1 artifact.
-
-    This function deliberately has no database dependency so it can run in an
-    isolated process with a hard timeout and can be exercised by a real mesh
-    integration test.
-    """
     import ifcopenshell
     import ifcopenshell.geom
 
@@ -67,10 +52,6 @@ def build_geometry_artifact(
     maximum = [-math.inf, -math.inf, -math.inf]
     shape_count = skipped_count = unmapped_shape_count = triangle_count = 0
     truncated = False
-    # Per-element axis-aligned bounds in *world* coordinates, captured here
-    # because this is the only place the real tessellated extent of each
-    # element is known. They are what lets coordination analysis cite where an
-    # element actually is, instead of guessing from names.
     element_bounds: dict[int, dict] = {}
     while True:
         try:
@@ -142,9 +123,6 @@ def build_geometry_artifact(
     finally:
         temporary.unlink(missing_ok=True)
     header["byteSize"] = target.stat().st_size
-    # Carried inside the header so the worker keeps its single-value contract.
-    # `generate_geometry` lifts this out before the header is stored, because
-    # per-element boxes belong on the elements, not in the version's stats.
     header["elementBounds"] = element_bounds
     return header
 
@@ -152,28 +130,15 @@ def build_geometry_artifact(
 def _geometry_worker(result_queue, args: tuple) -> None:
     try:
         result_queue.put({"ok": True, "header": build_geometry_artifact(*args[:3], **args[3])})
-    except BaseException as exc:  # the parent must receive native-library failures too
+    except BaseException as exc:
         result_queue.put({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
 
-#: How often the parent checks for a result and for a dead worker.
 GEOMETRY_POLL_SECONDS = 0.5
-#: After the worker exits, how long a result may still be in flight on the queue.
 GEOMETRY_EXIT_GRACE_SECONDS = 2.0
 
 
 def _build_with_timeout(args: tuple, timeout_seconds: int) -> dict:
-    """Run the tessellator in a child and collect its result, within a deadline.
-
-    The result is read from the queue *while* the child runs, never after
-    joining it. A child cannot exit until the data it put on a queue has been
-    taken out — the queue's feeder thread blocks on a full pipe — so the old
-    `join(timeout)`-then-read order deadlocked whenever the result outgrew the
-    pipe buffer (~64 KB). Per-element bounds put a 1,636-element model well
-    past that, and every such model "timed out" after the full 900 seconds
-    while the actual tessellation took seconds. See "Joining processes that use
-    queues" in the `multiprocessing` documentation.
-    """
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue(maxsize=1)
     process = context.Process(target=_geometry_worker, args=(result_queue, args), daemon=False)
@@ -206,25 +171,11 @@ def _build_with_timeout(args: tuple, timeout_seconds: int) -> dict:
 
 
 def _store_element_bounds(db: Session, version: IFCModelVersion, bounds: dict) -> int:
-    """Attach each element's real world-coordinate extent to its own row.
-
-    The tessellator is the only component that knows where an element actually
-    sits: `IfcLocalPlacement` chains, mapped representations and transformed
-    geometry make placement unreadable from the STEP attributes alone, which is
-    why the parser leaves `bounding_box_json` empty. Storing the result here
-    turns "which elements might interfere" from a guess into arithmetic.
-
-    Keyed by IFC STEP id (the ExpressID the viewer already maps), so the same
-    identity links a box, a mesh and a database row.
-    """
     if not bounds:
         return 0
     rows = db.query(IFCElement.id, IFCElement.metadata_json["stepId"].astext).filter(
         IFCElement.version_id == version.id
     ).all()
-    # The worker keys by int STEP id; the database returns it as text. Normalise
-    # both to strings, or every lookup silently misses and no element ever gets
-    # a box — which looks exactly like a model that has no geometry.
     by_step = {str(key): value for key, value in bounds.items()}
     units = (version.model_summary_json or {}).get("units") or {}
     updates = []
@@ -244,9 +195,6 @@ def _store_element_bounds(db: Session, version: IFCModelVersion, bounds: dict) -
         })
     if not updates:
         return 0
-    # ORM bulk UPDATE by primary key: one statement for the whole revision
-    # rather than one round trip per element, which matters on models with
-    # hundreds of thousands of them.
     db.execute(update(IFCElement), updates)
     return len(updates)
 
@@ -273,12 +221,6 @@ def generate_geometry(db: Session, version_id) -> dict:
             int(value) for (value,) in db.query(IFCSpatialNode.metadata_json["stepId"].astext)
             .filter(IFCSpatialNode.version_id == version.id, IFCSpatialNode.node_type.in_(["BUILDING", "STOREY", "SPACE"])).all() if value
         )
-        # The website's 3D viewer was removed, and with it the only reader of
-        # the mesh file. Tessellation still runs because it is what measures
-        # each element's real extent — interference detection and the IFC
-        # knowledge context use those bounds — but the mesh is written to a
-        # scratch directory and discarded instead of being stored. Existing
-        # stored meshes and `geometry_storage_key` values are left untouched.
         with tempfile.TemporaryDirectory(prefix="ifc-geometry-") as scratch, \
                 private_storage.local_path(version.storage_key) as source:
             target = Path(scratch) / "mesh.bimgeom"

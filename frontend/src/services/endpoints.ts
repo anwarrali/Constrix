@@ -112,19 +112,16 @@ export const ENDPOINTS = {
     MARK_READ: (id: string) => `/messages/${id}/read`,
   },
 
-  // Realtime. The stream itself is opened by EventSource rather than axios,
-  // so only the ticket endpoint is called through the API client.
   REALTIME: {
     TICKET: "/events/ticket",
     HEALTH: "/events/health",
   },
 
-  // Document question answering. Every route is authenticated and scoped to
-  // the caller's document permissions on the server.
   RAG: {
     INDEX: (documentId: string) => `/rag/documents/${documentId}/index`,
     STATUS: (documentId: string) => `/rag/documents/${documentId}/status`,
     QUERY: "/rag/query",
+    SEARCH: "/rag/search",
   },
 
   DOCUMENTS: {
@@ -153,8 +150,6 @@ export const ENDPOINTS = {
     MARK_ALL_READ: "/notifications/read-all",
     UNREAD_COUNT: "/notifications/unread-count",
     PREFERENCES: "/notifications/preferences",
-    // Push device registration. Scoped to the caller on the server: the user
-    // is taken from the access token, never from the request body.
     DEVICES: "/notifications/devices",
     DEV_TEST: "/notifications/dev/test-notification",
   },
@@ -186,6 +181,11 @@ export const ENDPOINTS = {
     HISTORY: (projectId: string) => `/consultant/projects/${projectId}/history`,
   },
 
+  COST_VALIDATIONS: {
+    BASE: "/cost-validations",
+    BY_PROJECT: (projectId: string) => `/cost-validations/project/${projectId}`,
+    REVIEW: (id: string) => `/cost-validations/${id}/review`,
+  },
   DESIGN_CHANGES: {
     BASE: "/design-changes",
     BY_ID: (id: string) => `/design-changes/${id}`,
@@ -262,9 +262,6 @@ export const ENDPOINTS = {
     INSIGHTS: (projectId:string) => `/projects/${projectId}/ai-intelligence/insights`,
     INSIGHT: (projectId:string,id:string) => `/projects/${projectId}/ai-intelligence/insights/${id}`,
   },
-  // The five project agents. Every route is project-scoped in the path, the
-  // same shape the backend router uses — an agent run is always about one
-  // project, and there is no cross-project form of it to express.
   AGENTS: {
     BASE: (projectId: string) => `/projects/${projectId}/agents`,
     RUN_ONE: (projectId: string, agentName: string) =>
@@ -280,8 +277,6 @@ export const ENDPOINTS = {
     REVERT_LAST: "/ai/actions/revert-last",
   },
 
-  // The unified file ingestion pipeline. Project-scoped in the path, which is
-  // what makes project isolation structural rather than remembered.
   INGESTION: {
     BASE: (projectId: string) => `/projects/${projectId}/files`,
     UPLOAD_CONSTRAINTS: (projectId: string) =>
@@ -294,10 +289,6 @@ export const ENDPOINTS = {
       `/projects/${projectId}/files/${fileId}/retry`,
   },
 
-  // MCP client tokens. The management routes are ordinary REST authenticated
-  // with the session — which is what stops a leaked MCP token minting its own
-  // replacement. SERVER is the address a client is configured with, not
-  // something this app calls.
   MCP: {
     TOKENS: "/mcp/tokens",
     TOKEN: (tokenId: string) => `/mcp/tokens/${tokenId}`,

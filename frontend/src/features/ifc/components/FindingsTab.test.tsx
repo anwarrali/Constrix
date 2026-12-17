@@ -1,18 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The findings tab as a review surface rather than a read-only list.
- *
- * Until now a coordinator could see that a duct may pass through a beam and
- * could do nothing about it: the four review routes existed on the server and
- * nothing in the interface reached them. The assertions here are mostly about
- * what must *not* happen once they do — a decision must not be sent twice, a
- * failed call must not empty the list or invent a status the server refused,
- * and a button must never appear for somebody the endpoint would reject.
- *
- * The website's 3D viewer was removed (QA pass 2026-10-17); a finding's
- * elements are reached through "View affected elements", and no 3D action is
- * offered anywhere on the card.
- */
 
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,21 +20,10 @@ vi.mock("../../../services/api", () => ({ default: { ifc: ifcApi } }));
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock("react-hot-toast", () => ({ default: toast }));
 
-/**
- * One stable `t`, deliberately.
- *
- * The tab reloads its findings whenever `t` changes identity — that is how the
- * list re-renders in the newly selected language — so a mock that returned a
- * fresh function on every render would re-run the fetch after every state
- * change and overwrite the reviewed status with the original response.
- */
 const translate = (key: string) => key;
+const STATUS = (label: string) => `ifcActions.findingStatus.${label.replace(/ /g, "_")}`;
 
 vi.mock("react-i18next", async (importOriginal) => ({
-  // The key is rendered verbatim: these assertions are about which controls a
-  // person is offered and what they send, and the catalogue has its own
-  // coverage tests. The rest of the module stays real because
-  // `utils/errorMessage` pulls in the i18n bootstrap.
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: translate, i18n: { language: "en" } }),
 }));
@@ -71,15 +46,12 @@ const finding = (overrides: Partial<IFCFinding> = {}): IFCFinding => ({
   ifcRule: "IFC_MATERIAL",
   whyItMatters: "Material information supports quantities and specifications.",
   recommendedAction: "Define materials in the source IFC where they are relevant.",
-  // Database element ids, which is what `list_findings` puts in
-  // `affectedElementIds` and what the viewer's focus mapping matches on.
   affectedElementIds: ["element-1", "element-2"],
   affectedElementCount: 2,
   createdAt: "2026-01-01T00:00:00Z",
   ...overrides,
 });
 
-/** The paged envelope `GET /ifc/findings` returns. */
 const page = (items: IFCFinding[]) => ({ items, total: items.length, page: 1, pageSize: 50 });
 const onViewElements = vi.fn();
 
@@ -94,7 +66,6 @@ const show = (props: { canReview?: boolean; canCreateIssue?: boolean } = {}) =>
     />,
   );
 
-/** The card, once the list request has resolved. */
 const loaded = () => screen.findByText("Element materials are missing");
 
 const button = (key: string) => screen.getByRole("button", { name: new RegExp(key.replace(/\./g, "\\."), "i") });
@@ -159,14 +130,12 @@ describe("findings state after a decision", () => {
   it("moves the card to the reviewed status without re-fetching the list", async () => {
     show();
     await loaded();
-    expect(screen.getByText("PENDING")).toBeInTheDocument();
+    expect(screen.getByText(STATUS("PENDING"))).toBeInTheDocument();
 
     await userEvent.click(button("ifcActions.acknowledge_finding"));
 
-    await waitFor(() => expect(screen.getByText("ACKNOWLEDGED")).toBeInTheDocument());
-    expect(screen.queryByText("PENDING")).toBeNull();
-    // One request on mount and no reload: the severity and discipline filters
-    // above the list would otherwise be reset by a refetch.
+    await waitFor(() => expect(screen.getByText(STATUS("ACKNOWLEDGED"))).toBeInTheDocument());
+    expect(screen.queryByText(STATUS("PENDING"))).toBeNull();
     expect(ifcApi.findings).toHaveBeenCalledTimes(1);
   });
 
@@ -181,20 +150,18 @@ describe("findings state after a decision", () => {
   });
 
   it("records the status the server actually stored rather than the one requested", async () => {
-    // The review routes return the ORM row, so the server is the authority on
-    // what was written; the requested action is only the fallback.
     ifcApi.reviewFinding.mockResolvedValue({ status: "FALSE_POSITIVE" });
     show();
     await loaded();
     await userEvent.click(button("ifcActions.acknowledge_finding"));
-    await waitFor(() => expect(screen.getByText("FALSE POSITIVE")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(STATUS("FALSE POSITIVE"))).toBeInTheDocument());
   });
 
   it("shows a finding the server already reviewed without offering to review it again", async () => {
     ifcApi.findings.mockResolvedValue(page([finding({ status: "ISSUE_CREATED" })]));
     show();
     await loaded();
-    expect(screen.getByText("ISSUE CREATED")).toBeInTheDocument();
+    expect(screen.getByText(STATUS("ISSUE CREATED"))).toBeInTheDocument();
     expect(maybeButton("ifcActions.acknowledge_finding")).toBeNull();
     expect(maybeButton("ifcActions.create_issue_from_finding")).toBeNull();
   });
@@ -210,9 +177,8 @@ describe("findings action failures", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Request failed"));
     expect(toast.success).not.toHaveBeenCalled();
-    // The card survives, still pending, still reviewable.
     expect(screen.getByText("Element materials are missing")).toBeInTheDocument();
-    expect(screen.getByText("PENDING")).toBeInTheDocument();
+    expect(screen.getByText(STATUS("PENDING"))).toBeInTheDocument();
     expect(button("ifcActions.acknowledge_finding")).toBeEnabled();
   });
 
@@ -241,14 +207,12 @@ describe("findings action failures", () => {
     const acknowledge = button("ifcActions.acknowledge_finding");
     await userEvent.click(acknowledge);
     expect(acknowledge).toBeDisabled();
-    // Every other decision on the card is closed too: a second one would race
-    // the first against the status it is about to set.
     expect(button("ifcActions.create_issue_from_finding")).toBeDisabled();
     await userEvent.click(acknowledge);
 
     expect(ifcApi.reviewFinding).toHaveBeenCalledTimes(1);
     release({ status: "ACKNOWLEDGED" });
-    await waitFor(() => expect(screen.getByText("ACKNOWLEDGED")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(STATUS("ACKNOWLEDGED"))).toBeInTheDocument());
   });
 });
 
@@ -292,8 +256,6 @@ describe("findings permissions", () => {
   });
 
   it("withholds only the issue button when the caller cannot raise issues", async () => {
-    // `finding_to_issue` checks `issue.create` on top of the IFC verb, so the
-    // two permissions have to be offered independently.
     show({ canReview: true, canCreateIssue: false });
     await loaded();
     expect(maybeButton("ifcActions.create_issue_from_finding")).toBeNull();

@@ -19,9 +19,6 @@ class ProfileScreen extends ConsumerWidget {
     if (user == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    // The office's own name for this person, which is the only label that
-    // stays true when an office invents a role. Falls back to the retired
-    // enum's label for an account the backfill has not reached.
     final role = user.roleLabel;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final headerHeight = (screenHeight * .32).clamp(210.0, 260.0);
@@ -210,12 +207,6 @@ class ProfileScreen extends ConsumerWidget {
                     side: const BorderSide(color: AppColors.destructive),
                   ),
                   onPressed: () async {
-                    // Before the session ends, not after: retiring this
-                    // handset's push registration is an authenticated call,
-                    // and once `logout()` has cleared the tokens there is
-                    // nothing left to authorize it with. Skipping it would
-                    // leave a shared site phone delivering this user's
-                    // notifications to whoever signs in next.
                     await ref.read(pushControllerProvider).stop();
                     await ref
                         .read(projectContextProvider.notifier)
@@ -270,11 +261,6 @@ class _ProfileTile extends StatelessWidget {
   );
 }
 
-/// The language chooser.
-///
-/// Three explicit options rather than a toggle, because "follow the device"
-/// is a real third state: it is the default, and a user who has never chosen
-/// should keep tracking their phone if they change its language later.
 class _LanguageCard extends ConsumerWidget {
   const _LanguageCard();
 
@@ -295,8 +281,6 @@ class _LanguageCard extends ConsumerWidget {
               value: locale?.languageCode,
               groupValue: state.override?.languageCode,
               onChanged: (_) => controller.select(locale),
-              // A language name is written in its own script, so this one
-              // label opts out of the surrounding text direction.
               title: Text(
                 label,
                 textDirection: locale?.languageCode == 'ar'

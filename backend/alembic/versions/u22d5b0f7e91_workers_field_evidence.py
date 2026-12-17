@@ -1,9 +1,3 @@
-"""workers and field evidence submissions
-
-Revision ID: u22d5b0f7e91
-Revises: t21c4a9e6d80
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -100,5 +94,3 @@ def downgrade() -> None:
     op.drop_table("field_submissions")
     postgresql.ENUM(name="evidence_photo_direction").drop(op.get_bind(), checkfirst=True)
     postgresql.ENUM(name="field_submission_status").drop(op.get_bind(), checkfirst=True)
-    # PostgreSQL enum values cannot be removed safely in-place. WORKER remains
-    # available in user_role after downgrade, matching prior enum migrations.

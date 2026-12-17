@@ -100,19 +100,6 @@ def _remove_reviewer_assignments(
 
 
 def _validated_project_role(db: Session, role_id, party_id, project_id):
-    """A role this person may actually be given on this project.
-
-    Two rules, both structural rather than configurable:
-
-      * the role must exist and be assignable on a project (`scope` is not
-        ORG-only), otherwise the assignment says something the platform cannot
-        honour;
-      * a role marked `is_internal_only` cannot be given to somebody taking
-        part for an outside party. `app.services.rbac` strips office authority
-        from external participants at resolution time regardless, so this is
-        the honest refusal rather than the security boundary — but an
-        administrator should be told, not silently ignored.
-    """
     if role_id is None:
         return None
     role = db.get(Role, role_id)
@@ -132,7 +119,6 @@ def _validated_project_role(db: Session, role_id, party_id, project_id):
 
 
 def _set_member_disciplines(db: Session, member: ProjectMember, discipline_ids) -> None:
-    """Replace the disciplines this person covers on this project."""
     wanted = set(discipline_ids or [])
     if wanted:
         known = {
@@ -156,20 +142,7 @@ def _set_member_disciplines(db: Session, member: ProjectMember, discipline_ids) 
 
 def _scoped_projects_query(db: Session, current_user: User):
     query = db.query(Project)
-    # The "view all" gate is checked before the Project Manager branch (not
-    # the other way around, as this used to read) so that granting
-    # `platform.view_all_projects` to a specific PM actually does something:
-    # previously a PM's "only my assigned project" filter applied
-    # unconditionally, so the permission could never have any effect for that
-    # role. The static default is unchanged (only ADMIN holds this by
-    # default, via the catalogue, not a hardcoded role check — see
-    # `can_view_all_projects_effective`), so nobody's visibility shifts unless
-    # an administrator configures it. This mirrors `accessible_project_ids`
-    # (app.core.deps), which already had this ordering.
     if not can_view_all_projects_effective(db, current_user):
-        # One union for everybody — membership, ownership or management. The
-        # branch this replaces gave a PROJECT_MANAGER only what they managed
-        # and ignored their memberships entirely.
         member_project_ids = db.query(ProjectMember.project_id).filter(
             ProjectMember.user_id == current_user.id,
             ProjectMember.is_active == True,
@@ -179,22 +152,6 @@ def _scoped_projects_query(db: Session, current_user: User):
             | (Project.project_manager_id == current_user.id)
             | Project.id.in_(member_project_ids)
         )
-    # No `company_id` filter here, deliberately: cross-company collaboration
-    # is how this app is actually modelled, not an edge case. The seeded demo
-    # project (app.db.seed_demo) is owned by one company while its Main
-    # Contractor engineers and reviewing consultants belong to two different
-    # companies entirely, joined only through `ProjectMember`; company_id is
-    # how `Project`/`User` record which company someone belongs to (used for
-    # e.g. scoping the user directory in app.api.users and `/company/settings`),
-    # not a project-visibility boundary. An unconditional `Project.company_id
-    # == current_user.company_id` AND-filter here used to hide a project from
-    # every contractor/consultant member whose own company differs from the
-    # project's owning company — which is every non-owner-side member in the
-    # seeded project — even though `accessible_project_ids` /
-    # `user_has_project_access` (app.core.deps) and `get_dashboard_stats`
-    # (app.api.dashboard) never applied any such filter and already granted
-    # them access. This just brings the project list in line with the access
-    # every other endpoint already gives the same person.
     return query
 
 
@@ -209,10 +166,6 @@ def list_projects(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # `_scoped_projects_query` already narrows to the projects this person is
-    # on. The retired refusal additionally required an Engineer to be
-    # contractor- or consultant-side, which excluded the office's own staff
-    # from listing the projects they had been assigned to.
     query = _scoped_projects_query(db, current_user)
     if status:
         query = query.filter(Project.status == status)
@@ -227,7 +180,6 @@ def list_projects(
     total_pages = max(1, (total + limit - 1) // limit)
     offset = (page - 1) * limit
     projects = query.offset(offset).limit(limit).all()
-    # Commercial figures follow the cost permission rather than a role list.
     if not has_permission(db, current_user, "cost_validation.review"):
         for project in projects:
             project.budget_total = None
@@ -254,8 +206,6 @@ def get_projects_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # A portfolio summary is commercial. It follows the cost permission rather
-    # than a list of roles that are not allowed to see money.
     if not has_permission(db, current_user, "cost_validation.review"):
         raise HTTPException(status_code=403, detail="You are not authorized to see portfolio financials")
     projects = _scoped_projects_query(db, current_user).all()
@@ -290,9 +240,6 @@ def get_project_by_id(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Commercial figures are for whoever the office lets see them. `get_project_or_403`
-    # has already established membership; this only hides money from people
-    # whose role does not carry the cost permission.
     if not has_permission(db, current_user, "cost_validation.review", project.id):
         project.budget_total = None
         project.budget_spent = None
@@ -300,17 +247,6 @@ def get_project_by_id(
 
 
 def _project_out(db: Session, user: User, project: Project, workable: list[uuid.UUID] | None) -> ProjectOut:
-    """The project as this caller may see it.
-
-    Built as a response model, never by editing the ORM object: emptying
-    `project.members` on the instance is a relationship change a later flush
-    would act on.
-
-    The embedded team follows `GET /projects/{id}/members` — whoever staffs the
-    project. It used to go to anyone who could open the project, so an
-    engineer refused the team list by that endpoint still read every
-    assignment, discipline and party here (QA 2026-10-22).
-    """
     out = ProjectOut.model_validate(project)
     if not has_permission(db, user, "project.manage_members", project.id):
         out.members = []
@@ -325,9 +261,6 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("platform.create_project")),
 ):
-    # Whoever the office nominates to run the project, provided they can
-    # actually run one — `can_run_project`, the same rule `update_project`
-    # applies.
     pm_id = project_data.project_manager_id or current_user.id
     if pm_id != current_user.id:
         pm = db.query(User).filter(User.id == pm_id).first()
@@ -455,16 +388,9 @@ def delete_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Was `is_admin(current_user.role)`. `project.delete` is a new code rather
-    # than a reuse of an existing one: this cascades across 39 tables, and no
-    # permission already in the catalogue says so. It defaults to the
-    # administrator alone, which is the same set `is_admin` admitted.
     project = manageable_project(db, current_user, project_id, "project.delete")
     impact = _deletion_impact(db, project.id)
 
-    # Written before the delete and outlives it: `audit_logs.project_id` is
-    # SET NULL, so the row stays with the project id in its details. Until
-    # 2026-10-23 a project deletion left no record at all.
     record_audit(
         db, actor_id=current_user.id, action="project_deleted", entity_type="project",
         entity_id=project.id, project_id=None,
@@ -476,7 +402,6 @@ def delete_project(
 
 
 def _deletion_impact(db: Session, project_id: uuid.UUID) -> dict[str, int]:
-    """What deleting this project removes with it, for the confirmation dialog."""
     from app.models.document import Document
     from app.models.ifc import IFCModelVersion
     from app.models.issue import Issue
@@ -500,7 +425,6 @@ def project_deletion_impact(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The counts the delete dialog shows. Same gate as the delete itself."""
     project = manageable_project(db, current_user, project_id, "project.delete")
     return {"projectId": project.id, "name": project.name, **_deletion_impact(db, project.id)}
 
@@ -511,7 +435,6 @@ def get_project_approval_workflow(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # A project setting — part of the record the registry view reaches (QA-06B).
     if not user_can_see_project_record(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     project = db.get(Project, project_id)
@@ -527,12 +450,6 @@ def update_project_approval_workflow(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Choosing who reviews on a project is project setup, so it is gated on the
-    # permission that already means "edit this project's settings".
-    # `project.edit` defaults to the administrator alone — the same answer the
-    # hardcoded role check gave — and is `office_only`, so no configuration can
-    # hand it to a contractor. `manageable_project` additionally re-checks
-    # project access, which a bare role comparison never did.
     project = manageable_project(db, current_user, project_id, "project.edit")
 
     desired: set[tuple[uuid.UUID, str | None]] = set()
@@ -616,12 +533,8 @@ def get_project_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Staffing is registry work: the administrator reaches it without being on
-    # the team (QA-06B).
     if not user_can_see_project_record(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
-    # The full team list belongs to whoever staffs the project. Everybody else
-    # reaches the people they work with through the project's own screens.
     if not has_permission(db, current_user, "project.manage_members", project_id):
         raise HTTPException(status_code=403, detail="You are not authorized to see the complete project team")
 
@@ -634,17 +547,10 @@ def get_available_engineers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # This list exists only to feed member assignment, so it is gated by the
-    # capability that assignment itself requires. Was "administrator, or the
-    # manager this project is assigned to" — a rule read off the retired enum,
-    # which resolves identically for every account here but could not express an
-    # office role the administrator had granted the same authority.
     manageable_project(db, current_user, project_id, "project.manage_members")
     assigned_ids = db.query(ProjectMember.user_id).filter(
         ProjectMember.project_id == project_id, ProjectMember.is_active == True
     )
-    # The same "may be staffed onto a project" predicate the assignment
-    # endpoint uses. Was two retired enum values plus two affiliation strings.
     return db.query(User).filter(
         rbac.staffable_filter(db),
         ~User.id.in_(assigned_ids),
@@ -660,15 +566,6 @@ def get_available_team_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Active people who may be staffed onto this project, filtered server-side.
-
-    Who may be staffed is `rbac.staffable_filter` — active, and not parked on a
-    role that exists only to hold history. The filters narrow that list by the
-    office role (`role_id`), the specialist discipline, and a search over name,
-    email, firm, office role name and discipline. They used to be the retired
-    enum and affiliation strings, which knew nothing of a role an office made.
-    """
-    # Same staffing picker, same gate as `available-engineers` above.
     manageable_project(db, current_user, project_id, "project.manage_members")
     assigned_ids = db.query(ProjectMember.user_id).filter(
         ProjectMember.project_id == project_id, ProjectMember.is_active == True
@@ -703,20 +600,10 @@ def get_eligible_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The members of this project who qualify for `purpose`, as user ids.
-
-    `task_assignee` — may be given a task (`assignee_refusal`); `reviewer` —
-    may be named a reviewer (`reviewer_refusal`). The same rules the assigning
-    endpoints apply, so a picker built from this never offers somebody the
-    server then refuses. The interface used to approximate these from role
-    names, which said nothing about a role an office had created.
-    """
     rules = {"task_assignee": assignee_refusal, "reviewer": reviewer_refusal}
     rule = rules.get(purpose)
     if rule is None:
         raise HTTPException(status_code=400, detail="purpose must be task_assignee or reviewer")
-    # Member ids only — already visible on the team page, which configures the
-    # review workflow with them — so the record level suffices (QA-06B).
     if not user_can_see_project_record(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     members = db.query(ProjectMember).filter(
@@ -737,38 +624,22 @@ def add_project_member(
 ):
     project = manageable_project(db, current_user, project_id, "project.manage_members")
     if data.party_id is not None:
-        # Bringing somebody in for an outside party is the external invitation
-        # the catalogue names. It was registered and checked nowhere until
-        # 2026-10-23; its default holders are exactly `project.manage_members`'s,
-        # so this changes nothing until an office separates the two.
         require(db, current_user, "project.invite_external", project_id)
 
     user = db.query(User).filter(User.id == data.user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if not rbac.is_staffable(db, user):
-        # The same rule the candidate list applies, so the endpoint and the list
-        # that feeds it cannot disagree. Covers a deactivated account and a
-        # retired one parked on the archived role — assigning the latter would
-        # create a membership that grants nothing and confuse whoever did it.
         raise HTTPException(
             status_code=400,
             detail="This account cannot be assigned to a project",
         )
-    # The configurable role, when the client sent one. Who may staff a project
-    # is `project.manage_members`, already checked by `manageable_project`;
-    # `_validated_project_role` enforces the rule that matters here — an
-    # internal-only role cannot be given to somebody taking part for an outside
-    # party.
     project_role = _validated_project_role(db, data.project_role_id, data.party_id, project_id)
 
     active_member = db.query(ProjectMember).filter(ProjectMember.project_id == project_id,
         ProjectMember.user_id == user.id, ProjectMember.is_active == True).first()
     if active_member:
         raise HTTPException(status_code=409, detail="User is already an active member of this project")
-    # Site responsibility is a project assignment, not a job title, and it reads
-    # the *membership*: somebody taking part for an outside party does not carry
-    # the office's site responsibility. Any of the office's own people may.
     if data.is_site_engineer and data.party_id is not None:
         raise HTTPException(
             status_code=400,
@@ -787,10 +658,6 @@ def add_project_member(
     if project_role is not None:
         member.project_role_id = project_role.id
     member.party_id = data.party_id
-    # Site responsibility is a project assignment, not a role: any number of
-    # people may carry it, of any discipline. The one structural rule is that
-    # somebody taking part for an outside party does not carry the office's
-    # site responsibility.
     member.is_site_engineer = bool(data.is_site_engineer and data.party_id is None)
     member.assigned_by_id = current_user.id
     _set_member_disciplines(db, member, data.discipline_ids)
@@ -898,8 +765,6 @@ def remove_project_member(
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
 
-    # The project's principals — its client and its manager — are changed in
-    # project setup, not here. Asked of the project, not of a role name.
     project = db.get(Project, project_id)
     if project and user_id in {project.owner_id, project.project_manager_id}:
         raise HTTPException(status_code=400, detail="Reassign the project owner or manager before removing this membership")
@@ -909,8 +774,6 @@ def remove_project_member(
         Task.assignees.any(User.id == user_id),
     ).all()
     active_tasks = [task for task in assigned_tasks if task.status not in {TaskStatus.DONE, TaskStatus.CANCELLED}]
-    # Somebody who sees the whole project can take the consequences of
-    # unassigning live work; somebody narrowed to their own cannot.
     if active_tasks and not has_permission(db, current_user, "task.view_all", project_id):
         raise HTTPException(status_code=409,
             detail=f"Reassign or complete {len(active_tasks)} active task(s) before removing this member")
@@ -943,20 +806,6 @@ def transfer_project_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Moving somebody between projects touches both teams, so it needs the
-    # team-management capability on each of them.
-    #
-    # The target project was the gap. Both projects went through
-    # `get_manageable_project_or_403`, which asked "administrator, or the manager
-    # this project is assigned to" — so `project.manage_members` governed the
-    # source (via the `require` below) and had no say at all over the
-    # destination. An office role granted team management on both projects
-    # passed the first check and was refused by the second; the permission model
-    # simply did not reach the target. Both now resolve through the same code.
-    #
-    # The `require` is kept ahead of the same-project check so an unauthorised
-    # caller still gets 403 rather than learning, via a 400, that the two ids
-    # they guessed happen to match.
     require(db, current_user, "project.manage_members", project_id)
     if data.target_project_id == project_id:
         raise HTTPException(status_code=400, detail="Source and target projects must be different")
@@ -972,11 +821,6 @@ def transfer_project_member(
     ).first()
     if not source_member:
         raise HTTPException(status_code=404, detail="Active source project membership not found")
-    # Two people cannot be moved this way, and neither rule is a role name.
-    # A project's principals are reassigned in project setup. And somebody
-    # taking part for an outside party belongs to *that project's* party: a
-    # party is per project, so carrying `party_id` across would point the new
-    # membership at another project's contractor.
     if user_id in {source_project.owner_id, source_project.project_manager_id}:
         raise HTTPException(
             status_code=400,
@@ -1014,8 +858,6 @@ def transfer_project_member(
     target_member.assignment_title = source_member.assignment_title
     target_member.project_discipline = source_member.project_discipline
     target_member.project_notes = source_member.project_notes
-    # Same rule as the two endpoints above, and for the same reason: site
-    # responsibility follows the assignment, not the account's legacy role.
     target_member.party_id = None
     target_member.project_role_id = source_member.project_role_id
     target_member.is_site_engineer = bool(data.is_site_engineer)
@@ -1060,14 +902,6 @@ def get_owner_dashboard(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # `client_portal.view` is this check, named. Its default holders are ADMIN
-    # and OWNER, exactly the set the role comparison admitted, and it is
-    # deliberately not `office_only`: the client is an external party and this
-    # is the one view the platform builds for them, so the ceiling that strips
-    # the office's own authority must not strip this too.
-    #
-    # `require` re-checks project access for a project-scoped code, which is
-    # what the second refusal below used to do by hand.
     require(db, current_user, "client_portal.view", project_id)
 
     project = db.query(Project).filter(Project.id == project_id).first()
@@ -1284,8 +1118,6 @@ def get_owner_dashboard(
     verified_reports = db.query(SiteReport).filter(
         SiteReport.project_id == project_id, SiteReport.review_status == "approved",
     ).order_by(SiteReport.report_date.desc()).limit(8).all()
-    # "What changed since I was last here" uses this owner's own previous visit.
-    # The 7-day window is only a first-visit fallback, not the general answer.
     now = datetime.now(timezone.utc)
     view_state = db.query(ProjectViewState).filter(
         ProjectViewState.user_id == current_user.id, ProjectViewState.project_id == project_id,
@@ -1299,7 +1131,6 @@ def get_owner_dashboard(
         DesignChange.project_id == project_id, DesignChange.status == DesignChangeStatus.APPROVED,
         DesignChange.updated_at >= since,
     ).count()
-    # Record this visit last, so the numbers above describe the *previous* one.
     record_visit(db, user_id=current_user.id, project_id=project_id, now=now)
     db.commit()
     return OwnerDashboardOut(

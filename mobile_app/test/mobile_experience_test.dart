@@ -1,10 +1,3 @@
-/// The field-first mobile experience: navigation, role access, the
-/// communication actions, and the vocabulary that reaches the screen.
-///
-/// These pin the decisions that a screenshot review would not catch — a
-/// navigation indicator that stops mirroring under RTL, a role quietly losing
-/// Voice again, a consultation relabelled as a handoff, or a database
-/// identifier finding its way back into the activity feed.
 library;
 
 import 'package:construction_field/core/auth/capabilities.dart';
@@ -59,7 +52,6 @@ List<ShellDestination> _destinations() => [
   ),
 ];
 
-/// The indicator's resolved left edge on screen, in global coordinates.
 double _indicatorLeft(WidgetTester tester) => tester
     .getTopLeft(
       find.byWidgetPredicate(
@@ -124,10 +116,6 @@ void main() {
     });
 
     testWidgets('the indicator mirrors under RTL', (tester) async {
-      // In Arabic the first destination is on the *right*, so selecting a
-      // later one must move the indicator left. A physically-positioned
-      // indicator would move the same way in both languages, which is the
-      // bug this exists to catch.
       await _pumpBar(tester, selected: 0, locale: const Locale('ar'));
       final first = _indicatorLeft(tester);
       await _pumpBar(tester, selected: 2, locale: const Locale('ar'));
@@ -200,8 +188,6 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       await _pumpBar(tester, selected: 0, locale: const Locale('ar'));
-      // No overflow is reported as an exception by the test binding; this
-      // asserts the labels are actually present rather than clipped away.
       expect(tester.takeException(), isNull);
       expect(find.byType(StructNavBar), findsOneWidget);
     });
@@ -260,11 +246,6 @@ void main() {
     Capabilities holding(List<String> codes) => Capabilities(codes.toSet());
 
     test('anybody who can act through Voice is offered it', () {
-      // One code each, to show the gate is a union rather than a list of
-      // roles: a site engineer filing evidence, an engineer updating
-      // progress, somebody who only files site reports, somebody who only
-      // raises issues. Each is a different person in a real office, and each
-      // has something to say into a microphone.
       for (final code in [
         'task.update_progress',
         'field_evidence.submit',
@@ -277,17 +258,11 @@ void main() {
     });
 
     test('somebody with nothing to do through Voice is not offered it', () {
-      // An account that can only read. The retired gate said "every role but
-      // Admin", which meant an office role created after that line was written
-      // got an answer nobody had thought about.
       expect(canUseVoice(holding(['task.view', 'document.view'])), isFalse);
       expect(canUseVoice(holding([])), isFalse);
     });
 
     test('the answer is optimistic until the server has replied', () {
-      // Permissions arrive asynchronously. Hiding the microphone and then
-      // showing it is worse than showing it and having the action refused, so
-      // the pending state answers yes.
       expect(canUseVoice(const Capabilities.pending()), isTrue);
     });
   });
@@ -308,8 +283,6 @@ void main() {
     });
 
     test('a task is consulted on, never "forwarded"', () {
-      // Forwarding a task would imply the recipient now owns it. The server
-      // only ever writes a message, so the wording must not promise more.
       expect(intentsForEntity('TASK'), [ShareIntent.askOpinion]);
       expect(intentsForEntity('TASK'), isNot(contains(ShareIntent.forward)));
     });
@@ -347,9 +320,6 @@ void main() {
   });
 
   group('field components survive Arabic on a small screen', () {
-    // The dashboard is the screen a device pass found overflowing twice, and
-    // it is behind sign-in — so these render its parts at real phone widths
-    // in the harder language rather than trusting the desk check.
     Future<void> pumpAt(WidgetTester tester, Size size, Widget child) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -419,8 +389,6 @@ void main() {
         const ProjectProgressCard(progress: 62, status: 'active'),
       );
       expect(tester.takeException(), isNull);
-      // The card used to interpolate '${progress.round()}%' directly, which
-      // hardcoded the Western sign in an Arabic session.
       expect(find.text('62%'), findsNothing);
     });
   });
@@ -452,8 +420,6 @@ void main() {
       tester,
     ) async {
       final l10n = await resolve(tester, const Locale('en'));
-      // `/field-submissions/worker-dashboard` sends "Evidence verified"
-      // rather than a code.
       expect(
         l10n.activityLabel('Evidence verified'),
         l10n.activityLabel('evidence_verified'),

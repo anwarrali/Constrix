@@ -60,13 +60,6 @@ def _photo_query(db: Session):
 
 
 def _scope_archive(query, db, current_user: User, project_id):
-    """Narrow the photo archive to what this person may see.
-
-    Three bands, and they now follow authority rather than job title: somebody
-    outside the office sees confirmed evidence only; office staff who neither
-    review nor edit the project's work see the work they were given; everybody
-    else sees the project.
-    """
     if not current_user.is_internal or rbac.membership_context(
         db, current_user.id, project_id
     ).is_external:

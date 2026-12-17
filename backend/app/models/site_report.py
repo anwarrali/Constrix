@@ -12,8 +12,6 @@ from app.models.enums import VoiceProcessingStatus
 
 
 class SiteReport(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Daily/ad-hoc site report — can be created via text form or voice recording."""
-
     __tablename__ = "site_reports"
     __table_args__ = (
         UniqueConstraint("voice_analysis_id", name="uq_site_report_voice_analysis"),
@@ -40,9 +38,6 @@ class SiteReport(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     delays: Mapped[str | None] = mapped_column(Text, nullable=True)
     issues_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    #: Which discipline the visit covered. A project with several site
-    #: engineers of different disciplines produces several reports a day, and
-    #: without this they cannot be filtered or routed to the right reviewer.
     discipline_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("disciplines.id", ondelete="SET NULL"),
         nullable=True, index=True,
@@ -90,8 +85,6 @@ class SiteReport(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class SiteReportTemplate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Immutable company- or independent-project schema; changes create a version."""
-
     __tablename__ = "site_report_templates"
     __table_args__ = (
         UniqueConstraint("company_id", "name", "version", name="uq_site_report_template_version"),
@@ -110,9 +103,6 @@ class SiteReportTemplate(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    # The language belongs to the immutable template version, rather than the
-    # viewing user's locale. Reports created from this version therefore keep
-    # the administrator-approved language in their saved snapshot and export.
     language: Mapped[str] = mapped_column(
         String(2), nullable=False, default="en", server_default="en"
     )

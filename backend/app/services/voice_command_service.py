@@ -100,17 +100,11 @@ ALLOWED_TRANSITIONS: dict[VoiceAnalysisStatus, set[VoiceAnalysisStatus]] = {
     VoiceAnalysisStatus.ANALYZING: {
         VoiceAnalysisStatus.NEEDS_CLARIFICATION,
         VoiceAnalysisStatus.READY_FOR_CONFIRMATION,
-        # An answered question ends here: it proposed nothing, so it never
-        # reaches confirmation.
         VoiceAnalysisStatus.COMPLETED,
         VoiceAnalysisStatus.FAILED,
     },
     VoiceAnalysisStatus.NEEDS_CLARIFICATION: {
         VoiceAnalysisStatus.READY_FOR_CONFIRMATION,
-        # An answered clarification can finish the request outright: the answer
-        # to "which task?" on a *question* is the question answered, and a
-        # re-interpreted request may turn out to be a read. Without this the
-        # re-interpretation raised 409 and the engineer saw nothing at all.
         VoiceAnalysisStatus.COMPLETED,
         VoiceAnalysisStatus.CANCELLED,
         VoiceAnalysisStatus.FAILED,
@@ -174,22 +168,11 @@ def assert_version(command: VoiceAnalysis, expected: int) -> None:
         )
 
 
-
-
 def spoken_task_reference(
     command: VoiceAnalysis,
     result: ConstructionVoiceResult,
     suggestion=None,
 ) -> str:
-    """The best available description of *which* task the engineer meant.
-
-    Assembled from most-specific to least: the title the model heard, the
-    location it extracted, the action's own text, and finally the transcript.
-    The transcript is included rather than used alone because a daily update
-    names three different tasks in one breath — matching every action against
-    the whole utterance would score them all identically — while an action
-    with no extracted reference of its own still needs *something* to match.
-    """
     parts: list[str] = []
     if suggestion is not None:
         payload = suggestion.payload_dict()
@@ -215,15 +198,8 @@ def interpret_command(
     command: VoiceAnalysis,
     result: ConstructionVoiceResult,
     user: User,
+    prefetched_report=None,
 ) -> None:
-    """Interpret one utterance, and guarantee the engineer hears something back.
-
-    The routing itself is `_route_command`; this wrapper exists for the one
-    rule that has to hold across every path through it: **no silent states.**
-    A command that reaches the client with no question, no proposal and no
-    sentence is a person speaking and the screen doing nothing, which is
-    indistinguishable from the app being broken.
-    """
     language = reply_language(
         command.raw_transcript or command.normalized_transcript,
         command.detected_language or result.detected_language,
@@ -234,7 +210,7 @@ def interpret_command(
             action.type == SuggestedActionType.CREATE_SITE_REPORT_DRAFT for action in result.suggested_actions
         )
         if wants_report and (command.provider_metadata or {}).get("explicitConversation") and (command.provider_metadata or {}).get("reportPreviewEnabled", True) and "CREATE_SITE_REPORT_DRAFT" in allowed_actions(db, command, user):
-            mark_report_intent(db, command, user)
+            mark_report_intent(db, command, user, prefetched=prefetched_report)
             return
         _route_command(db, command=command, result=result, user=user)
     finally:
@@ -244,7 +220,6 @@ def interpret_command(
         ensure_visible_state(command, language=language, reason="interpretation")
         from app.services.voice_dialogue import decorate
         decorate(db, command, user)
-        # Reporting consumes the actual observations, never an abbreviated summary.
         command.normalized_transcript = command.raw_transcript or command.normalized_transcript
 
 
@@ -255,33 +230,6 @@ def _route_command(
     result: ConstructionVoiceResult,
     user: User,
 ) -> None:
-    """Decide what the utterance was for, then take the matching path.
-
-    The pipeline used to have one exit: build drafts, ask for a target, wait for
-    confirmation. That is the correct shape for "ابدأ المهمة" and the wrong
-    shape for "شو حالة الحفر؟", and the difference was invisible because both
-    sentences mention a task. Everything that is *about* a task was therefore
-    treated as a request to *change* a task.
-
-    Three paths now:
-
-      * **Continue.** An utterance that answers a question asked a moment ago
-        completes the request that asked it, rather than starting a new one —
-        see `voice_conversation_service`. Tried first, and only for utterances
-        that propose nothing and ask nothing of their own.
-      * **Read.** A question is answered from the database and the command
-        finishes. There is no confirmation step because there is nothing to
-        confirm — the read path cannot mutate anything.
-      * **Write.** Unchanged in shape. Drafts, target validation, clarification,
-        explicit confirmation, then the rules engine. What changed is that a
-        field the speaker did not say is now a question rather than a failure,
-        and the review card waits until nothing is outstanding.
-
-    A statement that contradicts the record gets a third, narrow treatment: it
-    is surfaced as a question rather than silently recorded, because "المهمة
-    الخامسة متوقفة" against a task the database calls Done at 100% is either a
-    correction or a misunderstanding, and guessing which one is not safe.
-    """
     command.normalized_transcript = (
         result.normalized_transcript or result.summary
     ).strip()
@@ -293,24 +241,12 @@ def _route_command(
     )
     command.provider_metadata = {
         **(command.provider_metadata or {}),
-        # Recorded because "why did it go there?" is the first question anyone
-        # asks about a surprising route, and the answer is otherwise invisible.
         "route": decision.route.value,
         "routeReason": decision.reason,
-        # The language the engineer spoke, which is the language every reply on
-        # this command is written in — regardless of the interface's locale.
         "replyLanguage": language,
     }
 
     def continue_language(earlier: VoiceAnalysis | None) -> str:
-        """Keep a conversation in the language it started in.
-
-        A one-word answer carries almost no signal — "rawan ibrahim" is Latin
-        script inside an Arabic conversation, and answering it in English
-        because of that would be the assistant losing the thread over two
-        words. When an utterance *continues* an earlier request, the earlier
-        request decides.
-        """
         return str(
             (getattr(earlier, "provider_metadata", None) or {}).get("replyLanguage")
             or language
@@ -318,9 +254,6 @@ def _route_command(
 
     spoken = command.raw_transcript or command.normalized_transcript or ""
 
-    # A correction comes first of all: "لا، قصدي المهمة السابعة" is said at a
-    # review card, about a proposal that is already complete, and treating it
-    # as a new request would leave the wrong proposal standing beside it.
     correctable = None if (command.provider_metadata or {}).get("explicitConversation") else voice_conversation_service.find_correctable_request(
         db, user=user, project_id=command.project_id, exclude_id=command.id,
     )
@@ -346,10 +279,6 @@ def _route_command(
             )
             return
 
-    # An unfinished request from a moment ago comes next: "المهمة السادسة" is
-    # meaningless on its own and is the whole answer in context. Only utterances
-    # that propose nothing of their own are considered, so a real new
-    # instruction can never be swallowed by an old question.
     pending = None if (command.provider_metadata or {}).get("explicitConversation") else voice_conversation_service.find_open_request(
         db, user=user, project_id=command.project_id, exclude_id=command.id,
     )
@@ -357,12 +286,6 @@ def _route_command(
     if pending is not None:
         answers_pending = voice_conversation_service.is_possible_answer(result)
         if not answers_pending:
-            # The model sometimes answers a question by restating the whole
-            # action with the missing piece filled in, rather than by saying
-            # the piece alone. Read as a new request, that answer loses the
-            # task the pending request had already resolved and asks for it
-            # again — the loop that made "19 سبتمبر" un-answerable. The
-            # predicate below is deliberately narrow; see `continues_pending`.
             answers_pending = voice_conversation_service.continues_pending(
                 result,
                 pending,
@@ -394,24 +317,15 @@ def _route_command(
                             topic=decision.topic, language=language,
                             pending=pending):
             return
-        # Understood as a question but not answerable from project data. Say
-        # that, rather than falling into a menu of mutations nobody asked for.
         _finish_unanswerable(db, command=command, result=result, language=language)
         return
 
-    # Reconciliation runs before the clarification fallback: a statement that
-    # disagrees with the record is *not* an unclassifiable utterance, and asking
-    # "could you say that again?" would throw away the one useful thing we
-    # know — that the engineer and the database disagree.
     if result.request_kind == VoiceRequestKind.STATEMENT:
         if _raise_contradiction(db, command=command, result=result, user=user,
                                 language=language):
             return
 
     if decision.route == VoiceRoute.CLARIFICATION:
-        # A request the speaker is not allowed to make is not an unclear
-        # request. Saying "ما التقطت شو بدك تعمل" to somebody who said exactly
-        # what they wanted is the assistant blaming them for its own rule.
         blocked = capability_for(result.blocked_capability) if result.blocked_capability else None
         if blocked is not None and not is_available(
             db, user=user, project_id=command.project_id, capability=blocked
@@ -424,17 +338,11 @@ def _route_command(
                                    user=user, language=language, pending=pending)
         return
 
-    # ACTION and COMMUNICATION both build drafts and both keep the existing
-    # review-and-confirm safety model; they differ in what the client renders,
-    # which the recorded route tells it.
     build_action_drafts(
         db, command=command, result=result, user=user,
         synthesize_progress=needs_progress_draft(result),
         language=language,
     )
-    # A new instruction replaces an unanswered one. Left open, the old question
-    # would collect the *next* utterance as its answer, which is how an
-    # abandoned request comes back to life three sentences later.
     if pending is not None and command.action_drafts:
         voice_conversation_service.close(
             db, pending, reason="superseded", successor=command,
@@ -442,17 +350,6 @@ def _route_command(
 
 
 def renders_something(command: VoiceAnalysis) -> bool:
-    """Whether a client has anything to show for this command.
-
-    The three things a client can render, and the only three: a question it is
-    waiting on, a proposal to review, or a sentence. A command with none of
-    them is a screen that answers a person's words with nothing — the failure
-    this predicate exists to make impossible.
-
-    Deliberately expressed the way the clients decide, not the way the pipeline
-    thinks: an *answered* clarification renders nothing, because the card that
-    showed it is gone the moment it has an answer.
-    """
     if any(not item.answer_text for item in command.clarifications):
         return True
     if command.action_drafts and not any(
@@ -466,19 +363,6 @@ def renders_something(command: VoiceAnalysis) -> bool:
 def ensure_visible_state(
     command: VoiceAnalysis, *, language: str, reason: str = "unclassified"
 ) -> None:
-    """Guarantee this command says *something* back.
-
-    Every path through interpretation ends here. A path that produced a
-    question, a proposal or an answer passes through untouched; one that
-    produced none of them gets a plain sentence saying so, because the
-    alternative — the state that caused this function to exist — is a person
-    speaking and the assistant appearing to freeze.
-
-    The fallback is deliberately about *this exchange*, not about the system:
-    no status code, no exception class, nothing about pipelines. Whatever went
-    wrong is in the logs; what the person needs is to know they should say it
-    again.
-    """
     if renders_something(command):
         return
     logger.warning(
@@ -498,12 +382,6 @@ def ensure_visible_state(
 
 
 def _record_answer(command: VoiceAnalysis, answer: VoiceAnswer) -> None:
-    """Attach an answer to the command's stored result.
-
-    Written into `structured_result` rather than a new column: it is derived
-    output belonging to one analysis, the column is already JSONB, and a
-    migration would buy nothing.
-    """
     command.structured_result = {
         **(command.structured_result or {}),
         "answer": answer.as_dict(),
@@ -520,18 +398,6 @@ def _answer_question(
     language: str = "en",
     pending: VoiceAnalysis | None = None,
 ) -> bool:
-    """Answer a question from project data. True when the command is finished.
-
-    `topic` comes from the router, not from `result.query`, because the router
-    may have recovered it from `detected_intents` when the model left the field
-    unset — which is exactly the case that used to fall through to the action
-    pipeline.
-
-    Retrieval and phrasing are two steps on purpose. The topic decides *what to
-    read*; the engineer's own words decide *what to say about it*. When both
-    ran together, three different questions that mapped to one topic came back
-    as one identical sentence — right data, wrong answer.
-    """
     tasks = authorized_voice_tasks(db, user, command.project_id)
     answer = answer_query(
         db,
@@ -545,8 +411,6 @@ def _answer_question(
         return False
 
     if not answer.is_answered:
-        # The question was about one task and several fit. This is the one case
-        # where "which task do you mean?" is the right reply to a question.
         db.flush()
         command.clarifications.append(VoiceClarification(
             sequence=len(command.clarifications) + 1,
@@ -565,28 +429,15 @@ def _answer_question(
     )
     reminder = _pending_reminder(pending, language)
     if reminder:
-        # A question asked in the middle of a request does not cancel the
-        # request. Answering and then saying what is still outstanding is what
-        # keeps the thread — otherwise the engineer answers a question, gets a
-        # helpful reply, and never learns that their half-finished instruction
-        # is still sitting there waiting for a date.
         phrased = replace(
             phrased, spoken_text=f"{phrased.spoken_text} {reminder}".strip()
         )
     _record_answer(command, phrased)
-    # COMPLETED is the terminal state for a read: nothing was proposed, so
-    # there is nothing for the engineer to confirm or cancel.
     transition(command, VoiceAnalysisStatus.COMPLETED)
     return True
 
 
 def _pending_reminder(pending: VoiceAnalysis | None, language: str) -> str:
-    """What is still outstanding on an earlier request, in one short clause.
-
-    Read from the pending command's own unanswered question rather than
-    re-derived, so the reminder and the question can never say different
-    things.
-    """
     if pending is None:
         return ""
     outstanding = [
@@ -608,16 +459,6 @@ def _phrase_answer(
     tasks: list[Task],
     language: str,
 ) -> VoiceAnswer:
-    """Say the answer in the engineer's words and language, or keep the template.
-
-    The fact pack is the whole project snapshot plus whatever the topic
-    retrieved, so one read serves any phrasing of the question: "كم مهمة خلصت؟"
-    and "شو المهام اللي ضايلة؟" are answered from the same rows without a second
-    query and without either answer being a summary of the other.
-
-    The deterministic sentence is always computed first and passed as the
-    fallback, so a provider outage costs naturalness and nothing else.
-    """
     composer = VoiceResponseComposer()
     template = answer.text_for(language)
     if not composer.available:
@@ -642,12 +483,6 @@ def _finish_unanswerable(
     result: ConstructionVoiceResult,
     language: str = "en",
 ) -> None:
-    """Say that a question could not be answered, and stop.
-
-    The alternative — falling through to the action pipeline — is what turned
-    "شو ضايل علينا مهام؟" into a task picker. An honest "I don't have that"
-    is a worse answer and a far better behaviour.
-    """
     answer = VoiceAnswer(
         topic="UNANSWERED",
         text_en=(
@@ -663,9 +498,6 @@ def _finish_unanswerable(
     transition(command, VoiceAnalysisStatus.COMPLETED)
 
 
-#: The field path of the question that has no field behind it. Named so the
-#: "did we already ask this?" check reads as a question about the conversation
-#: rather than as a string comparison.
 NEUTRAL_QUESTION = "intent"
 
 
@@ -678,20 +510,6 @@ def _ask_neutral_clarification(
     language: str = "en",
     pending: VoiceAnalysis | None = None,
 ) -> None:
-    """Ask what the engineer wants done, from what they actually said.
-
-    This replaces "do you want to add a note or report an issue?", which
-    presented two writes to an engineer who had asked for neither. What it must
-    not become is the opposite failure: asking "ما التقطت شو بدك تعمل" again,
-    word for word, to somebody who has just answered that exact question. A
-    repeated question reads as the assistant not listening, which is what it
-    looks like from the outside whether or not it is true.
-
-    So the question is built from what *was* understood — the summary, and any
-    problem the model heard — and offers the things this speaker could actually
-    do about it. "تمام، فهمت إن المواد الكهربائية تأخرت. بدك أسجلها كمشكلة؟" is
-    answerable; "say it again in different words" is a dead end.
-    """
     db.flush()
     understood: dict[str, object] = {}
     if result.summary:
@@ -704,15 +522,8 @@ def _ask_neutral_clarification(
             item.name for item in result.materials if item.name
         ]
 
-    # Only what this person could actually do about it. Offering to record an
-    # issue to somebody who cannot raise one is the "menu of mutations" problem
-    # in a friendlier voice.
     options: list[str] = []
     if user is not None:
-        # Ordered by what the utterance was *about*. Somebody describing a
-        # delay is far likelier to want it recorded as a problem than to want a
-        # task started, and offering the first four capabilities in registry
-        # order buried "record a problem on site" under three task operations.
         preferred = (
             (ISSUES, REPORTS, TASKS) if (problems or result.materials)
             else (TASKS, ISSUES, REPORTS)
@@ -731,12 +542,6 @@ def _ask_neutral_clarification(
             if capability.category == category
         ][:3]
 
-    # "Have I asked this already?" is a question about the conversation, not
-    # about this one recording. Asked only of *this* command, the answer was
-    # always no — every utterance is a new command — so the same words came
-    # back verbatim every time, which reads as an assistant that is not
-    # listening. The earlier request in the window is the memory that makes
-    # the second attempt sound like a second attempt.
     asked_before = pending is not None and any(
         item.field_path == NEUTRAL_QUESTION for item in pending.clarifications
     )
@@ -781,9 +586,6 @@ def _ask_neutral_clarification(
         expected_answer_type="TEXT",
         options=[],
     ))
-    # The question is also the reply text, so a client that renders only the
-    # answer still shows the engineer something conversational rather than a
-    # blank card.
     _record_answer(command, VoiceAnswer(
         topic="UNCLASSIFIED",
         text_en=question_en,
@@ -796,15 +598,6 @@ def _ask_neutral_clarification(
     if pending is not None and not voice_conversation_service.outstanding_drafts(
         pending
     ):
-        # This command now carries the open question, so the older *neutral*
-        # one must stop being a candidate for the next answer. Left open, two
-        # bodiless questions compete for the same reply and the conversation
-        # cannot settle — the state that made this question repeat.
-        #
-        # A pending request with drafts is never touched here: its question is
-        # about a field, the engineer can still answer it, and closing it would
-        # throw away a half-finished instruction because one unrelated sentence
-        # in between was unclear.
         voice_conversation_service.close(
             db, pending, reason="superseded", successor=command,
         )
@@ -818,12 +611,6 @@ def _raise_contradiction(
     user: User,
     language: str = "en",
 ) -> bool:
-    """Surface a stated fact that disagrees with the record. True when handled.
-
-    Only the disagreement is detected here, never resolved: the engineer may be
-    correcting stale data or may have the wrong task, and both are common
-    enough on site that picking one silently is how wrong data gets recorded.
-    """
     tasks = authorized_voice_tasks(db, user, command.project_id)
     outcome = match_task(
         spoken_task_reference(command, result), tasks, limit=MAX_CANDIDATES
@@ -891,31 +678,6 @@ def build_action_drafts(
     synthesize_progress: bool = False,
     language: str = "en",
 ) -> None:
-    """Turn proposed actions into reviewable drafts.
-
-    Four things happen to every proposal on the way to a draft, and each one
-    exists because the alternative was a failure the engineer could not act on:
-
-      * **Permission.** The capability registry says whether this person could
-        do this on this project at all. If not, the assistant says so in a
-        sentence instead of walking them through a review card for something
-        the backend was always going to refuse.
-      * **Target.** Which task — or which issue, for the issue capabilities —
-        resolved against the list this person is already authorized to see.
-      * **Fields.** Spoken values become real ones: "الأسبوع الجاي" becomes a
-        date, "خطر" becomes a priority, "صاحب المشروع" becomes a person. The
-        model supplies words; the backend supplies meaning.
-      * **Completeness.** Whatever is still unsaid becomes a question, never an
-        error — see `voice_action_requirements`.
-
-    `synthesize_progress` is set by the router when the model extracted a
-    percentage but proposed no handler for it — "وصلنا لنص الشغل" with several
-    plausible tasks. That belongs to the progress capability, with the ordinary
-    target clarification and confirmation, and this is the *only* draft this
-    module creates that the model did not propose. It is not a fallback: it is
-    driven by a structured figure the model did extract, and it never fires
-    without one.
-    """
     command.normalized_transcript = (
         result.normalized_transcript or result.summary
     ).strip()
@@ -933,8 +695,6 @@ def build_action_drafts(
             confidence=float(result.progress.confidence or 0.5),
         )]
 
-    # Candidates per draft, so the clarification can offer the few tasks that
-    # actually resemble what was said instead of the whole project.
     draft_candidates: dict[str, list[TaskMatch]] = {}
     option_lists: dict[str, list[dict]] = {}
     refused: list = []
@@ -970,11 +730,6 @@ def build_action_drafts(
                 target_id = None
             task = db.get(Task, target_id) if target_id else None
             if capability.needs_task and task is None:
-                # The model left the target open — usually because it correctly
-                # refused to guess between similar task names. Resolve it here
-                # against the authorized list rather than asking the engineer to
-                # recall an exact stored title, which is the interaction this
-                # whole feature exists to remove.
                 outcome = match_task(
                     spoken_task_reference(command, result, suggestion), candidates
                 )
@@ -985,9 +740,6 @@ def build_action_drafts(
                             "Task identified from your description. Confirm it is the one you meant."
                         )
                 else:
-                    # Position first: "المهمة السادسة" names a task nothing in
-                    # the scorer can see, because the sixth task's *words* are
-                    # "Order electrical materials".
                     positioned = match_by_position(spoken, candidates)
                     if positioned is not None:
                         task = positioned
@@ -1012,10 +764,6 @@ def build_action_drafts(
             suggestion.type == SuggestedActionType.UPDATE_TASK_PROGRESS
             and result.progress.approximate
         ):
-            # "نص الشغل" is a defensible 50 and worth proposing, but it is an
-            # interpretation of words rather than a number the engineer spoke.
-            # Saying so on the confirmation card is what keeps the difference
-            # between the two visible at the moment it matters.
             warnings.append(
                 "Percentage inferred from your wording, not stated directly. "
                 "Confirm or edit it."
@@ -1037,19 +785,12 @@ def build_action_drafts(
             f"VIEW:{str(view).upper()}" for view in (evidence_policy or {}).get("views", [])
         )
         target_id = issue_id if capability.needs_issue else (task.id if task else None)
-        # What this action still needs is computed from one table rather than
-        # trusted from the model's own `missing_fields`, which is advisory and
-        # frequently empty on exactly the utterances that are incomplete —
-        # "بدي أرفع مشكلة" with no problem in it. Each entry becomes a
-        # question below; none of them ever becomes an error.
         missing = missing_fields(
             suggestion.type, payload, has_target=target_id is not None
         )
         command.action_drafts.append(VoiceActionDraft(
             voice_analysis_id=command.id,
             client_action_id=client_action_id,
-            # The draft's position in `suggestedActions`, so every downstream
-            # list agrees on one order.
             sequence=index,
             action_type=suggestion.type.value,
             target_entity_type=(
@@ -1065,16 +806,6 @@ def build_action_drafts(
             risk_level=action_risk(suggestion.type).value,
             required_evidence=configured_evidence,
         ))
-    # No manufactured fallback draft.
-    #
-    # This is where an utterance the model proposed nothing for used to become
-    # an ADD_TASK_NOTE built from the raw transcript, which then demanded a
-    # target and asked "which task do you mean?". That is how a question like
-    # "شو حالة الحفر؟" turned into a note. Silence from the model is
-    # information: it means the sentence asked for nothing to be changed.
-    # `interpret_command` has already tried to answer it as a question before
-    # reaching here, so the only honest remaining move is one short clarifying
-    # question about a field a draft actually needs.
     if refused and not command.action_drafts:
         _refuse_capability(db, command=command, capability=refused[0], language=language)
         return
@@ -1085,7 +816,6 @@ def build_action_drafts(
 
 
 def _resolve_issue_target(suggestion, result, spoken: str, issues: list):
-    """Which issue an issue-capability is about."""
     proposed = suggestion.target_id
     if proposed is not None:
         match = next((item for item in issues if item.id == proposed), None)
@@ -1105,46 +835,21 @@ def _resolve_payload_fields(
     spoken: str,
     language: str,
 ) -> tuple[dict, list[dict], list[str]]:
-    """Turn spoken values in a payload into values the platform can store.
-
-    Everything here is deterministic and checked against the project: a date is
-    computed, a person is looked up in the team, a priority is matched against
-    the platform's own enum. The model is never asked to produce an identifier
-    or to do arithmetic, because both are things it can do fluently and wrongly.
-
-    Returns the resolved payload, any option lists a clarification should
-    offer, and warnings for the confirmation card.
-    """
     resolved = dict(payload)
     options: list[dict] = []
     warnings: list[str] = []
 
-    # An acknowledgement of a destructive action belongs to the person, not to
-    # the model. Whatever it put here is dropped; the confirm endpoint sets it
-    # from the engineer's own explicit high-risk confirmation.
     resolved.pop("confirmDeletion", None)
 
-    # "بدي أرفع مشكلة" is a request, not a problem. The model is told not to
-    # invent a title from the request itself and mostly does not, but when it
-    # does the result is an issue called "بدي أرفع مشكلة" — so the echo is
-    # caught here rather than trusted, and the field goes back to being a
-    # question.
     if (command.provider_metadata or {}).get("actionChoice") != capability.action.value and _echoes_the_request(resolved.get("title"), spoken):
         resolved.pop("title", None)
         resolved.pop("description", None)
 
-    # Only for capabilities that *have* a date field. Hunting for one in every
-    # sentence would write `dueDate` onto an issue report that happened to
-    # mention "اليوم" — a field its contract forbids, so the rules engine would
-    # reject the whole action at execution for something nobody asked for.
     allowed = ACTION_CONTRACTS[capability.action].allowed
     for key in ("dueDate", "startDate"):
         if key not in allowed:
             continue
         spoken_value = resolved.get(key)
-        # The due date is worth looking for in the whole utterance, because
-        # people say "خلّي المهمة السادسة الأسبوع الجاي" without repeating the
-        # date into a field. A start date is only ever taken from its own.
         if not spoken_value and key != "dueDate":
             continue
         found = resolve_date_field(
@@ -1163,9 +868,6 @@ def _resolve_payload_fields(
                     f"{describe_date(found.value, language=language)}."
                 )
         else:
-            # Understood, but it could be two different days. Offer both rather
-            # than picking one — a deadline that silently moved by a week is
-            # exactly the failure this avoids.
             resolved.pop(key, None)
             options.extend(
                 {
@@ -1191,20 +893,11 @@ def _resolve_payload_fields(
     if capability.action == SuggestedActionType.SEND_OWNER_UPDATE:
         owner = project_owner(db, command.project_id)
         if owner is not None:
-            # The project knows who its owner is. Asking would be the assistant
-            # pretending not to.
             resolved["recipientIds"] = [str(owner.user_id)]
     for key in ("recipientIds", "assigneeIds"):
         if key not in _PEOPLE_FIELDS_BY_ACTION.get(capability.action, ()):
             continue
         if key == "assigneeIds":
-            # Who may *hold* work is a narrower list than who is on the
-            # project, and resolving against the wider one is how "عيّن المهمة
-            # لفلان" reached a review card looking correct and then failed at
-            # execution: the tasks API refuses anybody who is not an active
-            # Engineer, Worker, Consultant or this project's own Manager. The
-            # assistant now applies that rule before proposing, so an
-            # ineligible person is a question rather than a late error.
             team = assignable_people(db, project_id=command.project_id)
         else:
             team = project_people(
@@ -1215,8 +908,6 @@ def _resolve_payload_fields(
                 person.user_id == owner.user_id for person in team
             ):
                 team = [*team, owner]
-        # An identifier the model supplied is *checked*, never trusted: it
-        # survives only if it names somebody actually on this project.
         known = {str(person.user_id) for person in team}
         valid = [
             str(value) for value in resolved.get(key) or []
@@ -1243,8 +934,6 @@ def _resolve_payload_fields(
     return resolved, options, warnings
 
 
-#: Which people field each capability carries. Kept explicit so a recipient can
-#: never be written onto an action that has no business having one.
 _PEOPLE_FIELDS_BY_ACTION = {
     SuggestedActionType.SEND_PROJECT_MESSAGE: ("recipientIds",),
     SuggestedActionType.SEND_OWNER_UPDATE: ("recipientIds",),
@@ -1255,12 +944,6 @@ _PEOPLE_FIELDS_BY_ACTION = {
 
 
 def _echoes_the_request(title, spoken: str) -> bool:
-    """Whether a proposed title is just the instruction repeated back.
-
-    Compared whole rather than by keyword: a real description shares words with
-    the request ("سجل مشكلة إن المواد ما وصلت" → "المواد ما وصلت") and only an
-    echo is the *entire* utterance.
-    """
     from app.services.voice_task_matcher import normalize
 
     text = normalize(str(title or ""))
@@ -1271,21 +954,12 @@ def _echoes_the_request(title, spoken: str) -> bool:
 
 
 def _today():
-    """Today, in the timezone the rest of the scheduling code uses."""
     return datetime.now(timezone.utc).date()
 
 
 def _refuse_capability(
     db: Session, *, command: VoiceAnalysis, capability, language: str
 ) -> None:
-    """Say that this person cannot do this, and stop.
-
-    Reached only when the *platform* would refuse: the registry mirrors its
-    rules, and the operation's own service checks again for anything that gets
-    past. Saying it here, in one sentence, is the difference between "ما عندك
-    صلاحية لتعديل مواعيد المهام" and walking somebody through a confirmation
-    card that fails the moment they press it.
-    """
     arabic = f"ما عندك صلاحية {_PURPOSE_AR.get(capability.action, 'تعمل هذا التعديل')}."
     english = f"You do not have permission to {capability.purpose}."
     _record_answer(command, VoiceAnswer(
@@ -1300,9 +974,6 @@ def _refuse_capability(
     transition(command, VoiceAnalysisStatus.COMPLETED)
 
 
-#: The Arabic half of a refusal. Written out rather than translated at runtime
-#: because "you do not have permission to update how far along a task is" is
-#: not a sentence anybody says in either language.
 _PURPOSE_AR: dict[SuggestedActionType, str] = {
     SuggestedActionType.CREATE_PROJECT: "تنشئ مشاريع",
     SuggestedActionType.CREATE_TASK: "تنشئ مهام",
@@ -1339,18 +1010,8 @@ def _finish_action_drafts(
     result: ConstructionVoiceResult | None = None,
     user: User | None = None,
 ) -> None:
-    """Ask for anything still missing, then settle the command's status.
-
-    Shared by the ordinary drafting path and by a request continued from an
-    earlier utterance, so a half-finished request that is completed in two
-    breaths lands in exactly the same state as one said in a single breath.
-    """
     db.flush()
     if not command.action_drafts:
-        # Routed to a write, but nothing survived to draft — the model named a
-        # messaging intent without a handler, or every proposal was refused.
-        # There is still a person waiting, and what they need is the question
-        # this path can actually ask: what would you like me to do about it?
         if result is not None:
             _ask_neutral_clarification(
                 db, command=command, result=result, user=user, language=language,
@@ -1366,17 +1027,11 @@ def _finish_action_drafts(
     if complete:
         _record_review_summary(db, command, language=language)
     else:
-        # Whatever is outstanding, the engineer is being asked about it — so
-        # the reply is that question, and the review card stays away until
-        # there is a complete proposal to review. An incomplete card reading
-        # "Task: unknown" is not a review; it is a puzzle.
         _record_pending_question(command, language=language)
     transition(
         command,
         VoiceAnalysisStatus.READY_FOR_CONFIRMATION
         if complete
-        # Nothing executable, or something still unresolved: either way there
-        # is a question outstanding and nothing to confirm.
         else VoiceAnalysisStatus.NEEDS_CLARIFICATION,
     )
 
@@ -1384,14 +1039,6 @@ def _finish_action_drafts(
 def _record_review_summary(
     db: Session, command: VoiceAnalysis, *, language: str
 ) -> None:
-    """Say what is about to happen, above the review card.
-
-    Someone who has just spoken two sentences a minute apart cannot be expected
-    to reconstruct the request from a card of fields. One sentence — "تمام،
-    بحدّث المهمة الثالثة لـ50%، راجعها وأكدها" — restores the thread. It is
-    phrased as a proposal, never as a completion: nothing has been written, and
-    the confirm button is still the only thing that writes.
-    """
     described: list[dict] = []
     for draft in command.action_drafts:
         try:
@@ -1418,11 +1065,6 @@ def _record_review_summary(
     fallback_ar = "تمام، جهّزت التعديل. راجعه وأكّده."
     fallback_en = "Ready — have a look at this and confirm it."
     sentence = fallback_ar if arabic else fallback_en
-    # Action analysis has already made the only model call this mutation path
-    # needs. A second provider request used only to rephrase this one sentence
-    # added a median ~1.5s to the measured drafting stage and could not improve
-    # validation or extraction. Keep the grounded bilingual sentence here;
-    # read-only question answering still uses the natural response composer.
     _record_answer(command, VoiceAnswer(
         topic="REVIEW",
         text_en=fallback_en if arabic else sentence,
@@ -1434,13 +1076,6 @@ def _record_review_summary(
 
 
 def _record_pending_question(command: VoiceAnalysis, *, language: str) -> None:
-    """Surface the outstanding question as the command's spoken reply.
-
-    Every client already renders the answer text. Putting the question there
-    too means a half-finished request reads as a conversation — "تمام، فهمت إن
-    التقدم صار 50%. أي مهمة تقصدي؟" — on any surface, including ones that never
-    learned about clarification cards.
-    """
     unanswered = [item for item in command.clarifications if not item.answer_text]
     if not unanswered:
         return
@@ -1469,28 +1104,6 @@ def create_target_clarifications(
     language: str = "en",
     spoken: str | None = None,
 ) -> None:
-    """Ask one targeted question per unresolved field.
-
-    Every field a draft is missing becomes a question here — not just the task
-    target, which is all this used to handle. An issue with no problem in it, a
-    site report with nothing to report, a schedule change with no date, a
-    message with nobody to send it to: each one used to reach the schema, fail
-    validation, and surface as a processing error. They are all the same
-    situation, and it is a question.
-
-    Whatever could be offered as a choice is: the tasks that fit what was said,
-    the two days a bare weekday could mean, the people who share the name that
-    was spoken. `ranked` carries the task shortlist per draft and `options`
-    carries everything resolution produced. When neither has anything, the
-    question still stands on its own — an engineer can always answer in words.
-
-    The wording is phrased by the model where that is available and by the
-    tables in `voice_action_requirements` where it is not. Both say the same
-    thing; only one of them sounds like a person.
-    """
-    # The main analysis already identified the missing slot. Asking a second
-    # model to paraphrase a field-specific, localized question is redundant
-    # latency; the prompt table is complete and deterministic.
     composer = None
     sequence = len(command.clarifications)
     heard = spoken or command.raw_transcript or command.normalized_transcript or ""
@@ -1506,9 +1119,6 @@ def create_target_clarifications(
             action_type = SuggestedActionType(draft.action_type)
         except ValueError:  # pragma: no cover — an action type we no longer ship
             continue
-        # Only the first outstanding field is asked about. Two questions at
-        # once is a form, and the answer to "which task?" often makes the rest
-        # answerable without asking at all.
         for path in list(draft.missing_fields):
             prompt = prompt_for(path)
             if prompt is None or (draft.id, path) in asked:
@@ -1536,11 +1146,6 @@ def create_target_clarifications(
                 ],
                 task_label=_target_label(db, draft),
             )
-            # Said *before* the question and after the phrasing, so it can
-            # never be paraphrased away. An engineer who named somebody and is
-            # then simply asked "who?" has been told nothing about what went
-            # wrong; naming the person who could not be found is the whole
-            # difference between a dead end and a conversation.
             note_ar, note_en = _unresolved_person_note(path, heard, choices)
             if note_ar:
                 question_ar = f"{note_ar} {question_ar}".strip()
@@ -1556,36 +1161,14 @@ def create_target_clarifications(
                 options=choices[:MAX_CANDIDATES],
             ))
             break
-    # No "do you want to add a note or report an issue?" here any more.
-    #
-    # That question offered an engineer who had asked for neither a choice
-    # between two mutations, and it fired whenever the model proposed nothing —
-    # which is most often precisely because nothing should be proposed. Routing
-    # decides the reply now: an unanswerable question says so, and an
-    # unclassifiable utterance gets `_ask_neutral_clarification`. Draft-building
-    # only ever asks about fields a draft actually needs.
 
 
-#: The two questions that are about a person, and the only ones the note below
-#: applies to.
 _PERSON_PATHS = frozenset({"payload.assignee", "payload.recipients"})
 
 
 def _unresolved_person_note(
     path: str, heard: str, choices: list[dict]
 ) -> tuple[str, str]:
-    """Why the person the engineer named is not in the answer, in one clause.
-
-    Returns two empty strings whenever there is nothing honest to say — no
-    person question, no name recoverable from the utterance, or a name that
-    *does* appear among the people on offer. Only a name that was spoken and
-    matches nobody available produces a sentence, which is exactly the case
-    that used to surface as a bare "who should be responsible for it?" and,
-    if the engineer pressed on, as a generic execution failure.
-
-    The available people are the ones already being offered as options, so the
-    note and the option list can never contradict each other.
-    """
     if path not in _PERSON_PATHS:
         return "", ""
     name = named_person_reference(heard)
@@ -1621,7 +1204,6 @@ def _field_options(
     resolved: dict[str, list[dict]] | None,
     candidates: list[Task] | None,
 ) -> list[dict]:
-    """What this question can offer as a tap instead of a sentence."""
     supplied = [
         item for item in (resolved or {}).get(draft.client_action_id, [])
         if _option_fits(path, item)
@@ -1652,9 +1234,6 @@ def _field_options(
             {"value": 100, "label": "100%"},
         ]
     if path in {"payload.recipients", "payload.assignee"}:
-        # The project's own team, so choosing is a tap and typing a name is
-        # never required. An assignment offers only the people who may actually
-        # hold work: an option the tasks API would refuse is not an option.
         people = (
             assignable_people(db, project_id=command.project_id)
             if path == "payload.assignee"
@@ -1681,12 +1260,6 @@ def _field_options(
 
 
 def _option_fits(path: str, option: dict) -> bool:
-    """Whether an option resolution produced belongs to this question.
-
-    Resolution collects options for whatever it could not settle — two dates,
-    two people — onto one list per draft. A person is not an answer to "which
-    date?", so each question takes only the options shaped like its own field.
-    """
     value = str(option.get("value") or "")
     if path == "payload.dueDate":
         return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
@@ -1698,7 +1271,6 @@ def _option_fits(path: str, option: dict) -> bool:
 
 
 def _target_label(db: Session, draft: VoiceActionDraft) -> str | None:
-    """The task this draft is about, as an engineer would name it."""
     if not draft.target_entity_id or draft.target_entity_type != "TASK":
         return None
     target = db.get(Task, draft.target_entity_id)
@@ -1718,12 +1290,6 @@ def _phrase_question(
     labels: list[str],
     task_label: str | None,
 ) -> tuple[str, str]:
-    """One question, in both halves, with the spoken language phrased naturally.
-
-    The other language keeps the plain template: it is the fallback for a
-    client that has to render something, and spending a second provider call on
-    a sentence nobody will read would be waste.
-    """
     question_ar = prompt.question_ar
     question_en = prompt.question_en
     if composer is None or not composer.available:
@@ -1760,11 +1326,6 @@ def update_draft(
         raise HTTPException(status_code=404, detail="Draft action not found")
     capability = capability_for(draft.action_type)
     if update.target_id and capability is not None and capability.needs_issue:
-        # An issue action targets an issue. This branch used to validate every
-        # target against the *task* list, so re-saving an issue draft (the
-        # website's include/remove toggle sends the current target back)
-        # failed with "Selected task is outside the allowed task list", and a
-        # standalone issue could not be resolved without a task.
         on_project = db.query(Issue.id).filter(
             Issue.id == update.target_id, Issue.project_id == command.project_id,
         ).first()
@@ -1787,9 +1348,6 @@ def update_draft(
         }
     draft.user_edited_payload = dict(update.payload)
     draft.selected_for_execution = update.selected_for_execution
-    # Recomputed from the edited payload rather than patched: an engineer who
-    # types the missing description into the card has answered the question,
-    # and the draft must stop reporting it as outstanding.
     draft.missing_fields = missing_fields(
         SuggestedActionType(draft.action_type),
         dict(draft.user_edited_payload or draft.extracted_payload or {}),
@@ -1821,22 +1379,6 @@ def answer_clarification(
     answer: str,
     user: User,
 ) -> bool:
-    """Fold one typed or tapped answer back into the request that asked for it.
-
-    Returns True when the answer still has to be *interpreted* — when the
-    question it answered was not attached to any draft, so there is no field to
-    put it in. "ما فهمت قصدك، ممكن توضحيلي؟" is exactly that question, and its
-    answer used to be stored and then dropped: the request had no draft to
-    complete, nothing re-read the answer, and the engineer was left looking at
-    a screen with the clarification card gone and nothing in its place. The
-    caller re-runs interpretation on the two utterances together.
-
-    The spoken equivalent lives in `voice_conversation_service`: an engineer
-    who answers by talking gets a new recording, and that recording is merged
-    into this same pending request. Both routes end in the same place — the
-    field filled, the next question asked if there is one, and the review card
-    shown only once nothing is outstanding.
-    """
     assert_command_access(db, command, user, owner_only=True)
     last_activity = command.updated_at or command.created_at
     if last_activity and last_activity < datetime.now(timezone.utc) - CLARIFICATION_TTL:
@@ -1878,8 +1420,6 @@ def answer_clarification(
                 "updatedAt": task.updated_at.isoformat(),
             }
         elif clarification.field_path == "query.taskId":
-            # A question that needed a subject. Answering it answers the
-            # question, rather than merely recording which task was meant.
             _answer_after_selection(
                 db, command=command, user=user, task=task, language=language,
                 tasks=candidates,
@@ -1962,8 +1502,6 @@ def answer_clarification(
         )
 
     if draft is not None:
-        # Recomputed rather than edited: the same table that decided a field
-        # was missing decides it is now present, so the two can never disagree.
         draft.missing_fields = missing_fields(
             SuggestedActionType(draft.action_type),
             dict(draft.user_edited_payload or draft.extracted_payload or {}),
@@ -1977,9 +1515,6 @@ def answer_clarification(
 
     outstanding = [item for item in command.action_drafts if item.missing_fields]
     if outstanding:
-        # One question at a time. Answering "which task?" often makes the next
-        # field obvious, so the next question is only written now, with the
-        # extra context the answer just supplied.
         create_target_clarifications(
             db, command, candidates=candidates, language=language,
         )
@@ -1988,12 +1523,6 @@ def answer_clarification(
         _record_review_summary(db, command, language=language)
         transition(command, VoiceAnalysisStatus.READY_FOR_CONFIRMATION)
 
-    # An answer with nowhere to go is not an answer yet — either because the
-    # question belonged to no draft, or because what was said does not fit the
-    # field that was asked about. People answer the question they have in mind
-    # rather than the one on the screen ("لصاحب المشروع" to "what should it
-    # say?"), and a 422 for that is the assistant blaming them for listening
-    # imperfectly. Both cases go back through interpretation together.
     needs_interpretation = unresolved or (draft is None and not command.action_drafts)
 
     record_audit(
@@ -2010,21 +1539,12 @@ def answer_clarification(
         },
     )
     if not needs_interpretation:
-        # Nothing further will run, so this is the last chance to be sure the
-        # engineer has something to look at.
         ensure_visible_state(command, language=language, reason="clarification")
     db.commit()
     return needs_interpretation
 
 
 def _selected_task(answer: str, candidates: list[Task], *, language: str) -> Task:
-    """The task an answer names — by id, by position, or by what it says.
-
-    Typed answers arrive as an identifier when the engineer tapped an option
-    and as words when they typed or spoke. Both are accepted, because "المهمة
-    السادسة" is a perfectly clear answer that the option list happens not to
-    contain as a value.
-    """
     try:
         chosen = UUID(answer)
     except ValueError:
@@ -2059,17 +1579,6 @@ def _resolved_people(
     db: Session, *, command: VoiceAnalysis, user: User, answer: str,
     path: str = "payload.recipients",
 ) -> list:
-    """Everybody an answer names, or nothing. Never guesses between two people.
-
-    Sending the wrong person a project update is not recoverable by editing a
-    field afterwards, so two matches resolve to nothing and the request is
-    re-read in context — which asks again rather than picking one.
-
-    An assignment resolves against the people who may hold work rather than
-    against the whole team, for the same reason the drafting path does: a name
-    that resolves to somebody the tasks API will refuse is not resolved, it is
-    a failure postponed to execution.
-    """
     if path == "payload.assignee":
         matched = match_people(
             answer, assignable_people(db, project_id=command.project_id)
@@ -2081,7 +1590,6 @@ def _resolved_people(
     return matched if len(matched) == 1 else []
 
 
-#: Arabic-Indic digits, so "٥٠" is a percentage exactly as "50" is.
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
@@ -2100,7 +1608,6 @@ def _answer_after_selection(
     language: str,
     tasks: list[Task],
 ) -> None:
-    """Re-answer a question once the engineer has said which task they meant."""
     stored = (command.structured_result or {}).get("answer") or {}
     topic = stored.get("topic")
     if not topic:

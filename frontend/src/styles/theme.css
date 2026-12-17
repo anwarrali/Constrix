@@ -21,14 +21,11 @@
     letter-spacing: var(--tracking-heading);
   }
 
-  /* Operational screens, not a marketing site: headings establish order,
-     they do not shout. */
   h1 { @apply text-xl leading-tight md:text-[1.375rem]; letter-spacing: var(--tracking-display); }
   h2 { @apply text-base md:text-[1.0625rem]; }
   h3 { @apply text-sm md:text-[0.9375rem]; }
   h4 { @apply text-sm; }
 
-  /* Measured values read in the technical face wherever they appear. */
   .tabular-nums, [data-measured] {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -38,7 +35,6 @@
     background: hsl(var(--accent) / 0.22);
   }
 
-  /* Focus is a precise ring, consistent across every control. */
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 1px;
@@ -51,14 +47,10 @@
     @apply mx-auto w-full max-w-[1680px] px-4 py-5 md:px-6 lg:px-8;
   }
 
-  /* The shell provides the sheet margin, and many pages also declare their
-     own container. A nested one contributes nothing, so neither the shell nor
-     the pages need to know about the other. */
   .page-container .page-container {
     @apply mx-0 max-w-none px-0 py-0;
   }
 
-  
   .title-block {
     @apply relative flex flex-col gap-3 pb-4 lg:flex-row lg:items-end lg:justify-between;
     border-bottom: var(--rule-edge) solid hsl(var(--border-strong));
@@ -73,7 +65,6 @@
     @apply mt-1;
   }
 
-  
   .page-header {
     @apply flex flex-col gap-3 pb-3 sm:flex-row sm:items-end sm:justify-between;
     border-bottom: var(--rule-edge) solid hsl(var(--border-strong));
@@ -93,7 +84,6 @@
     @apply mt-1 max-w-3xl text-[13px] text-muted-foreground;
   }
 
-  /* The metadata strip: discipline, revision, status, dates. */
   .title-block-meta {
     @apply mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground;
   }
@@ -109,13 +99,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  
   .panel {
     @apply border bg-card;
   }
 
-  /* The head of a panel is a title strip on the sunken ground, ruled off
-     from its contents — the way a schedule's header row is set. */
   .panel-head {
     @apply flex min-h-10 items-center justify-between gap-3 bg-well px-4 py-2;
     border-bottom: var(--rule-hair) solid hsl(var(--border));
@@ -128,19 +115,14 @@
   .panel-body { @apply p-4; }
   .panel-tight { @apply p-3; }
 
-  /* A panel that reads as inset rather than raised — for tables and
-     technical read-outs. */
   .well {
     @apply border bg-well;
   }
 
-  /* Backwards compatibility: existing markup still says .card, and it
-     should inherit the new language rather than the old one. */
   .card {
     @apply border bg-card p-4;
   }
 
-  /* A clickable panel answers the pointer with its edge, not by floating. */
   .card-hover {
     @apply card transition-colors duration-150;
   }
@@ -149,7 +131,6 @@
     background: hsl(var(--well));
   }
 
-  
   .metric {
     @apply relative flex flex-col gap-1.5 py-1;
   }
@@ -168,7 +149,6 @@
 
   .metric-note { @apply text-xs text-muted-foreground; }
 
-  /* A row of metrics divided by hairlines instead of boxed into cards. */
   .metric-row {
     @apply grid gap-px overflow-hidden border bg-border;
   }
@@ -176,17 +156,14 @@
     @apply bg-card px-4 py-3;
   }
 
-  /* Legacy names keep working. */
   .stat-card { @apply metric; }
   .stat-value { @apply metric-value; }
   .stat-label { @apply metric-label; }
 
-  
   .rule-hair { border-top: var(--rule-hair) solid hsl(var(--border)); }
   .rule-edge { border-top: var(--rule-edge) solid hsl(var(--border-strong)); }
   .rule-cut  { border-top: var(--rule-cut) solid hsl(var(--border-strong)); }
 
-  /* A section heading that sits on a rule, replacing yet another card. */
   .section-head {
     @apply flex flex-wrap items-baseline justify-between gap-3 pb-2.5;
     border-bottom: var(--rule-hair) solid hsl(var(--border));
@@ -201,7 +178,6 @@
     letter-spacing: var(--tracking-label);
   }
 
-  
   .data-list > * + * {
     border-top: var(--rule-hair) solid hsl(var(--border));
   }
@@ -217,9 +193,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  
-  /* A status tag: square, edged in its own colour, with a leading square
-     so state is never carried by hue alone. */
   .chip {
     @apply inline-flex items-center gap-1.5 whitespace-nowrap border px-1.5 py-px text-[11px] font-semibold leading-[1.125rem];
     border-color: currentColor;
@@ -240,7 +213,6 @@
   .chip-blocked  { @apply chip bg-wash-blocked text-state-blocked; }
   .chip-idle     { @apply chip bg-wash-idle text-state-idle; }
 
-  /* Legacy badge names map onto the same vocabulary. */
   .badge         { @apply chip; }
   .badge-success { @apply chip-verified; }
   .badge-warning { @apply chip-review; }
@@ -248,7 +220,6 @@
   .badge-info    { @apply chip-progress; }
   .badge-neutral { @apply chip-idle; }
 
-  
   .gauge {
     @apply relative h-1.5 w-full overflow-hidden bg-muted;
   }
@@ -257,7 +228,6 @@
     @apply absolute inset-y-0 start-0 bg-primary transition-[width] duration-500;
   }
 
-  /* Quarter ticks, so a bar can be read as a quantity at a glance. */
   .gauge-ticked {
     background-image: linear-gradient(
       to right,
@@ -267,7 +237,6 @@
     );
   }
 
-  
   .blueprint-field {
     background-image:
       linear-gradient(hsl(var(--grid-line) / var(--grid-alpha)) var(--rule-hair), transparent var(--rule-hair)),
@@ -275,7 +244,6 @@
     background-size: 28px 28px;
   }
 
-  /* A coarser grid over the fine one, as on a real sheet. */
   .blueprint-field-major {
     background-image:
       linear-gradient(hsl(var(--grid-line) / calc(var(--grid-alpha) * 1.8)) var(--rule-hair), transparent var(--rule-hair)),
@@ -285,7 +253,6 @@
     background-size: 140px 140px, 140px 140px, 28px 28px, 28px 28px;
   }
 
-  
   .nav-link {
     @apply relative flex h-8 items-center gap-2.5 px-3 text-[13px] font-medium transition-colors;
     color: hsl(var(--sidebar-foreground));
@@ -295,8 +262,6 @@
     color: hsl(var(--sidebar-accent-foreground));
   }
 
-  /* The active item is marked by a rule on its leading edge — a
-     registration mark rather than a filled pill. */
   .nav-link-active {
     background: hsl(var(--sidebar-accent));
     color: hsl(var(--sidebar-accent-foreground));
@@ -310,7 +275,6 @@
   .sidebar-link { @apply nav-link; }
   .sidebar-link-active { @apply nav-link nav-link-active; }
 
-  
   .empty-state {
     @apply flex flex-col items-center justify-center border border-dashed border-border-strong px-6 py-12 text-center;
   }
@@ -323,7 +287,6 @@
     @apply mt-1 max-w-sm text-sm text-muted-foreground;
   }
 
-  
   .table-responsive { @apply w-full overflow-x-auto; }
 
   .table-container { @apply overflow-hidden border bg-card; }
@@ -350,7 +313,6 @@
 }
 
 @layer utilities {
-  /* Hairline dividers that follow the reading direction. */
   .divide-rule > * + * {
     border-top: var(--rule-hair) solid hsl(var(--border));
   }
@@ -365,7 +327,6 @@
     letter-spacing: var(--tracking-label);
   }
 }
-
 
 @layer components {
   .btn {
@@ -472,7 +433,6 @@
   }
   .dropdown-item:hover { @apply bg-muted; }
 
-  
   .progress-bar { @apply gauge; }
   .progress-fill { @apply gauge-fill; }
   .progress-fill-success { @apply gauge-fill; background: hsl(var(--state-verified)); }
@@ -480,14 +440,8 @@
   .progress-fill-danger  { @apply gauge-fill; background: hsl(var(--state-overdue)); }
 }
 
-
 @layer components {
 
-  /* ── ATTENTION BAND ───────────────────────────────────────
-     The first thing on a workspace page. It answers "what needs me
-     today" before any metric is shown, which is the difference between
-     a dashboard that reports and one that directs. Deliberately not a
-     card: it is a full-width band divided into decisions by hairlines. */
   .attention-band {
     @apply overflow-hidden border bg-card;
     border-inline-start: 3px solid hsl(var(--state-review));
@@ -505,8 +459,6 @@
     @apply bg-card;
   }
 
-  /* A single decision. The kicker carries the state, the title carries
-     the consequence, and the meta line carries the evidence. */
   .decision {
     @apply flex flex-col gap-1.5 px-4 py-3 text-start transition-colors;
   }
@@ -531,7 +483,6 @@
     font-family: var(--font-mono);
   }
 
-  
   .bar-row {
     @apply grid grid-cols-[minmax(6rem,9rem)_1fr_auto] items-center gap-3 py-1.5;
   }
@@ -555,7 +506,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  
   .dep-node {
     @apply relative border bg-card px-3 py-2;
     border-inline-start-width: 3px;
@@ -570,9 +520,6 @@
     font-family: var(--font-mono);
   }
 
-  /* The connector between two nodes in a chain. Drawn, not decorative:
-     it is the relationship. Mirrors correctly under RTL because the
-     arrowhead is a separate element on the logical end edge. */
   .dep-link {
     @apply relative mx-auto my-1 h-4 w-px;
     background: hsl(var(--border-strong));
@@ -583,7 +530,6 @@
     border-color: hsl(var(--border-strong));
   }
 
-  
   .insight {
     @apply relative px-4 py-3;
     background: hsl(var(--accent-wash));
@@ -595,9 +541,6 @@
     letter-spacing: var(--tracking-label);
   }
 
-  /* The two-node connection tail from the logo, reused as the marker for
-     anything the platform inferred. This is the single graphic device
-     that ties the identity to the intelligence in the product. */
   .insight-label::before {
     content: "";
     @apply h-1.5 w-1.5 shrink-0;
@@ -608,7 +551,6 @@
     @apply mt-2 text-[13px] leading-relaxed text-foreground/85;
   }
 
-  
   .tab-bar {
     @apply flex items-center gap-1 overflow-x-auto;
     border-bottom: var(--rule-hair) solid hsl(var(--border));
@@ -628,7 +570,6 @@
     background: hsl(var(--primary));
   }
 
-  
   .segmented {
     @apply inline-flex items-stretch border border-input bg-card;
   }
@@ -646,11 +587,6 @@
   }
   .segmented-item-active:hover { @apply text-primary-foreground; }
 
-  /* ── PORTFOLIO / WORKSPACE DISTINCTION ────────────────────
-     The global portfolio and an individual project must not look alike.
-     The portfolio header is set wide and open on the page ground; a
-     project workspace header sits on a tinted band with its reference
-     and status, so you always know which of the two you are in. */
   .workspace-header {
     @apply relative overflow-hidden border bg-card px-5 py-4;
   }
@@ -660,13 +596,11 @@
     background: hsl(var(--primary));
   }
 
-  
   .toolbar {
     @apply flex flex-wrap items-center gap-2 border bg-card px-3 py-2;
   }
   .toolbar-spacer { @apply ms-auto; }
 
-  
   .kv {
     @apply grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-[13px];
   }

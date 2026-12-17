@@ -1,33 +1,7 @@
-/**
- * Microphone capture with immediate on-screen feedback.
- *
- * The backend owns the authoritative transcript: it is the only side with the
- * audio, the project context, and the authorization to act. But a round trip
- * that starts when the engineer stops speaking means the screen shows nothing
- * at all while they talk, and a voice interface that looks inert while you use
- * it feels broken however fast the answer eventually arrives.
- *
- * So there are two transcripts, deliberately:
- *
- *   * a **live preview** from the browser's own recognizer, printed as the
- *     words are spoken, worth nothing except reassurance — it is never sent
- *     anywhere and never drives an action;
- *   * the **real transcript**, produced server-side from the recorded audio,
- *     which is what the interpretation and every mutation are built on.
- *
- * Where the browser has no recognizer (Firefox, most of Safari) the preview is
- * simply absent and the flow is unchanged. That is why the preview may never
- * become load-bearing: on a meaningful share of devices it does not exist.
- *
- * The recorded audio is the same in both cases, so nothing about correctness
- * depends on which browser this runs in.
- */
-
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type CaptureState = "idle" | "starting" | "recording" | "stopping" | "error";
 
-/** Minimal shape of the vendor-prefixed Web Speech API we actually use. */
 interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
@@ -56,11 +30,6 @@ const recognitionConstructor = (): RecognitionConstructor | undefined => {
   return scope.SpeechRecognition || scope.webkitSpeechRecognition;
 };
 
-/**
- * Pick a recording container the browser can produce *and* the backend
- * accepts. Order matters: the first supported entry wins, and each carries the
- * extension the server validates the byte signature against.
- */
 const CANDIDATE_FORMATS: Array<{ mimeType: string; extension: string }> = [
   { mimeType: "audio/webm;codecs=opus", extension: "webm" },
   { mimeType: "audio/webm", extension: "webm" },
@@ -79,7 +48,6 @@ export interface VoiceCaptureResult {
   audio: Blob;
   filename: string;
   durationSeconds: number;
-  /** Browser-side preview text, if this browser produced any. */
   previewTranscript: string;
   timings: {
     micStartMs: number;
@@ -90,14 +58,10 @@ export interface VoiceCaptureResult {
 
 export interface UseVoiceCapture {
   state: CaptureState;
-  /** Words recognized locally so far. Display only. */
   previewTranscript: string;
-  /** Seconds elapsed in the current recording. */
   elapsedSeconds: number;
-  /** 0–1 input level, for the listening animation. */
   level: number;
   supported: boolean;
-  /** True when this browser can show a live preview at all. */
   previewSupported: boolean;
   error: string;
   start: () => Promise<void>;
@@ -106,7 +70,6 @@ export interface UseVoiceCapture {
 }
 
 interface Options {
-  /** BCP-47 tag for the live preview only; the server detects language itself. */
   language?: string;
   maxSeconds?: number;
 }
@@ -154,8 +117,6 @@ export const useVoiceCapture = (options: Options = {}): UseVoiceCapture => {
     setLevel(0);
   }, []);
 
-  // A recording left running when the page navigates away keeps the microphone
-  // indicator lit, which users reasonably read as the app listening to them.
   useEffect(() => teardown, [teardown]);
 
   const startLevelMeter = useCallback((stream: MediaStream) => {
@@ -175,7 +136,6 @@ export const useVoiceCapture = (options: Options = {}): UseVoiceCapture => {
       };
       sample();
     } catch {
-      // A level meter is decoration. Losing it must not lose the recording.
     }
   }, []);
 
@@ -200,8 +160,6 @@ export const useVoiceCapture = (options: Options = {}): UseVoiceCapture => {
         }
         setPreviewTranscript((finalPreviewRef.current + interim).trim());
       };
-      // A recognizer that dies mid-sentence must not surface as an error: the
-      // recording it was previewing is still perfectly good.
       recognition.onerror = () => undefined;
       recognition.onend = () => undefined;
       recognition.start();
@@ -256,8 +214,6 @@ export const useVoiceCapture = (options: Options = {}): UseVoiceCapture => {
     tickRef.current = window.setInterval(() => {
       const seconds = Math.floor((performance.now() - startedAtRef.current) / 1000);
       setElapsedSeconds(seconds);
-      // Stopping at the server's own limit turns a 413 after a long upload
-      // into a bounded recording the engineer can still send.
       if (seconds >= maxSeconds) recorderRef.current?.stop();
     }, 250);
   }, [maxSeconds, startLevelMeter, startPreview, supported]);

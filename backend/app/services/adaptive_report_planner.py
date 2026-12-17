@@ -1,5 +1,3 @@
-"""One schema-constrained semantic planning call for a reviewed voice update."""
-
 from __future__ import annotations
 
 import json
@@ -10,6 +8,7 @@ from openai import APIConnectionError, APITimeoutError, OpenAIError
 from app.ai.construction_analysis_service import ConstructionVoiceAnalysisService
 from app.ai.exceptions import AIProviderError, AIProviderTimeoutError
 from app.core.config import settings
+from app.ai.model_options import parse_fast
 from app.schemas.report_document import ReportBlock, ReportDocument, ReportSection
 
 
@@ -32,7 +31,6 @@ Do not produce XML, HTML, code or formatting instructions."""
 
 
 def transcript_fallback(transcript: str, language: str) -> ReportDocument:
-    """Lossless draft when the planner is unavailable; never pretend it was analyzed."""
     return ReportDocument(
         language=language, direction="rtl" if language == "ar" else "ltr",
         title="تقرير الموقع" if language == "ar" else "Site report",
@@ -58,7 +56,8 @@ def plan_report(transcript: str, language: str, *, client=None) -> ReportDocumen
 
     for attempt in range(2):
         try:
-            response = client.responses.parse(
+            response = parse_fast(
+                client,
                 model=settings.OPENAI_ANALYSIS_MODEL,
                 input=[
                     {"role": "system", "content": PLANNING_PROMPT + (

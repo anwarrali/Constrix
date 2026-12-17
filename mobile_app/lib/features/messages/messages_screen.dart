@@ -24,8 +24,6 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   bool _loading = true;
   Object? _error;
 
-  /// Distinguishes "nothing selected yet" from "the request failed", so the
-  /// screen shows the right empty state and neither is a stored sentence.
   bool _noProject = false;
 
   @override
@@ -265,8 +263,6 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: _items.isEmpty
-                      // Every other empty state in the app is a MessageView;
-                      // this one was a bare sentence floating in white space.
                       ? ListView(children: [
                           const SizedBox(height: 120),
                           MessageView(

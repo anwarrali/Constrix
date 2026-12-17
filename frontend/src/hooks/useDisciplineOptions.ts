@@ -9,19 +9,8 @@ export interface DisciplineOption {
   label: string;
 }
 
-/* What the form can still offer if the catalogue cannot be read: the four
-   disciplines every deployment has always had. The server validates either way. */
 const FALLBACK_CODES = ["architectural", "civil", "electrical", "mechanical"];
 
-/**
- * The disciplines a task (or a filter) can be filed under, from the office's
- * own catalogue — the list managed under Roles & disciplines and the one the
- * task API validates against. Create and edit share this, so they can never
- * offer different lists again.
- *
- * `include` keeps a value that is no longer in the catalogue selectable, so a
- * task saved under a since-retired discipline still shows what it was saved as.
- */
 export const useDisciplineOptions = (include?: string | null) => {
   const { i18n } = useTranslation();
   const vocabulary = useVocabulary();

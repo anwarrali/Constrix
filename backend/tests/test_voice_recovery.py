@@ -1,8 +1,3 @@
-"""Recovery acceptance: deterministic AI, real dialogue and existing PostgreSQL.
-
-Uses a rollback-only outer transaction on the existing database, never creates
-another database and never leaves test users or business records behind.
-"""
 import asyncio
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -231,3 +226,30 @@ def test_explicit_new_conversation_does_not_reuse_pending_request(world):
         interpret_command(db, command=command, user=user, result=result(request_kind="STATEMENT"))
     pending.assert_not_called()
     correctable.assert_not_called()
+
+
+def test_a_typed_message_runs_the_assistant_without_transcription(world, monkeypatch):
+    from app.api.voice import create_text_command
+    from app.core.config import settings
+    from app.schemas.voice_command import VoiceTextMessageCreate
+
+    db, user, _ = world
+    monkeypatch.setattr(settings, "VOICE_FEATURE_ENABLED", True)
+    project_id = db.query(Project.id).filter(Project.owner_id == user.id).scalar()
+    text = "بدي أعمل تقرير موقع، اليوم صبينا بلاطة الطابق الثاني"
+    with patch("app.ai.transcription_service.TranscriptionService.transcribe") as transcribe, \
+         patch("app.ai.construction_analysis_service.ConstructionVoiceAnalysisService.analyze",
+               return_value=result(summary="Slab poured")), \
+         patch("app.services.adaptive_report_planner.plan_report", side_effect=document):
+        command = asyncio.run(create_text_command(
+            VoiceTextMessageCreate(projectId=project_id, text=text, outputLanguage="ar",
+                                   idempotencyKey="typed-message-1"),
+            db=db, current_user=user,
+        ))
+    transcribe.assert_not_called()
+    assert command.raw_transcript == text
+    assert command.detected_language == "ar"
+    assert command.retention_policy == "NO_AUDIO_TYPED_MESSAGE"
+    assert command.audio_attachment_id is None
+    assert command.status != VoiceAnalysisStatus.FAILED
+    assert (command.structured_result or {}).get("reportDocument", {}).get("language") == "ar"

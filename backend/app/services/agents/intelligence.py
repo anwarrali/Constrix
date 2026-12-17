@@ -1,35 +1,3 @@
-"""The Project Intelligence Agent: a language model reasoning over the whole project.
-
-The five rule agents each look at one slice of the project with fixed rules —
-"a report mentions *delay*", "a task is past its end date". They are reliable
-and they are blind to anything a rule was not written for: a site report that
-says the slab was poured at 40% progress while the task record says 90%; a
-report of C25 concrete on a task whose specification passage demands C35; a
-design change that moved a wall while the task that builds it carries on.
-
-This agent closes that gap without giving up the platform's guarantees:
-
-1. **It reads only through the tool layer**, with the caller's (or, for an
-   automatic run, the project manager's) authority — tasks, site reports,
-   issues, design changes, and specification passages retrieved from the
-   pgvector index (`retrieve_passages`). Nothing it is not granted, nothing
-   the principal could not read.
-2. **Every record gets a short reference** (`T3`, `R1`, `P4`…). The model is
-   asked to cite references and quote the exact words it relies on.
-3. **The answer is verified, not trusted.** A reference the model invents is
-   dropped. A quote that does not appear in the cited record is dropped. A
-   finding left with no verified evidence is dropped. A "detected" claim that
-   rests on a single source is downgraded to "inferred". Confidence is capped
-   by the same ceilings every agent obeys.
-4. **The output is an ordinary `AgentFinding`**, so it is stored as an
-   `AIInsight`, re-authorized per source on every read, routed to the
-   stakeholders whose disciplines it concerns, and promoted to a task or issue
-   only by a person.
-
-If the model cannot be reached the agent says so with an `UNCERTAIN` finding —
-"could not analyse" must never read as "analysed, nothing found".
-"""
-
 from __future__ import annotations
 
 import json
@@ -47,23 +15,18 @@ logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "project-intelligence-v1"
 
-#: Categories the model may use. Fixed so a finding's code is stable across
-#: runs (it is part of the finding's identity) and so a reviewer can filter.
 CATEGORIES = (
-    "SPEC_NONCOMPLIANCE",      # recorded work/material contradicts a specification passage
-    "PROGRESS_CONTRADICTION",  # site record and task record disagree
-    "SCHEDULE_RISK",           # a reasoned threat to dates (dependencies, delays, resources)
-    "QUALITY_RISK",            # workmanship / testing / inspection concern
-    "SAFETY_RISK",             # a hazard described in field records
-    "DESIGN_COORDINATION",     # design change or document not reflected in work
-    "COST_RISK",               # declared or implied cost exposure
-    "MISSING_INFORMATION",     # a decision-critical fact is absent
+    "SPEC_NONCOMPLIANCE",
+    "PROGRESS_CONTRADICTION",
+    "SCHEDULE_RISK",
+    "QUALITY_RISK",
+    "SAFETY_RISK",
+    "DESIGN_COORDINATION",
+    "COST_RISK",
+    "MISSING_INFORMATION",
 )
 SEVERITIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
 
-#: How much of each kind of record reaches the model. Bounded so the prompt
-#: stays inside a predictable budget on a large project; what was cut is
-#: reported as reduced coverage rather than silently dropped.
 TASK_LIMIT = 120
 TASK_DETAIL_LIMIT = 10
 REPORT_DETAIL_LIMIT = 12
@@ -163,10 +126,6 @@ RESPONSE_FORMAT = {
 }
 
 
-# --------------------------------------------------------------------------
-# Evidence registry: what the model may cite, and the text a quote must match.
-# --------------------------------------------------------------------------
-
 @dataclass
 class SourceRecord:
     ref: str
@@ -210,13 +169,6 @@ _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
 def quote_supported(quote: str, text: str) -> bool:
-    """Does the cited record actually say this?
-
-    Verbatim containment first. Models normalise punctuation and casing, so a
-    near-verbatim quote is also accepted — but only when every number in it
-    appears in the record (a changed number is a changed fact) and nearly all
-    of its words do.
-    """
     q, t = _norm(quote).strip(' "\'.'), _norm(text)
     if len(q) < 2:
         return False
@@ -229,10 +181,6 @@ def quote_supported(quote: str, text: str) -> bool:
         return False
     return sum(1 for w in words if w in t) / len(words) >= 0.8
 
-
-# --------------------------------------------------------------------------
-# Snapshot: read the project through the granted tools.
-# --------------------------------------------------------------------------
 
 def _task_line(task: dict, description: str | None = None) -> str:
     parts = [
@@ -273,7 +221,6 @@ class Snapshot:
     already_reported: list[str]
     coverage_notes: list[str]
     prior: list["PriorFinding"] = field(default_factory=list)
-    #: Passages retrieved for a record, by that record's reference.
     related: dict[str, list[str]] = field(default_factory=dict)
 
 
@@ -288,8 +235,6 @@ def _title_key(title: str) -> frozenset[str]:
 
 @dataclass(frozen=True)
 class PriorFinding:
-    """An open finding this agent stored earlier, reduced to what identifies it."""
-
     identity: str | None
     title: frozenset[str]
     sources: frozenset[str]
@@ -307,20 +252,11 @@ def _jaccard(a: frozenset, b: frozenset) -> float:
 
 
 def match_prior(finding: AgentFinding, prior: list[PriorFinding]) -> str | None:
-    """The identity of an earlier finding about the same problem, if any.
-
-    A language model names one problem differently on each run, and may file
-    it under another category. The same problem is recognised by what it
-    rests on (mostly the same records) or by what it is called (mostly the
-    same words), never by category alone.
-    """
     sources = frozenset(f"{e.source_type}:{e.source_id}" for e in finding.evidence)
     title = _title_key(finding.title)
     best, score = None, 0.0
     for item in prior:
         value = max(_jaccard(sources, item.sources), _jaccard(title, item.title))
-        # One statement cited alone and the same statement cited with its
-        # requirement are one problem described twice, not two problems.
         if sources and item.sources and (sources <= item.sources or item.sources <= sources):
             value = 1.0
         if value > score:
@@ -396,10 +332,6 @@ def build_snapshot(context, today: date | None = None) -> Snapshot:
                      f'Document "{document.get("title")}" type={document.get("documentType")} '
                      f'index={document.get("indexStatus")}')
 
-    # Specification passages, retrieved per record: every site report (field
-    # facts are where violations show up) and the live tasks. Each record is
-    # later rendered with its own passages beside it, because a requirement
-    # listed far away from the report that breaks it is easily overlooked.
     queries: list[tuple[str, str]] = []
     for body in report_bodies:
         text = " ".join(str(body.get(key) or "") for key in
@@ -438,8 +370,6 @@ def build_snapshot(context, today: date | None = None) -> Snapshot:
         notes.append("Document passage retrieval was unavailable for some queries")
 
     settled = {"RESOLVED", "DISMISSED", "FALSE_POSITIVE", "ACTIONED", "OUTDATED"}
-    # This agent's own earlier findings come first and are matched afterwards,
-    # so a re-run updates a finding instead of restating it under a new title.
     own = [item for item in context.data(
         "get_findings", {"limit": 100, "sourceEngine": SOURCE_ENGINE}).get("findings", [])
         if item.get("status") not in settled]
@@ -480,15 +410,10 @@ def render_prompt(snapshot: Snapshot) -> str:
     return "\n".join(body)
 
 
-# --------------------------------------------------------------------------
-# The model call, and the verification of what it returns.
-# --------------------------------------------------------------------------
-
 class ReasoningUnavailable(RuntimeError):
     pass
 
 
-#: Injectable for tests; production builds an OpenAI client on first use.
 client_factory = None
 
 
@@ -529,7 +454,6 @@ def call_model(prompt: str, focus: str | None = None) -> list[dict]:
 
 
 def verify(raw: dict, registry: EvidenceRegistry) -> AgentFinding | None:
-    """Turn one model finding into an `AgentFinding`, or reject it."""
     category = raw.get("category")
     if category not in CATEGORIES:
         return None
@@ -557,7 +481,7 @@ def verify(raw: dict, registry: EvidenceRegistry) -> AgentFinding | None:
 
     certainty = Certainty.DETECTED if raw.get("certainty") == "DETECTED" else Certainty.INFERRED
     if certainty is Certainty.DETECTED and len(evidence) < 2:
-        certainty = Certainty.INFERRED  # one source cannot contradict itself
+        certainty = Certainty.INFERRED
     try:
         confidence = float(raw.get("confidence") or 0.5)
     except (TypeError, ValueError):
@@ -636,7 +560,6 @@ PROJECT_INSTRUCTION = (
 
 
 def focused_prompts(snapshot: Snapshot) -> list[str]:
-    """One small prompt per site report: the report, its task, its passages."""
     prompts = []
     records = snapshot.registry.records
     for ref, record in records.items():
@@ -648,21 +571,18 @@ def focused_prompts(snapshot: Snapshot) -> list[str]:
             lines.append(f"[{task_ref}] {records[task_ref].text}")
         for passage in snapshot.related.get(ref, []):
             lines.append(f"[{passage}] {records[passage].text}")
-        if len(lines) > 3:  # something to compare the report with
+        if len(lines) > 3:
             prompts.append("\n".join(lines))
     return prompts
 
 
 def _review(snapshot: Snapshot) -> list[dict]:
-    """Stage A in parallel (one focused call per report), then stage B."""
     from concurrent.futures import ThreadPoolExecutor
 
     prompts = focused_prompts(snapshot) if settings.AI_REASONING_FOCUSED_CHECKS else []
     focused: list[dict] = []
     if prompts:
         def check(prompt):
-            # One report's check failing loses that report's findings, not the
-            # whole review; the project review below still has to succeed.
             try:
                 return call_model(prompt, FOCUSED_INSTRUCTION)
             except ReasoningUnavailable as error:
@@ -682,8 +602,6 @@ def _review(snapshot: Snapshot) -> list[dict]:
          if isinstance(item, dict)] + snapshot.already_reported,
         snapshot.coverage_notes, snapshot.prior, snapshot.related,
     )
-    # Cross-record findings first: the per-report checks are many and would
-    # otherwise fill the finding cap before the project review is heard.
     return call_model(render_prompt(stage_b), PROJECT_INSTRUCTION if prompts else None) + focused
 
 
@@ -704,7 +622,6 @@ def project_intelligence_agent(context) -> list[AgentFinding]:
         finding = verify(raw, snapshot.registry)
         if finding is None:
             continue
-        # The two stages may describe one problem twice; keep the first.
         current = [PriorFinding(f.identity_key, _title_key(f.title),
                                 frozenset(f"{e.source_type}:{e.source_id}" for e in f.evidence))
                    for f in findings]
@@ -712,8 +629,6 @@ def project_intelligence_agent(context) -> list[AgentFinding]:
             continue
         earlier = match_prior(finding, snapshot.prior)
         if earlier:
-            # Keep the stored finding's identity so the runtime refreshes that
-            # row (and its single notification) rather than adding a twin.
             finding = replace(finding, identity_key=earlier,
                               affected={**finding.affected, "identity": earlier})
         if finding.identity_key in seen:

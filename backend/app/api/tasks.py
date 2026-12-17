@@ -68,19 +68,10 @@ from app.services.file_storage import delete_upload
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
-#: Reading tasks — the Tasks page's guard, enforced on the read endpoints too.
 VIEW = "task.view"
 
 
 def _notify(db: Session, user_id, title: str, message: str, task: Task, notification_type: NotificationType) -> None:
-    """Notify one person about a task.
-
-    Routed through `notification_service` rather than constructing the row
-    here, so that task events reach the user's phone and browser as well as
-    their notification centre. The persisted row is unchanged — the service's
-    defaults for category, priority and requires_action are exactly what this
-    helper produced before.
-    """
     if not user_id:
         return
     notify(db, user_id=user_id, title=title, message=message,
@@ -89,14 +80,6 @@ def _notify(db: Session, user_id, title: str, message: str, task: Task, notifica
            entity_type="TASK", entity_id=task.id)
 
 def _publish_task_event(db: Session, task: Task, event_type: str) -> None:
-    """Announce that a task changed, to everyone who can see its project.
-
-    Project-scoped rather than per-assignee on purpose: a task board shows
-    every task in the project, so anyone viewing it needs the hint. The
-    envelope carries only ids — name, status and progress come from the
-    refetch, which re-applies the same per-role filtering the board already
-    uses.
-    """
     publish_event(
         db,
         event_type=event_type,
@@ -137,14 +120,7 @@ def _get_task_or_403(task_id: uuid.UUID, db: Session, current_user: User) -> Tas
         raise HTTPException(status_code=404, detail="Task not found")
     if not user_has_project_access(db, current_user, task.project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this task")
-    # `task.view` is what the Tasks page is guarded by; checked here too, so a
-    # revocation in Access Control closes the API and not only the page.
     require(db, current_user, VIEW, task.project_id)
-    # Was: branch on which side of the old triangle the Engineer was on, and
-    # refuse outright if they were neither. `can_see_task` asks the question
-    # that mattered — is this your work, or work you review — and answers it
-    # from task assignment and reviewer assignment rather than from an
-    # affiliation string.
     if not work_scope.can_see_task(db, current_user, task):
         raise HTTPException(
             status_code=403,
@@ -154,32 +130,16 @@ def _get_task_or_403(task_id: uuid.UUID, db: Session, current_user: User) -> Tas
 
 
 def _is_project_manager(db: Session, user: User, project_id: uuid.UUID) -> bool:
-    """Whether this person manages this project's tasks: `task.edit` there.
-
-    Was `project.project_manager_id == user.id` — the one assigned manager,
-    whatever Access Control said. Granting `task.create` or `task.edit` to
-    anybody else therefore showed the button and failed with "Only the
-    assigned Project Manager…" (QA 2026-10-23, Rana). The assigned manager
-    holds `task.edit` through the Project Manager role, so the default is
-    unchanged; `has_permission` still demands project access.
-    """
     return has_permission(db, user, "task.edit", project_id)
 
 
 def _require_task_work(db: Session, task: Task, user: User, refusal: str) -> None:
-    """The assignee's side of a task: assigned to it, and `task.update_progress`.
-
-    Assignment alone used to be enough, so revoking `task.update_progress`
-    (checked when somebody is assigned) left them able to start, update and
-    complete the work through the API.
-    """
     if not _is_task_engineer(task, user):
         raise HTTPException(status_code=403, detail=refusal)
     require(db, user, "task.update_progress", task.project_id)
 
 
 def _is_consultant(db: Session, user: User, project_id: uuid.UUID) -> bool:
-    """Whether this person reviews work on this project."""
     return has_permission(db, user, "task.review", project_id)
 
 def _can_consult_task(db: Session, user: User, task: Task) -> bool:
@@ -187,11 +147,6 @@ def _can_consult_task(db: Session, user: User, task: Task) -> bool:
 
 
 def _can_review_task(db: Session, user: User, task: Task) -> bool:
-    """`task.review`, as the manager of the project's tasks or as its named reviewer.
-
-    The manager half was the assigned-manager id, which `task.review` being
-    revoked could not touch.
-    """
     if _is_project_manager(db, user, task.project_id) and has_permission(db, user, "task.review", task.project_id):
         return True
     return _can_consult_task(db, user, task)
@@ -213,12 +168,6 @@ def _normalized_discipline(value: str | None) -> str | None:
 
 
 def _visible_discipline_codes(db: Session, user: User) -> set[str]:
-    """Active discipline codes this person's office can use on a task.
-
-    The same catalogue the office manages under Roles & disciplines and the
-    task form offers (`GET /organization/disciplines`): the shared templates
-    plus any the office added itself.
-    """
     rows = db.query(Discipline.code, Discipline.organization_id, Discipline.is_active).filter(
         or_(Discipline.organization_id.is_(None), Discipline.organization_id == user.company_id)
     ).all()
@@ -226,14 +175,6 @@ def _visible_discipline_codes(db: Session, user: User) -> set[str]:
 
 
 def _canonical_task_discipline(db: Session, user: User, value: str | None, *, current: str | None = None) -> str | None:
-    """The discipline code to store, or a 422 naming the field.
-
-    Accepts any active catalogue code (case and spacing normalised) and the
-    legacy spellings the backfill maps (``Architecture`` → ``architectural``).
-    A value equal to what the task already stores is always accepted, so a
-    task saved under a discipline the office has since retired can still be
-    edited without being forced onto another one.
-    """
     if value is None or not value.strip():
         return None
     code = value.strip().lower().replace(" ", "_").replace("/", "_")
@@ -269,13 +210,6 @@ def _validate_task_assignees(
         refusal = assignee_refusal(db, project_id, membership, assignee)
         if refusal:
             raise HTTPException(status_code=400, detail=refusal)
-        # A specialist is matched to their discipline. Domain logic, not
-        # authorization: it applies to whoever practises a discipline (an
-        # engineering profile), not to a role name. The disciplines a person
-        # practises are their catalogue disciplines plus the legacy profile
-        # value; either one matching is enough. Comparison goes through the
-        # same normalisation as before, so a civil engineer still covers a
-        # structural task exactly as they did.
         if assignee.engineer_profile and effective_discipline:
             practised = {
                 _normalized_discipline(code)
@@ -299,12 +233,6 @@ def _validate_task_assignees(
 
 
 def _is_task_engineer(task: Task, user: User) -> bool:
-    """Whether this person is doing this task.
-
-    Assignment is the whole of it now. The affiliation half of the old check
-    only ever excluded people who could not have been assigned in the first
-    place.
-    """
     return any(assignee.id == user.id for assignee in task.assignees)
 
 
@@ -323,7 +251,6 @@ def _notify_assignees(
 
 
 def _consultant_reviewer_ids(db: Session, task: Task) -> set[uuid.UUID]:
-    """Return active Consultants authorized by the project's current configuration."""
     return authorized_consultant_ids(db, task.project_id, task.discipline)
 
 
@@ -417,18 +344,6 @@ def _ensure_dependencies_complete(db: Session, task: Task) -> None:
 
 
 def _emit_task_completed(db: Session, task: Task, actor: User, *, route: str, review_id=None) -> None:
-    """Announce that a task reached DONE, from whichever path took it there.
-
-    Exactly two paths can complete a task — direct execution completion, and a
-    consultant approving the final review — and both call this rather than
-    writing the event themselves, so the two cannot drift into describing the
-    same transition differently.
-
-    The key is stable on the task, not on the route: completing a task twice by
-    two different routes is not two completions, and a subscriber must not be
-    told it is. A task legitimately reopened and completed again is rare enough,
-    and quiet enough a failure, to be worth less than the duplicate suppression.
-    """
     from app.services.domain_event_dispatcher import emit_domain_event
 
     emit_domain_event(
@@ -455,7 +370,6 @@ def _apply_task_filters(
     search: Optional[str] = None,
     is_critical_path: Optional[bool] = None,
 ):
-    """The task list filters, shared by the portfolio and the project lists."""
     if assignee_id:
         query = query.filter(Task.assignees.any(User.id == assignee_id))
     if status:
@@ -497,19 +411,9 @@ def list_tasks(
         db, current_user, VIEW, _accessible_project_ids(db, current_user),
     )))
     if not work_scope.sees_all_tasks(db, current_user, project_id) and not project_id:
-        # Narrowing needs a project: "the work I hold" is a per-project answer,
-        # and resolving it across a portfolio would be a query per project.
         raise HTTPException(status_code=400, detail="Select a project to list your work")
     if project_id:
         query = work_scope.narrow_to_own_work(query, db, current_user, project_id)
-    # A discipline narrowing for `UserRole.CONSULTANT` stood here and has been
-    # removed as dead code. That value is unreachable on `User.role` —
-    # `UserCreateByAdmin` has always rewritten a request for it into ENGINEER —
-    # so the branch could never run. It also read the single-valued
-    # `EngineerProfile.discipline`, which cannot express an engineer covering
-    # Mechanical *and* Electrical. Discipline narrowing for tasks lives in
-    # `work_scope.narrow_to_disciplines`, which reads the configurable
-    # many-to-many assignment and is applied by the callers that need it.
     if project_id:
         query = query.filter(Task.project_id == project_id)
     query = _apply_task_filters(
@@ -526,9 +430,6 @@ def get_my_tasks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # "My tasks" is filtered to the caller's own assignments below, so there is
-    # nothing here to gate: somebody with no assignments gets an empty list,
-    # which is the honest answer rather than a 403.
     if not project_id and not work_scope.sees_all_tasks(db, current_user, None):
         raise HTTPException(status_code=400, detail="Select a project to list your work")
     query = db.query(Task).filter(Task.assignees.any(User.id == current_user.id))
@@ -558,9 +459,6 @@ def get_tasks_by_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # The project Tasks page sends its filters here. This endpoint used to take
-    # none of them, so FastAPI dropped the query string and every task came
-    # back whatever was selected ("Under review" still listed To Do work).
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     require(db, current_user, VIEW, project_id)
@@ -583,9 +481,6 @@ def get_task_analytics(
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     require(db, current_user, VIEW, project_id)
-    # Analytics over the work you can see. Narrowing rather than refusing: a
-    # reviewer asking for project metrics should get metrics about the work
-    # they review, not a 403 pointing them at a different screen.
     task_query = work_scope.narrow_to_own_work(
         db.query(Task).filter(Task.project_id == project_id), db, current_user, project_id,
     )
@@ -629,9 +524,6 @@ def create_task(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # `task.create` on this project — which `require` resolves with project
-    # access — is the whole rule. It used to sit behind "is the assigned
-    # Project Manager", so a grant to anybody else could never take effect.
     require(db, current_user, "task.create", task_data.project_id)
     if task_data.status not in {TaskStatus.BACKLOG, TaskStatus.TODO}:
         raise HTTPException(status_code=400, detail="New tasks must start in Backlog or To Do")
@@ -702,10 +594,6 @@ def update_task(
 ):
     task = _get_task_or_403(task_id, db, current_user)
     is_pm = _is_project_manager(db, current_user, task.project_id)
-    # The execution-only rules are for the people doing the work. A Project
-    # Manager who is also on a task's assignee list (common on handover and
-    # coordination tasks) keeps the PM's rights; treating them as an assignee
-    # refused every schedule edit they made with a 403.
     is_assignee = _is_task_engineer(task, current_user) and not is_pm
     if not is_pm and not is_assignee:
         raise HTTPException(status_code=403, detail="Only the assigned PM or task engineer can update this task")
@@ -858,12 +746,6 @@ def update_task(
                     "assignee_ids": [str(value) for value in task.assignee_ids] if assignments_changed else None,
                     "previous_dependency_ids": [str(value) for value in previous_dependency_ids] if dependencies_changed else None,
                     "dependency_ids": [str(value.id) for value in predecessors] if dependencies_changed else None})
-    # The Schedule Risk Agent subscribes to this. Note deliberately *no* stable
-    # idempotency key: a task is updated many times over its life and each
-    # update is a real occurrence, unlike `TASK_CREATED`, which happens once.
-    # The dispatcher's default key is unique per call, so nothing is collapsed.
-    # Bursts are handled where they should be — the orchestrator's cooldown —
-    # rather than by silently dropping events here.
     from app.services.domain_event_dispatcher import emit_domain_event
     emit_domain_event(
         db, project_id=task.project_id, event_type="TASK_UPDATED",
@@ -892,17 +774,10 @@ def delete_task(
     require(db, current_user, "task.edit", task.project_id)
     record_audit(db, actor_id=current_user.id, action="deleted", entity_type="task", entity_id=task.id, project_id=task.project_id)
 
-    # Clear both incoming and outgoing dependency edges explicitly. Besides
-    # keeping the schedule graph consistent, this avoids ORM state conflicts
-    # when a reviewed predecessor is deleted while dependants still exist.
     db.query(TaskDependency).filter(
         or_(TaskDependency.task_id == task.id, TaskDependency.depends_on_task_id == task.id)
     ).delete(synchronize_session=False)
 
-    # Generic attachments intentionally do not have polymorphic foreign keys.
-    # Remove task/review files explicitly before deleting their owning records,
-    # and delete review attempts first so resubmission self-links cannot leave a
-    # reviewed task undeletable.
     review_ids = [row[0] for row in db.query(TaskReview.id).filter(TaskReview.task_id == task.id).all()]
     attachment_filters = [and_(Attachment.entity_type == "TASK", Attachment.entity_id == task.id)]
     if review_ids:
@@ -911,8 +786,6 @@ def delete_task(
         )
     linked_attachments = db.query(Attachment).filter(or_(*attachment_filters)).all()
     for attachment in linked_attachments:
-        # Private for anything stored since the move; the old public tree for
-        # rows the backfill has not reached yet.
         if attachment.file_url.startswith("private://") or private_storage.exists(attachment.storage_key):
             private_storage.delete(attachment.storage_key)
         else:
@@ -1278,10 +1151,6 @@ def submit_task_for_review(
                 "filename": item.original_filename,
                 "mime_type": item.mime_type,
                 "file_size_bytes": item.file_size_bytes,
-                # The snapshot is an immutable record of what was submitted,
-                # read back into a review UI. It records the route, not the
-                # storage location: a stored public URL would outlive the
-                # withdrawal of the public mount and mislead every reader.
                 "download_url": item.download_url,
                 "uploaded_at": item.created_at.isoformat(),
             }
@@ -1347,7 +1216,6 @@ def complete_execution_without_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Complete internal contractor work without fabricating a Consultant decision."""
     _get_task_or_403(task_id, db, current_user)
     task = db.query(Task).filter(Task.id == task_id).with_for_update().first()
     _require_task_work(db, task, current_user, "Only an assigned Main Contractor Engineer can complete execution")
@@ -1453,10 +1321,6 @@ def approve_task(
         payload={"taskId": str(task.id), "decision": "APPROVED", "submissionNumber": review.submission_number},
         correlation_id=f"review:{review.id}", idempotency_key=f"CONSULTANT_REVIEW_APPROVED:{review.id}",
     )
-    # The task reached DONE here too, so the completion event belongs on this
-    # path as well. `update_task` cannot produce a completion — it refuses to
-    # set DONE and directs the caller to the review workflow — so these two
-    # sites are the whole of it, and neither can fire for the same transition.
     _emit_task_completed(db, task, current_user, route="REVIEW_APPROVED", review_id=review.id)
     from app.services.ai_traceability_service import invalidate_insights_for_source
     invalidate_insights_for_source(db, project_id=task.project_id, source_type="TASK", source_id=task.id,
@@ -1618,7 +1482,6 @@ def create_task_dependency(
     current_user: User = Depends(get_current_user),
 ):
     task = _get_task_or_403(task_id, db, current_user)
-    # Dependencies drive the schedule cascade: `schedule.edit`, like milestones.
     require(db, current_user, "schedule.edit", task.project_id)
     predecessor = db.query(Task).filter(Task.id == dep_data.depends_on_task_id).first()
     if not predecessor:
@@ -1652,7 +1515,6 @@ def delete_task_dependency(
     current_user: User = Depends(get_current_user),
 ):
     task = _get_task_or_403(task_id, db, current_user)
-    # Dependencies drive the schedule cascade: `schedule.edit`, like milestones.
     require(db, current_user, "schedule.edit", task.project_id)
     dependency = db.query(TaskDependency).filter(
         TaskDependency.id == dependency_id, TaskDependency.task_id == task.id
@@ -1705,8 +1567,6 @@ def add_task_comment(
     current_user: User = Depends(get_current_user),
 ):
     task = _get_task_or_403(task_id, db, current_user)
-    # "Post on a task discussion" — checked here since 2026-10-23; before, only
-    # the voice and AI paths asked for it.
     require(db, current_user, "task.comment", task.project_id)
     comment = TaskComment(task_id=task.id, author_id=current_user.id, content=data.content.strip())
     db.add(comment)

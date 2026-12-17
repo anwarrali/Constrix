@@ -1,12 +1,7 @@
-/** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   darkMode: "class",
   theme: {
-    /* Square geometry is the product's default, so the whole radius scale is
-       set to zero here rather than overridden page by page: every existing
-       `rounded-lg`, `rounded-xl` and `rounded-md` inherits it. `full` is kept
-       for the few shapes that are round by nature — a spinner, a radio dot. */
     borderRadius: {
       none: "0px",
       sm: "0px",
@@ -46,8 +41,6 @@ export default {
           foreground: "hsl(var(--accent-foreground))",
           wash: "hsl(var(--accent-wash))",
         },
-        /* The identity itself, for the logo lockup and brand moments.
-           `ink` flips with the theme so the wordmark stays legible. */
         brand: {
           ink: "hsl(var(--brand-ink))",
           accent: "hsl(var(--brand-accent))",
@@ -68,14 +61,11 @@ export default {
           "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
           mark: "hsl(var(--sidebar-mark))",
         },
-        /* Sunken ground for tables, insets and technical data. */
         well: {
           DEFAULT: "hsl(var(--well))",
           foreground: "hsl(var(--well-foreground))",
         },
-        /* The heavier of the two rule weights. */
         "border-strong": "hsl(var(--border-strong))",
-        /* Site-convention state colours, plus their tinted grounds. */
         state: {
           verified: "hsl(var(--state-verified))",
           progress: "hsl(var(--state-progress))",
@@ -84,7 +74,6 @@ export default {
           blocked: "hsl(var(--state-blocked))",
           idle: "hsl(var(--state-idle))",
         },
-        /* Chart series, ordered for adjacent contrast. */
         series: {
           1: "hsl(var(--series-1))",
           2: "hsl(var(--series-2))",

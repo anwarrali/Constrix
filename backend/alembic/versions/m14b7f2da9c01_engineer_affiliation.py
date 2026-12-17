@@ -1,8 +1,3 @@
-"""classify contractor and external consultant engineers
-
-Revision ID: m14b7f2da9c01
-Revises: l13a6e1ca8baa
-"""
 from alembic import op
 import sqlalchemy as sa
 

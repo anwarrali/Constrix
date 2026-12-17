@@ -61,11 +61,6 @@ def _submission_or_404(db: Session, submission_id: uuid.UUID) -> FieldSubmission
 def _notify(
     db: Session, user_id: uuid.UUID, submission: FieldSubmission, title: str, message: str
 ) -> None:
-    """Notify one person about a field submission.
-
-    Through the service so the notification also reaches push; the row it
-    writes is identical to the one this helper used to construct by hand.
-    """
     notify(
         db,
         user_id=user_id,
@@ -175,17 +170,6 @@ async def _add_photo(
 
 
 def _emit_field_submission_event(db, submission, actor, event_type: str) -> None:
-    """Announce a field-submission transition, from whichever route caused it.
-
-    Both verification routes — plain verify, and verify-and-apply, which also
-    writes task progress — end in the same state and emit the same event, so the
-    Site Report Agent does not have to know which button was pressed.
-
-    `FIELD_SUBMISSION_CREATED` was previously emitted only from
-    `voice_action_service`, so evidence filed through the REST API — the normal
-    path — announced nothing at all, and the Site Report Agent appeared to work
-    only for voice-filed evidence.
-    """
     from app.services.domain_event_dispatcher import emit_domain_event
 
     emit_domain_event(
@@ -196,8 +180,6 @@ def _emit_field_submission_event(db, submission, actor, event_type: str) -> None
             "status": submission.status.value,
         },
         correlation_id=f"field_submission:{submission.id}",
-        # One creation and one verification per submission: a submission cannot
-        # return to SUBMITTED once verified, so a stable key is exactly right.
         idempotency_key=f"{event_type}:{submission.id}",
     )
 
@@ -250,10 +232,6 @@ async def create_field_submission(
         submitted_by_id=current_user.id,
         description=note,
         voice_metadata=voice_metadata,
-        # A project can decide that the person filing the evidence is the
-        # qualified person, in which case there is no second step to wait for.
-        # Verification stays on by default, which is what every project the
-        # migration touched already had.
         status=FieldSubmissionStatus(
             initial_status(verification_required(db, project_uuid))
         ),
@@ -285,9 +263,6 @@ async def create_field_submission(
             details={"task_id": task.id, "photo_count": len(uploads),
                      "resubmission_of_id": submission.resubmission_of_id},
         )
-        # Inside the try, before the commit, so a submission that fails to
-        # persist never announces itself. The event and the rows it describes
-        # succeed or fail together.
         _emit_field_submission_event(db, submission, current_user, "FIELD_SUBMISSION_CREATED")
         db.commit()
     except Exception:
@@ -340,9 +315,6 @@ def list_my_field_submissions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Anybody's own evidence. There is nothing to gate here beyond identity:
-    # the filter is `submitted_by_id == you`, so the endpoint cannot return
-    # somebody else's work regardless of role.
     query = db.query(FieldSubmission).filter(FieldSubmission.submitted_by_id == current_user.id)
     if project_id:
         query = query.filter(FieldSubmission.project_id == project_id)
@@ -384,9 +356,6 @@ def list_task_field_submissions(
     return [item for item in values if can_view_field_submission(db, current_user, item)]
 
 
-# The path the shipped mobile client calls. Kept as an alias so renaming the
-# endpoint does not 404 an app already on somebody's phone; the mobile
-# build moves to `/my-field-work` and this goes in the contract step.
 @router.get("/worker-dashboard", deprecated=True)
 @router.get("/my-field-work")
 def my_field_work(
@@ -394,12 +363,6 @@ def my_field_work(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """This person's own field activity on a project.
-
-    Was `/worker-dashboard`, and served the removed worker role. The figures it
-    returns — assigned tasks, evidence filed, confirmed, rejected — are just as
-    useful to a Site Engineer, so the endpoint was renamed rather than deleted.
-    """
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     tasks = db.query(Task).filter(

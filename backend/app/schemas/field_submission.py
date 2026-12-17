@@ -34,10 +34,6 @@ class FieldSubmissionOut(CamelModel):
     id: UUID
     project_id: UUID
     task_id: UUID
-    #: The author. Named `worker_id` while workers were platform users; the
-    #: column and this field were renamed together, because the person filing
-    #: field evidence is now whoever holds `field_evidence.submit` — normally a
-    #: Site Engineer.
     submitted_by_id: UUID
     description: Optional[str] = None
     voice_metadata: Optional[str] = None

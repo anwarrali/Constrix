@@ -1,8 +1,3 @@
-"""persist task comments and review history
-
-Revision ID: c4d7a2b19f11
-Revises: 9c31f7292a10
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

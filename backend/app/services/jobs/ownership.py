@@ -1,10 +1,3 @@
-"""Fence every worker transaction, including sessions opened by nested services.
-
-The existing attempts counter is a monotonic lease generation. Locking the job
-row in the *publication transaction* serializes it with the reaper/next claim.
-A check in a separate session would leave a check/commit race. Manual request
-sessions have no worker context and are unaffected.
-"""
 from contextlib import contextmanager
 from contextvars import ContextVar
 

@@ -5,15 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import en from "./locales/en/translation.json";
 
-/**
- * Guards the two ways localization silently degrades in this codebase.
- *
- * 1. A component calls `t("some.key")` that nothing defines, so an Arabic
- *    reader sees the raw key. This happened when a batch rewrite produced keys
- *    whose catalogue entries were never written.
- * 2. A component goes back to a hardcoded English sentence, which then stays
- *    English no matter which language is selected.
- */
 const SOURCE = join(__dirname, "..");
 
 const walk = (dir: string): string[] =>
@@ -36,9 +27,7 @@ const has = (path: string): boolean => {
   return true;
 };
 
-/** `t("a.b")` — only literal, non-interpolated keys can be checked statically. */
 const LITERAL_KEY = /\bt\(\s*"([a-zA-Z][\w.]*)"\s*[),]/g;
-/** A key given an explicit fallback is intentionally allowed to be absent. */
 const WITH_DEFAULT = /\bt\(\s*"([a-zA-Z][\w.]*)"\s*,\s*\{[^}]*defaultValue/g;
 
 describe("translation coverage", () => {
@@ -49,7 +38,6 @@ describe("translation coverage", () => {
       const excused = new Set([...source.matchAll(WITH_DEFAULT)].map((m) => m[1]));
       for (const match of source.matchAll(LITERAL_KEY)) {
         const key = match[1];
-        // Plural keys resolve through a CLDR suffix at runtime.
         const base = key.replace(/_(zero|one|two|few|many|other)$/, "");
         if (excused.has(key) || has(key) || has(`${base}_other`)) continue;
         unresolved.push(`${file.replace(SOURCE, "src")} -> ${key}`);
@@ -59,8 +47,6 @@ describe("translation coverage", () => {
   });
 
   it("keeps translation keys free of stray whitespace", () => {
-    // A batch rewrite once split a key across two lines, producing
-    // t("namespace\n.key") which resolves to nothing at runtime.
     const broken: string[] = [];
     for (const file of files) {
       const source = readFileSync(file, "utf8");
@@ -70,7 +56,6 @@ describe("translation coverage", () => {
   });
 
   it("leaves no page rendering a hardcoded English sentence", () => {
-    // A JSX text node of several words that never reaches the catalogue.
     const SENTENCE = />\s*([A-Z][a-z]+(?:\s+[A-Za-z][\w'&/-]*){2,})\s*</g;
     const offenders: string[] = [];
     for (const file of files) {

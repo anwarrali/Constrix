@@ -1,10 +1,3 @@
-"""Versioned contracts for Constrix's project-scoped domain-event envelope.
-
-The database row is the outbox. This module is the boundary that keeps that
-row small, JSON-safe and free of document text, prompts, comments and other
-engineering evidence. Handlers read authoritative current state by identifier.
-"""
-
 from __future__ import annotations
 
 import json
@@ -31,8 +24,6 @@ class EventEntity(BaseModel):
 
 
 class EventEnvelope(BaseModel):
-    """The immutable handler input reconstructed from one committed row."""
-
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     event_id: UUID = Field(alias="eventId")
@@ -87,8 +78,6 @@ class EventEnvelope(BaseModel):
         })
 
 
-# Every event has an explicit entity kind and payload allow-list. Optional
-# values let producers add only the metadata they know without inventing data.
 EVENT_ENTITY_TYPES: dict[str, frozenset[str]] = {
     "TASK_CREATED": frozenset({"TASK"}),
     "TASK_UPDATED": frozenset({"TASK"}),
@@ -163,7 +152,6 @@ def validate_event_identity(event_type: str, entity_type: str) -> None:
 
 
 def validate_event_payload(event_type: str, payload: dict | None) -> dict:
-    """Validate and copy an event payload without coercing unsafe values."""
     if event_type not in EVENT_PAYLOAD_FIELDS:
         raise ValueError(f"Unsupported domain event: {event_type}")
     if payload is None:

@@ -1,10 +1,3 @@
-"""The routed knowledge endpoint, against a real project with a real model.
-
-Reuses the Phase 2 interference fixture, so the IFC answers here are built from
-genuinely tessellated geometry and a genuinely detected finding — not from
-rows written by the test to make an assertion pass.
-"""
-
 from pathlib import Path
 from uuid import uuid4
 
@@ -65,8 +58,6 @@ def world(db, tmp_path, monkeypatch):
     db.add(project)
     db.flush()
     db.add(ProjectMember(project_id=project.id, user_id=manager.id, is_active=True))
-    # `task_code` is NOT NULL; the API generates it with `_next_task_code`,
-    # and a fixture has to supply one just the same.
     db.add_all([
         Task(project_id=project.id, task_code="T-001", name="Pour ground slab",
              status=TaskStatus.DONE, progress_percentage=100, created_by_id=manager.id),
@@ -128,7 +119,6 @@ def ask(db, world, question, language=None):
     )
 
 
-
 def test_project_progress_is_answered_from_records_not_documents(db, world):
     response = ask(db, world, "what is the project progress?")
     assert response.source == "PROJECT_STRUCTURED"
@@ -145,7 +135,6 @@ def test_a_structured_answer_carries_the_numbers_behind_it(db, world):
 
 def test_the_same_question_in_arabic_reaches_the_same_source(db, world):
     assert ask(db, world, "شو نسبة الإنجاز؟").source == "PROJECT_STRUCTURED"
-
 
 
 def test_a_clash_question_is_answered_from_the_model(db, world):
@@ -166,7 +155,6 @@ def test_the_model_answer_cites_a_finding_that_really_exists(db, world):
 
 
 def test_the_model_answer_keeps_the_findings_own_hedge(db, world):
-    """A fact lifted out of its card must carry the caveat the card carried."""
     response = ask(db, world, "are there any clashes")
     assert "verify" in response.answer.casefold()
     assert "potential-interference" in response.answer
@@ -198,13 +186,9 @@ def test_an_unknown_element_says_so_instead_of_inventing_one(db, world):
     assert "matched" in response.answer.casefold() or "no coordination" in response.answer.casefold()
 
 
-# --- Documents, and the honest empty answer ---------------------------------
-
 def test_a_document_question_routes_to_documents(db, world):
     response = ask(db, world, "what does the specification say about concrete grade")
     assert response.source == "DOCUMENTS"
-    # Nothing is indexed in this project, and that is reported rather than
-    # answered around.
     assert response.found is False
     assert "indexed" in response.answer.casefold()
 

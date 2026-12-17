@@ -1,25 +1,3 @@
-"""Every declared domain event must have a real emission path.
-
-`IMPORTANT_EVENTS` declares fourteen event types and `emit_domain_event` refuses
-anything outside that list — so the vocabulary was complete and enforced. What
-was missing was the other half: seven of the fourteen were declared, subscribed
-to by agents, and **never emitted anywhere in the codebase**. Four of the five
-agents therefore had no automatic trigger at all, and the Document Consistency
-Agent had none whatsoever.
-
-The tests below assert the emissions exist, that they carry the project scope a
-subscriber needs, and — the part that is easy to get wrong — that an operation
-which *fails* announces nothing. An event emitted before its transaction commits
-is a lie a subscriber cannot detect.
-
-`PROJECT_STRUCTURE_CHANGED` is deliberately excluded from the "everything is
-emitted" assertion. It is the one declared type with no subscriber and no
-defined domain trigger, and `test_agent_autonomous_detection` uses it precisely
-as its example of an event nobody listens to. Emitting it would mean inventing a
-meaning for it; the exclusion is recorded here so the gap stays visible instead
-of being quietly forgotten.
-"""
-
 from __future__ import annotations
 
 import datetime
@@ -45,11 +23,6 @@ from app.models.project import Project, ProjectMember
 from app.models.task import Task
 from app.models.user import User
 from app.services import rbac
-# Imported at module scope, not inside the tests. `app.api.__init__` pulls in
-# every router in the application (openai, fastapi.openapi, ifcopenshell and
-# the rest), which costs minutes on a cold interpreter — and a function-level
-# import charges all of it to whichever test happens to run first, which read
-# as a 200-second test that was doing nothing of the sort.
 from app.api.field_submissions import _emit_field_submission_event
 from app.api.issues import create_issue
 from app.schemas.issue import IssueCreate
@@ -61,8 +34,6 @@ from tests.office_roles import with_office_role
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
-#: Declared, but with no subscriber and no defined trigger. See the module
-#: docstring — this is a known gap, not an oversight in these tests.
 UNEMITTED_BY_DESIGN = {"PROJECT_STRUCTURE_CHANGED"}
 
 
@@ -81,14 +52,7 @@ def db():
         session.close()
 
 
-
 def test_every_declared_event_has_an_emission_site():
-    """A declared event nobody emits is a subscription that can never fire.
-
-    Read out of the source rather than exercised, because several of these are
-    emitted from paths that need an IFC file or a voice recording to reach. The
-    behavioural tests below cover the ones this change added.
-    """
     emitted: set[str] = set()
     for path in (BACKEND_ROOT / "app").rglob("*.py"):
         if "__pycache__" in path.parts:
@@ -96,11 +60,8 @@ def test_every_declared_event_has_an_emission_site():
         source = path.read_text(encoding="utf-8")
         if "emit_domain_event(" not in source and "event_type=event_type" not in source:
             continue
-        # Both the literal form and the conditional form used by the IFC path.
         for match in re.finditer(r'event_type=\s*(.+)', source):
             emitted.update(re.findall(r'"(\w+)"', match.group(1)))
-        # The two field-submission events travel through a helper that takes the
-        # type as an argument, so pick up the call sites too.
         emitted.update(re.findall(r'_emit_field_submission_event\([^)]*"(\w+)"', source))
 
     missing = (set(IMPORTANT_EVENTS) - emitted) - UNEMITTED_BY_DESIGN
@@ -111,14 +72,9 @@ def test_every_declared_event_has_an_emission_site():
 
 
 def test_the_known_gap_is_still_only_the_one():
-    """Fail if a *new* event type is declared without an emission path.
-
-    Without this, the exclusion above becomes a place to hide the next one.
-    """
     assert UNEMITTED_BY_DESIGN <= set(IMPORTANT_EVENTS)
     assert len(IMPORTANT_EVENTS) == 16
     assert {"SITE_REPORT_CREATED", "SITE_REPORT_REVIEWED"} <= set(IMPORTANT_EVENTS)
-
 
 
 @pytest.fixture()
@@ -204,12 +160,6 @@ def test_creating_an_issue_emits_issue_created(db, world):
 
 
 def test_a_rejected_issue_emits_nothing(db, world):
-    """A failed operation must not announce itself.
-
-    The emission sits after every validation and before the commit, so a refusal
-    leaves no event behind — checked by asking for a project the caller cannot
-    reach, which raises before the row is written.
-    """
     from fastapi import HTTPException
     stranger = with_office_role(db, User(
         full_name="EventStranger", email=f"stranger.{uuid.uuid4().hex[:8]}@constro.io",
@@ -233,7 +183,6 @@ def test_a_rejected_issue_emits_nothing(db, world):
 
 
 def test_completing_a_task_emits_task_completed_once(db, world):
-    """Two routes reach DONE; the stable key means one completion is one event."""
     task = world["task"]
     task.actual_end_date = datetime.date.today()
     db.flush()
@@ -250,12 +199,6 @@ def test_completing_a_task_emits_task_completed_once(db, world):
 
 
 def test_task_updated_is_not_collapsed_across_occurrences(db, world):
-    """The opposite rule, and the reason each event chose its key deliberately.
-
-    A task is updated many times and each is a real occurrence. Giving this the
-    stable key that suits `TASK_COMPLETED` would mean the Schedule Risk Agent
-    heard about the first update to a task and never another.
-    """
     task = world["task"]
     for _ in range(2):
         emit_domain_event(
@@ -285,7 +228,6 @@ def test_verifying_field_evidence_emits_field_submission_verified(db, world):
 
 
 def test_the_two_verification_routes_do_not_double_announce(db, world):
-    """Verify and verify-and-apply end in the same state and share one key."""
     submission = FieldSubmission(
         project_id=world["project"].id, task_id=world["task"].id,
         submitted_by_id=world["manager"].id, status=FieldSubmissionStatus.VERIFIED,
@@ -301,12 +243,6 @@ def test_the_two_verification_routes_do_not_double_announce(db, world):
 
 
 def test_every_new_event_carries_the_project_it_belongs_to(db, world):
-    """Project scope is what an event-driven agent run is authorized against.
-
-    `event_subscriber` resolves the analysis principal from `event.project_id`;
-    an event without it would either fail to run or, worse, run against the
-    wrong project's manager.
-    """
     for event_type, entity_type in (
         ("DOCUMENT_UPLOADED", "DOCUMENT"),
         ("DESIGN_CHANGE_CREATED", "DESIGN_CHANGE"),

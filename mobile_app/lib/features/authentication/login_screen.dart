@@ -13,7 +13,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../../core/l10n/l10n_labels.dart';
 
-
 bool _isConnectionFailure(Object? error) =>
     error is NetworkException &&
     (error.failure == NetworkFailure.offline ||
@@ -49,7 +48,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: AppColors.primary,
+      backgroundColor: AppColors.brandInk,
       body: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -184,20 +183,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                               fontSize: 13,
                                             ),
                                           ),
-                                          // "Check the server is running and
-                                          // you are on the right network" is
-                                          // sound advice that cannot be acted
-                                          // on without knowing *which* server
-                                          // was called. A stale LAN address
-                                          // baked into the build looks exactly
-                                          // like a wrong password from here,
-                                          // and that cost a real debugging
-                                          // session on a real phone. The
-                                          // address is shown only when the
-                                          // failure is actually a connection
-                                          // failure, so an ordinary bad
-                                          // password does not put
-                                          // infrastructure detail on screen.
                                           if (_isConnectionFailure(
                                             session.error,
                                           ))
@@ -318,7 +303,7 @@ class _BrandHeader extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        const ColoredBox(color: AppColors.primary),
+        const ColoredBox(color: AppColors.brandInk),
         SafeArea(
           bottom: false,
           child: Padding(
@@ -332,10 +317,6 @@ class _BrandHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // The sign-in lockup is the shared brand component, so this
-                // screen cannot drift from the splash and app bar the way the
-                // hand-rolled title it replaced did — that copy survived the
-                // first rename purely because its casing differed.
                 const ConstrixLogo(
                   size: 30,
                   inverted: true,

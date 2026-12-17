@@ -1,5 +1,3 @@
-"""PostgreSQL-backed, at-least-once domain-event delivery worker."""
-
 from __future__ import annotations
 
 import hashlib
@@ -40,7 +38,7 @@ TERMINAL = frozenset({COMPLETED, DEAD_LETTER})
 
 
 class WorkerInterrupted(RuntimeError):
-    """Fault-injection/graceful-interruption marker; leave the lease intact."""
+    pass
 
 
 @dataclass
@@ -70,8 +68,6 @@ class WorkerReport:
 
 
 class DomainEventWorker:
-    """One bounded worker tick; safe to call from multiple processes."""
-
     def __init__(
         self,
         *,
@@ -118,8 +114,6 @@ class DomainEventWorker:
             try:
                 outcome = self._execute(delivery_id)
             except WorkerInterrupted:
-                # The claim transaction already committed. Leaving RUNNING with
-                # its lease is how another worker detects and recovers a crash.
                 report.interrupted = True
                 raise
             if outcome == COMPLETED:
@@ -249,8 +243,6 @@ class DomainEventWorker:
         except RetryLater as deferred:
             return self._defer(delivery_id, deferred.when)
         except BaseException as exc:
-            # KeyboardInterrupt/SystemExit behave like a process death: leave
-            # the committed lease untouched for expiry recovery.
             if not isinstance(exc, Exception):
                 raise
             permanent = isinstance(exc, (PermanentHandlerError, ValueError))
@@ -272,8 +264,6 @@ class DomainEventWorker:
             ).scalar_one_or_none()
             if delivery is None:
                 return DEAD_LETTER
-            # A recovered lease now owned by somebody else must not be changed
-            # by a late worker finishing its obsolete attempt.
             if delivery.status != RUNNING or delivery.lease_owner != self.worker_id:
                 return delivery.status
             dead = permanent or delivery.attempt_count >= delivery.max_attempts
@@ -298,12 +288,6 @@ class DomainEventWorker:
             return delivery.status
 
     def _defer(self, delivery_id: UUID, when: datetime) -> str:
-        """Schedule a delivery for later without spending an attempt.
-
-        A cooldown is planned waiting, not a failure: counting it against
-        `max_attempts` would dead-letter a trailing event after a few
-        backoffs, long before the cooldown ends.
-        """
         with self.session_factory() as db:
             delivery = db.execute(
                 select(DomainEventDelivery)
@@ -346,8 +330,6 @@ class DomainEventWorker:
             self.backoff_max_seconds,
             self.backoff_base_seconds * (2 ** max(0, attempt - 1)),
         )
-        # Stable 0-20% jitter prevents synchronized retries and keeps tests
-        # reproducible without patching randomness.
         digest = hashlib.sha256(f"{delivery_id}:{attempt}".encode()).digest()
         jitter = (digest[0] / 255) * 0.20
         return timedelta(seconds=base * (1 + jitter))
@@ -378,7 +360,6 @@ def retry_dead_letter(
     db: Session, *, project_id: UUID, delivery_id: UUID,
     handlers: tuple[HandlerSpec, ...] = HANDLERS,
 ) -> DomainEventDelivery:
-    """Requeue one terminal receipt after an authorized endpoint checks RBAC."""
     delivery = db.execute(
         select(DomainEventDelivery)
         .where(

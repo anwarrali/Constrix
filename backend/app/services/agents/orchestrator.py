@@ -1,22 +1,3 @@
-"""Running a set of agents as one governed pass.
-
-The orchestration Phase 7 asks for, and deliberately not more than that. It
-decides which agents should run, runs them one at a time, isolates each from
-the others, and records what happened. It does not chain agents, feed one's
-output into another's input, or run anything in the background.
-
-Agent-to-agent coupling is the thing this avoids. Five independent analysts
-that share a finding table can be reasoned about one at a time; five analysts
-wired into a pipeline cannot, and a failure anywhere in that pipeline becomes
-everybody's failure. Where one agent genuinely needs another's conclusions, it
-reads them the same way a person would — through the `get_findings` tool, with
-the same authorization, and only if it was granted that tool.
-
-Isolation is enforced twice: `run_agent` catches its own analysis and persist
-failures, and this catches anything that still escapes. One agent failing
-leaves the others' results intact and reported.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -37,8 +18,6 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class OrchestrationReport:
-    """What one pass did, agent by agent."""
-
     project_id: str
     trigger_type: str
     trigger_reason: str
@@ -72,13 +51,6 @@ def orchestrate(
     event_id=None,
     persist: bool = True,
 ) -> OrchestrationReport:
-    """Run the agents that should run, and record what each of them did.
-
-    `agents=None` means every agent — narrowed by `decide`, which drops the
-    ones this caller may not run and, for event triggers, the ones that just
-    ran. Passing an explicit list still goes through `decide`: naming an agent
-    is not authority to run it.
-    """
     reason = trigger_reason or (
         f"Triggered by {event_type}" if event_type else "Requested directly"
     )
@@ -109,8 +81,6 @@ def orchestrate(
         try:
             result = run_agent(db, user=user, project_id=project_id, name=name, persist=persist)
         except Exception:
-            # `run_agent` already contains its own failures; this is the
-            # backstop that keeps one unexpected escape from ending the pass.
             logger.exception("[Orchestrator] %s escaped its own error handling", name)
             _record(db, project_id, name, user, trigger_type, reason, event_id,
                     status="FAILED", error_code="ORCHESTRATION_FAILED",
@@ -143,11 +113,6 @@ def _record(
     error: str | None = None, tool_calls=None, finding_codes=None, insight_ids=None,
     highest_confidence=None, duration_ms=None, persist: bool = True,
 ) -> None:
-    """Write the run record. Never allowed to break the pass.
-
-    A preview run (`persist=False`) records nothing: it did not change
-    anything, and a run log full of previews would bury the runs that did.
-    """
     if not persist:
         return
     now = datetime.now(timezone.utc)
@@ -166,9 +131,6 @@ def _record(
     except Exception:
         logger.exception("[Orchestrator] could not record the run of %s", agent_name)
         if db.info.get("agent_event_transaction"):
-            # A durable event delivery retries as a whole. Completing it
-            # without its run record would lose the analysis history and the
-            # cooldown that depends on it.
             raise
 
 
@@ -176,13 +138,6 @@ def orchestrate_for_event(
     db: Session, *, user: User, project_id, event_type: str, event_id=None,
     reason: str | None = None,
 ) -> OrchestrationReport:
-    """The entry point Phase 8 will call from the event dispatcher.
-
-    It exists now, and is tested now, so that turning proactive analysis on
-    later is a matter of calling it rather than designing it. Nothing calls it
-    automatically today — there is no subscriber wired to the dispatcher, by
-    design.
-    """
     return orchestrate(
         db, user=user, project_id=project_id, trigger_type=TriggerType.EVENT,
         event_type=event_type, event_id=event_id,

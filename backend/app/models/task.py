@@ -1,7 +1,3 @@
-"""
-Task management: Task, TaskDependency (for Gantt/critical path),
-and TaskRescheduleLog (auto-reschedule audit trail).
-"""
 import uuid
 from datetime import date, datetime
 
@@ -43,7 +39,6 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     sort_order: Mapped[int] = mapped_column(nullable=False, default=0, index=True)
 
     discipline: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
-    # e.g. structural, architectural, electrical, mechanical, civil, plumbing
 
     status: Mapped[TaskStatus] = mapped_column(
         PG_ENUM(TaskStatus, name="task_status", create_type=True),
@@ -90,7 +85,6 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     is_critical_path: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     is_milestone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    # Free float / total float, in days, used for critical path + auto reschedule calculations
     total_float_days: Mapped[int | None] = mapped_column(nullable=True)
 
     project: Mapped["Project"] = relationship(back_populates="tasks")
@@ -103,13 +97,11 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     created_by: Mapped["User"] = relationship(foreign_keys=[created_by_id])
     reviewed_by: Mapped["User | None"] = relationship(foreign_keys=[reviewed_by_id])
 
-    # Dependencies where this task is the "downstream/successor" task
     dependencies: Mapped[list["TaskDependency"]] = relationship(
         back_populates="task",
         foreign_keys="TaskDependency.task_id",
         cascade="all, delete-orphan",
     )
-    # Dependencies where this task is the "upstream/predecessor" task
     dependents: Mapped[list["TaskDependency"]] = relationship(
         back_populates="depends_on_task",
         foreign_keys="TaskDependency.depends_on_task_id",
@@ -132,11 +124,6 @@ class Task(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class TaskDependency(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """
-    Edge in the task dependency graph: `task_id` depends on `depends_on_task_id`.
-    Powers critical-path identification and automatic rescheduling.
-    """
-
     __tablename__ = "task_dependencies"
     __table_args__ = (
         UniqueConstraint("task_id", "depends_on_task_id", name="uq_task_dependency_pair"),
@@ -176,11 +163,6 @@ class TaskDependency(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class TaskRescheduleLog(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """
-    Audit trail every time a task's dates are shifted automatically
-    (or manually) due to an upstream delay.
-    """
-
     __tablename__ = "task_reschedule_logs"
 
     task_id: Mapped[uuid.UUID] = mapped_column(

@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
@@ -38,7 +39,7 @@ export const AttachmentPanel = ({ projectId, entityType, entityId, initialCount 
 
   return <div className="mt-3 border-t pt-3">
     <button type="button" onClick={toggle} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-      <Paperclip size={13} /> Attachments ({count})
+      <Paperclip size={13} /> {i18next.t("attachments.title", { count })}
     </button>
     {open && <div className="mt-3 space-y-2 rounded-lg bg-muted/20 p-3">
       {items.map((item) => <div key={item.id} className="flex items-center gap-2 text-xs">
@@ -48,7 +49,7 @@ export const AttachmentPanel = ({ projectId, entityType, entityId, initialCount 
       </div>)}
       {items.length === 0 && <p className="text-xs text-muted-foreground">{t("attachmentPanel.no_files_attached_to_this_event")}</p>}
       {!readOnly && <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-primary">
-        <Upload size={13} /> {busy ? "Uploading…" : "Add image or PDF"}
+        <Upload size={13} /> {busy ? i18next.t("profile.uploading") : i18next.t("attachments.add")}
         <input type="file" className="hidden" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx" disabled={busy} onChange={(event) => upload(event.target.files?.[0])} />
       </label>}
     </div>}

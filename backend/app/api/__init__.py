@@ -42,9 +42,6 @@ api_router = APIRouter()
 api_router.include_router(auth_router)
 api_router.include_router(step_up_router)
 api_router.include_router(permissions_router)
-# Configuring the office itself: roles, disciplines, and each project's external
-# parties. This is what makes the role model configurable rather than a second
-# enum — see app/api/organization.py.
 api_router.include_router(organization_router)
 api_router.include_router(parties_router)
 api_router.include_router(users_router)
@@ -72,29 +69,11 @@ api_router.include_router(ifc_router)
 api_router.include_router(ai_intelligence_router)
 api_router.include_router(ai_actions_router)
 api_router.include_router(collaboration_router)
-# Fully implemented (list/create/review, project-scoped access checks) but
-# never wired in — the frontend's `submit_cost_validation` /
-# `review_cost_validation` permission actions (utils/permissions.ts) have had
-# no reachable endpoint behind them. Every route in this module 404'd
-# regardless of role, including Admin.
 api_router.include_router(cost_validations_router)
-# Document question answering. Every route is gated on RAG_ENABLED and
-# resolves document permissions through the same rules the documents API uses.
 api_router.include_router(rag_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(agents_router)
-# Server-Sent Events. Keeps an open application synchronized; distinct from
-# push, which reaches a user who is not looking at it.
 api_router.include_router(events_router)
-# The unified file ingestion pipeline. Project-scoped, and reusing the
-# `document.upload` / `document.view` permission codes rather than inventing a
-# second authorization vocabulary — see app/api/ingestion.py.
 api_router.include_router(ingestion_router)
-# The Model Context Protocol surface over the existing AI tool layer.
-# Gated on MCP_ENABLED, project-scoped in its path, and adding no
-# authorization decision of its own — see app/api/mcp.py.
 api_router.include_router(mcp_router)
-# Credentials for that surface. Separate router because these are not MCP —
-# they are ordinary REST, authenticated with a session token, which is what
-# stops a leaked MCP token from minting its replacement. See app/api/mcp_tokens.py.
 api_router.include_router(mcp_tokens_router)

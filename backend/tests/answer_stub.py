@@ -1,4 +1,3 @@
-"""Offline provider that returns actual context excerpts, never canned facts."""
 import re
 from types import SimpleNamespace
 

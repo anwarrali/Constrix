@@ -20,10 +20,6 @@ class TasksScreen extends ConsumerStatefulWidget {
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   String _filter = 'all';
-  /// Whether this person sees the project's whole task list, or only the work
-  /// they hold. `task.view_all` is the code the server narrows by — it used to
-  /// be "is a contractor-side engineer", which gave the narrow view to exactly
-  /// one job title and the wide one to everybody else.
   bool _seesWholeProject(WidgetRef ref, String projectId) =>
       capabilitiesOf(ref, projectId: projectId).has('task.view_all');
 
@@ -130,11 +126,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   ],
                 ),
               ),
-              // Was a fixed 60dp box around a horizontal ListView, which
-              // clipped the chips as soon as a translated label or an
-              // accessibility text scale made them taller — the same class of
-              // failure as the fixed-height dashboard header. A scroll view
-              // wrapping a Row sizes to its content instead.
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
@@ -157,8 +148,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           ]
                           .map(
                             (value) => Padding(
-                              // Directional: the gap follows the reading
-                              // order, so the chips do not bunch up in Arabic.
                               padding: const EdgeInsetsDirectional.only(end: 8),
                               child: FilterChip(
                                 label: Text(_filterLabel(context, value)),
@@ -221,8 +210,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     );
   }
 
-  /// Filter chips are narrow, so `rework_required` gets a short form; every
-  /// other value uses the shared status vocabulary rather than a second one.
   String _filterLabel(BuildContext context, String value) => switch (value) {
     'all' => context.l10n.commonAll,
     'rework_required' => context.l10n.tasksFilterRework,

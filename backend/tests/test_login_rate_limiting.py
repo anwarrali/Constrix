@@ -1,10 +1,3 @@
-"""Login brute-force protection.
-
-The security audit found login completely unthrottled: an attacker could make
-unlimited password guesses against any address they knew. These tests pin the
-limit that closed it.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -22,8 +15,6 @@ from tests.office_roles import with_office_role
 
 
 class _Form:
-    """Stands in for OAuth2PasswordRequestForm, which the endpoint takes."""
-
     def __init__(self, username: str, password: str):
         self.username = username
         self.password = password
@@ -74,7 +65,6 @@ def test_repeated_wrong_passwords_are_eventually_refused(db, account):
 
 
 def test_the_throttle_still_applies_when_the_correct_password_arrives_late(db, account):
-    """Otherwise an attacker's final successful guess would sail through."""
     _, email = account
     for _ in range(settings.LOGIN_MAX_ATTEMPTS):
         with pytest.raises(HTTPException):
@@ -85,7 +75,6 @@ def test_the_throttle_still_applies_when_the_correct_password_arrives_late(db, a
 
 
 def test_a_successful_login_clears_the_failure_history(db, account):
-    """A user who mistypes twice must not stay throttled afterwards."""
     _, email = account
     for _ in range(3):
         with pytest.raises(HTTPException):
@@ -97,8 +86,6 @@ def test_a_successful_login_clears_the_failure_history(db, account):
 
 
 def test_attempts_against_an_unknown_address_are_also_counted(db, account):
-    """Counting only real accounts would turn the throttle itself into an
-    account-enumeration oracle: unlimited guesses would mean "no such user"."""
     _, email = account
     unknown = email.replace("ratelimit.", "unknown.")
     for _ in range(settings.LOGIN_MAX_ATTEMPTS):

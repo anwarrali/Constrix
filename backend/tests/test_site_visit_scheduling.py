@@ -1,13 +1,3 @@
-"""Scheduling a site visit must persist, notify the right people, and fail loudly.
-
-The reported defect was "the schedule button does nothing": no visit, no success
-state, no error. The largest part of that was a missing toast host in the web
-client, but the API also returned a conflict payload the client could not
-render, and it never notified the engineer the visit was booked for.
-
-These tests exercise the real endpoint functions against the real database.
-"""
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -44,7 +34,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """A project with a manager, the engineer the visit is for, and a bystander."""
     suffix = uuid4().hex[:10]
 
     def user(name, role):
@@ -69,8 +58,6 @@ def world(db):
         yield {"db": db, "project": project, "manager": manager, "engineer": engineer,
                "invited": invited, "bystander": bystander}
     finally:
-        # The endpoint commits, so a rollback alone would leave this fixture's
-        # rows behind in whatever database the suite was pointed at.
         _purge(db, project.id, [manager.id, engineer.id, invited.id, bystander.id])
 
 
@@ -123,7 +110,6 @@ def test_a_scheduled_visit_is_persisted_and_returned(world):
     assert stored.status == "SCHEDULED"
     assert stored.engineer_id == world["engineer"].id
     assert result["participant_ids"] == [world["invited"].id]
-    # Location falls back to the project site rather than being left blank.
     assert stored.location == "Site A"
 
 
@@ -154,7 +140,6 @@ def test_an_overlapping_visit_is_blocked_with_a_readable_conflict(world):
 
     assert raised.value.status_code == 409
     conflict = raised.value.detail["conflicts"][0]
-    # The client renders this directly; ids alone were not enough to show.
     assert conflict["title"] == "Second floor formwork inspection"
     assert conflict["projectName"] == world["project"].name
     assert conflict["scheduledStart"] and conflict["scheduledEnd"]

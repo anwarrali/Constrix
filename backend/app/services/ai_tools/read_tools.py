@@ -1,12 +1,3 @@
-"""Read handlers. Every one delegates to something that already existed.
-
-None of these queries is new. Task scoping comes from `authorized_voice_tasks`,
-document scoping from `readable_document_ids`, IFC from `ifc_knowledge` and the
-Phase 2 tables, project knowledge from the Phase 4 router. Writing fresh
-queries here would have created a second, unaudited definition of what each
-role can see — which is exactly the bypass this layer must not be.
-"""
-
 from __future__ import annotations
 
 from app.models.design_change import DesignChange
@@ -33,12 +24,6 @@ from app.services import rbac
 
 
 def _number(value):
-    """Numeric columns arrive as `Decimal`, which JSONB cannot serialise.
-
-    Coerced at the tool boundary rather than by each consumer: this layer
-    exists to feed agents and models, so anything it emits has to survive being
-    written to JSONB or sent to a provider.
-    """
     return float(value) if value is not None else None
 
 
@@ -68,7 +53,6 @@ def get_project(db, actor: User, project_id, args) -> dict:
 
 
 def get_project_status(db, actor: User, project_id, args) -> dict:
-    """The progress snapshot the voice assistant already computes."""
     tasks = authorized_voice_tasks(db, actor, project_id)
     snapshot = project_snapshot(db, project_id=project_id, tasks=tasks)
     return {
@@ -88,12 +72,6 @@ def get_tasks(db, actor: User, project_id, args) -> dict:
 
 
 def get_task(db, actor: User, project_id, args) -> dict:
-    """Resolved from the caller's own authorized list, never fetched by id alone.
-
-    Fetching by primary key and then checking would work, but this way a task
-    outside the caller's scope is indistinguishable from one that does not
-    exist — which is the correct thing for it to be.
-    """
     task = next(
         (item for item in authorized_voice_tasks(db, actor, project_id) if item.id == args.task_id),
         None,
@@ -110,13 +88,6 @@ def get_project_users(db, actor: User, project_id, args) -> dict:
         .filter(ProjectMember.project_id == project_id, ProjectMember.is_active.is_(True))
         .all()
     )
-    # Display only — no branch anywhere in the agent or tool layer reads these.
-    # They are the configurable role first and the retired enum only as a
-    # fallback for a membership the backfill has not reached, so this stops
-    # describing people by a vocabulary the office may no longer use (and stops
-    # depending on a column the contract migration drops). `party` is here for
-    # the same reason `role` is: an agent summarising a project should be able
-    # to say who is the office's and who is a contractor's.
     return {"users": [
         {
             "id": str(person.id), "fullName": person.full_name,
@@ -171,7 +142,6 @@ def list_documents(db, actor: User, project_id, args) -> dict:
 
 
 def search_documents(db, actor: User, project_id, args) -> dict:
-    """Title/notes search inside the documents this caller may read."""
     readable = readable_document_ids(db, actor, project_id)
     if not readable:
         return {"documents": [], "note": "No documents in this project are readable by this caller."}
@@ -211,7 +181,6 @@ def get_document(db, actor: User, project_id, args) -> dict:
 
 
 def query_project_knowledge(db, actor: User, project_id, args) -> dict:
-    """The Phase 4 router, reached as a tool rather than as an endpoint."""
     availability = SourceAvailability(
         documents=True,
         ifc=can_ifc(db, actor, project_id, "VIEW") and db.query(IFCModelVersion.id).filter(
@@ -244,8 +213,6 @@ def query_project_knowledge(db, actor: User, project_id, args) -> dict:
     if routing.source.value == "IFC_MODEL":
         return payload | query_ifc(db, actor, project_id, args)
 
-    # Both indexed sources, each narrowed by its own rule. The tool layer must
-    # not be a looser path to the same text than the API is.
     readable = readable_document_ids(db, actor, project_id)
     allowed = [row[0] for row in db.query(Document.id).filter(
         Document.id.in_(readable), Document.index_status == rag.STATUS_READY,
@@ -277,18 +244,10 @@ def query_project_knowledge(db, actor: User, project_id, args) -> dict:
     return payload
 
 
-#: Passage text handed to a reasoning model is bounded, so one huge chunk
-#: cannot crowd every other source out of the context window.
 PASSAGE_TEXT_LIMIT = 1200
 
 
 def retrieve_passages(db, actor: User, project_id, args) -> dict:
-    """Top passages for a query, as evidence rather than as an answer.
-
-    `query_project_knowledge` answers a question; an analyst that must compare
-    a requirement against a site record needs the requirement's own words. The
-    sources searched are narrowed exactly as they are there.
-    """
     readable = readable_document_ids(db, actor, project_id)
     allowed = [row[0] for row in db.query(Document.id).filter(
         Document.id.in_(readable), Document.index_status == rag.STATUS_READY,
@@ -305,12 +264,10 @@ def retrieve_passages(db, actor: User, project_id, args) -> dict:
             db, project_id=project_id, readable_document_ids=allowed,
             readable_ingested_file_ids=allowed_files, query=args.query, k=args.limit,
         )
-    except Exception as error:  # embedding provider unavailable or misconfigured
+    except Exception as error:
         raise ToolError("RETRIEVAL_UNAVAILABLE", f"Passage retrieval is unavailable: {error}")
     from app.services.insight_access import require_readable_chunks
     require_readable_chunks(db, actor, project_id, retrieved)
-    # `total` equals what is returned: a top-k search is complete by
-    # definition, and the agent coverage check must not read it as truncated.
     return {"sourceState": "AVAILABLE", "total": len(retrieved), "passages": [
         {
             "chunkId": str(item.chunk.chunk_id),
@@ -342,13 +299,6 @@ def query_ifc(db, actor: User, project_id, args) -> dict:
 
 
 def analyze_ifc(db, actor: User, project_id, args) -> dict:
-    """Report the analysis already performed. It never re-runs processing.
-
-    Naming this `analyze_ifc` follows the Phase 5 tool list, but an agent must
-    not be able to trigger a heavy parse-and-tessellate cycle by asking a
-    question — so this reads the stored result of the analysis that ran when
-    the revision was processed.
-    """
     query = db.query(IFCModelVersion).filter(
         IFCModelVersion.project_id == project_id,
         IFCModelVersion.processing_status.in_(["READY", "READY_WITH_WARNINGS"]),
@@ -401,7 +351,6 @@ def get_issues(db, actor: User, project_id, args) -> dict:
 
 
 def get_site_report(db, actor: User, project_id, args) -> dict:
-    """One site report in full, for an agent that needs its narrative fields."""
     report = db.query(SiteReport).filter(
         SiteReport.id == args.report_id, SiteReport.project_id == project_id
     ).first()
@@ -421,12 +370,6 @@ def get_site_report(db, actor: User, project_id, args) -> dict:
 
 
 def get_design_changes(db, actor: User, project_id, args) -> dict:
-    """Design changes — the flow this platform uses for requests for information.
-
-    There is no RFI entity here; `docs/NOTIFICATIONS.md` records that decision
-    and designates DesignChange as what carries "raised by one discipline, must
-    be reviewed and responded to by another".
-    """
     query = db.query(DesignChange).filter(DesignChange.project_id == project_id)
     if args.status:
         query = query.filter(DesignChange.status == args.status)
@@ -450,20 +393,10 @@ def get_design_changes(db, actor: User, project_id, args) -> dict:
 
 
 def get_findings(db, actor: User, project_id, args) -> dict:
-    """Existing AI findings on the project, whatever produced them.
-
-    This is the *only* route by which one agent reaches another's conclusions.
-    Direct agent-to-agent calls are not permitted: they would couple five
-    independent analysts into a pipeline and bypass the authorization every
-    other read goes through. Reading a stored finding is an ordinary read,
-    gated on `ai.view_insights` like the review queue itself.
-    """
     query = db.query(AIInsight).filter(AIInsight.project_id == project_id)
     if args.severity:
         query = query.filter(AIInsight.severity == args.severity)
     if args.status:
-        # The two engines label an untouched finding "OPEN" and "NEW"; they
-        # mean the same thing, so one filter matches both.
         query = query.filter(AIInsight.status.in_(
             ["OPEN", "NEW"] if args.status in {"OPEN", "NEW"} else [args.status]
         ))

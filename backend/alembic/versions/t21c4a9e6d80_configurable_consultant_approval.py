@@ -1,9 +1,3 @@
-"""configurable project Consultant approval workflow
-
-Revision ID: t21c4a9e6d80
-Revises: s20b3f8d05c75
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -72,8 +66,6 @@ def upgrade() -> None:
         postgresql_where=sa.text("discipline IS NULL"),
     )
 
-    # Existing behavior was discipline-based for every active Consultant
-    # membership. Seed explicit assignments so upgrades do not revoke authority.
     op.execute("""
         INSERT INTO project_consultant_reviewers
             (id, project_id, user_id, discipline, assigned_by_id, created_at, updated_at)

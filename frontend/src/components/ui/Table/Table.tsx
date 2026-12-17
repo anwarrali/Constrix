@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import i18next from "i18next";
 import { Inbox } from "lucide-react";
 
 export interface Column<T> {
@@ -24,7 +25,7 @@ export const Table = <T,>({
   data = [],
   keyExtractor,
   isLoading = false,
-  emptyMessage = "No data found",
+  emptyMessage = i18next.t("common.noData"),
   onRowClick,
   className = "",
 }: TableProps<T>) => {

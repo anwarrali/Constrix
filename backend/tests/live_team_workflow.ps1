@@ -101,8 +101,6 @@ try { Invoke-RestMethod -Uri "$base/projects/$($unassignedProject.id)/available-
 catch { $unassignedStatus = [int]$_.Exception.Response.StatusCode }
 Assert ($unassignedStatus -eq 403) "PM was not denied team management for an unassigned project"
 
-# API cleanup of memberships and temporary project. Global test accounts are
-# removed by an exact database cleanup after audit/notification verification.
 Invoke-RestMethod -Method Delete -Uri "$base/projects/$($projectA.id)/members/$($engineer.id)" -Headers $pmHeaders | Out-Null
 Invoke-RestMethod -Method Delete -Uri "$base/projects/$($projectB.id)/members/$($engineer.id)" -Headers $adminHeaders | Out-Null
 Invoke-RestMethod -Method Delete -Uri "$base/projects/$($projectB.id)/members/$($consultant.id)" -Headers $adminHeaders | Out-Null

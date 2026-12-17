@@ -2,13 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { errorMessage } from "./errorMessage";
 
-/**
- * The failure this guards against: `response.data.detail` was passed straight
- * into `toast.error(...)` and into JSX. FastAPI returns that field as a string,
- * as a list of validation objects, or as a structured object, so the non-string
- * shapes crashed React with "Objects are not valid as a React child" and blanked
- * the whole application.
- */
 const asError = (detail: unknown, status = 400) => ({ response: { status, data: { detail } } });
 
 describe("errorMessage", () => {
@@ -30,7 +23,6 @@ describe("errorMessage", () => {
   it("marks an authorization refusal as one, so it is not read as bad input", () => {
     expect(errorMessage(asError("Only the Project Manager can assign tasks", 403), "fallback"))
       .toBe("Not permitted: Only the Project Manager can assign tasks");
-    // A 400 with similar wording is left alone.
     expect(errorMessage(asError("Only the Project Manager can assign tasks", 400), "fallback"))
       .toBe("Only the Project Manager can assign tasks");
   });

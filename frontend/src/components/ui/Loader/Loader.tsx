@@ -1,3 +1,5 @@
+import i18next from "i18next";
+
 interface LoaderProps {
   size?: "sm" | "md" | "lg";
   variant?: "spinner" | "dots" | "pulse";
@@ -26,7 +28,7 @@ export const Loader = ({
           <div
             className={`animate-spin rounded-full border-2 border-current border-t-transparent ${sizeClasses[size]} ${className}`}
             role="status"
-            aria-label="Loading"
+            aria-label={i18next.t("common.loading")}
           />
         );
 
@@ -35,7 +37,7 @@ export const Loader = ({
           <div
             className={`flex items-center gap-1 ${className}`}
             role="status"
-            aria-label="Loading"
+            aria-label={i18next.t("common.loading")}
           >
             {[0, 1, 2].map((i) => (
               <div
@@ -52,7 +54,7 @@ export const Loader = ({
           <div
             className={`animate-pulse bg-current ${sizeClasses[size]} ${className}`}
             role="status"
-            aria-label="Loading"
+            aria-label={i18next.t("common.loading")}
           />
         );
     }

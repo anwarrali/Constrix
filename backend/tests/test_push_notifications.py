@@ -1,19 +1,3 @@
-"""Push notifications: device registration, delivery, failure handling, isolation.
-
-Two halves, deliberately separated:
-
-  * The **provider** tests run with no database and no network. They pin the
-    decisions that are easy to get wrong and expensive to get wrong — which FCM
-    error means "retire this device" and which means "try again later" — by
-    driving `FCMProvider` against a stub transport.
-  * The **service** tests need PostgreSQL and skip without it, matching the
-    convention in `test_smart_notifications.py`.
-
-The load-bearing promise under test is that a push failure never costs the
-database notification. Several tests therefore make delivery fail in a
-different way each time and assert the row is still there afterwards.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -39,8 +23,6 @@ from app.services.push.fcm import FCMProvider
 from tests.office_roles import with_office_role
 
 
-
-
 @pytest.fixture()
 def db():
     session = SessionLocal()
@@ -58,7 +40,6 @@ def db():
 
 @pytest.fixture()
 def people(db):
-    """Two unrelated users. Isolation is only meaningful with a second person."""
     suffix = uuid.uuid4().hex[:10]
 
     def make(name):
@@ -76,12 +57,7 @@ def people(db):
     return first, second
 
 
-# --- FCM provider: what counts as a dead token ------------------------------
-
-
 class _StubTransport(httpx.BaseTransport):
-    """Answers every send with a queued response; records what was sent."""
-
     def __init__(self, responses):
         self._responses = list(responses)
         self.requests: list[httpx.Request] = []
@@ -93,7 +69,6 @@ class _StubTransport(httpx.BaseTransport):
 
 
 def _provider_with(responses) -> tuple[FCMProvider, _StubTransport]:
-    """An FCMProvider that believes it is configured and never leaves the process."""
     provider = FCMProvider()
     provider._credentials = {
         "client_email": "svc@example.iam.gserviceaccount.com",
@@ -101,7 +76,6 @@ def _provider_with(responses) -> tuple[FCMProvider, _StubTransport]:
         "project_id": "test-project",
     }
     provider._project_id = "test-project"
-    # Pre-seed the access token so no OAuth round trip is attempted.
     provider._access_token = "stub-access-token"
     provider._expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()
 
@@ -122,7 +96,6 @@ MESSAGE = PushMessage(title="Task assigned", body="Pour column C4", click_path="
 
 
 def test_unregistered_token_is_reported_as_dead(monkeypatch):
-    """UNREGISTERED means the app was uninstalled: the row must be retired."""
     provider, transport = _provider_with([
         (404, {"error": {"status": "NOT_FOUND", "message": "Requested entity was not found.",
                          "details": [{"errorCode": "UNREGISTERED"}]}}),
@@ -133,7 +106,6 @@ def test_unregistered_token_is_reported_as_dead(monkeypatch):
 
 
 def test_server_error_is_transient_and_keeps_the_token(monkeypatch):
-    """A 503 is FCM having a bad day. Deactivating here would unsubscribe a live device."""
     provider, transport = _provider_with([
         (503, {"error": {"status": "UNAVAILABLE", "message": "The service is unavailable."}}),
     ])
@@ -143,7 +115,6 @@ def test_server_error_is_transient_and_keeps_the_token(monkeypatch):
 
 
 def test_bad_credentials_never_blame_the_device(monkeypatch):
-    """A 401 is our configuration. Retiring tokens over it would empty the estate."""
     provider, transport = _provider_with([
         (401, {"error": {"status": "UNAUTHENTICATED", "message": "Invalid credentials"}}),
     ])
@@ -153,7 +124,6 @@ def test_bad_credentials_never_blame_the_device(monkeypatch):
 
 
 def test_unconfigured_provider_reports_rather_than_raising():
-    """With no credentials the provider must degrade, not explode."""
     provider = FCMProvider()
     provider._credentials = None
     provider._project_id = ""
@@ -162,7 +132,6 @@ def test_unconfigured_provider_reports_rather_than_raising():
 
 
 def test_multiple_devices_each_get_their_own_request(monkeypatch):
-    """One user, three devices, three sends — not one send to the newest."""
     provider, transport = _provider_with([(200, {"name": "ok"})] * 3)
     tokens = ["android-token", "ios-token", "web-token"]
     results = _send_with_stub(monkeypatch, provider, transport, tokens, MESSAGE)
@@ -171,7 +140,6 @@ def test_multiple_devices_each_get_their_own_request(monkeypatch):
 
 
 def test_payload_carries_routing_information():
-    """A tap can only navigate if the payload names the subject."""
     notification = Notification(
         id=uuid.uuid4(),
         user_id=uuid.uuid4(),
@@ -193,10 +161,7 @@ def test_payload_carries_routing_information():
     assert message.click_path == f"/notifications/{notification.id}"
 
 
-
-
 def test_a_user_may_register_several_devices(db, people):
-    """The whole point of the model: a phone, a tablet and a browser at once."""
     user, _ = people
     for platform, token in (
         (DevicePlatform.ANDROID, "tok-android"),
@@ -212,7 +177,6 @@ def test_a_user_may_register_several_devices(db, people):
 
 
 def test_registering_twice_updates_rather_than_duplicates(db, people):
-    """A device re-registers on every cold start; that must not grow the table."""
     user, _ = people
     token = f"tok-repeat-{user.id}"
     first = device_token_service.register_device(
@@ -227,7 +191,6 @@ def test_registering_twice_updates_rather_than_duplicates(db, people):
 
 
 def test_token_refresh_retires_the_previous_token_for_that_device(db, people):
-    """FCM rotates tokens. The old one is dead but never reports itself so."""
     user, _ = people
     device_id = f"install-{uuid.uuid4().hex[:8]}"
     device_token_service.register_device(
@@ -244,7 +207,6 @@ def test_token_refresh_retires_the_previous_token_for_that_device(db, people):
 
 
 def test_a_shared_device_moves_to_whoever_signs_in(db, people):
-    """A site tablet changes hands. Its pushes must follow the current user."""
     first, second = people
     token = f"tok-shared-{uuid.uuid4().hex[:8]}"
     device_token_service.register_device(
@@ -259,7 +221,6 @@ def test_a_shared_device_moves_to_whoever_signs_in(db, people):
 
 
 def test_unregister_cannot_touch_another_users_device(db, people):
-    """Guessing a token must not let anybody unsubscribe somebody else."""
     first, second = people
     token = f"tok-private-{uuid.uuid4().hex[:8]}"
     device_token_service.register_device(
@@ -273,7 +234,6 @@ def test_unregister_cannot_touch_another_users_device(db, people):
 
 
 def test_unregister_deactivates_rather_than_deletes(db, people):
-    """Keeping the row preserves the answer to 'was this ever registered'."""
     user, _ = people
     token = f"tok-signout-{uuid.uuid4().hex[:8]}"
     device_token_service.register_device(
@@ -288,7 +248,6 @@ def test_unregister_deactivates_rather_than_deletes(db, people):
 
 
 def test_invalid_tokens_are_deactivated_and_healthy_ones_are_touched(db, people):
-    """The cleanup path: one dead device retired, the live one left alone."""
     user, _ = people
     dead = f"tok-dead-{uuid.uuid4().hex[:8]}"
     live = f"tok-live-{uuid.uuid4().hex[:8]}"
@@ -310,7 +269,6 @@ def test_invalid_tokens_are_deactivated_and_healthy_ones_are_touched(db, people)
 
 
 def test_transient_failure_leaves_every_token_active(db, people):
-    """An outage must not quietly unsubscribe the whole estate."""
     user, _ = people
     token = f"tok-flaky-{uuid.uuid4().hex[:8]}"
     device_token_service.register_device(
@@ -322,10 +280,7 @@ def test_transient_failure_leaves_every_token_active(db, people):
     assert dispatcher.active_tokens_for_users(db, [user.id])[user.id] == [token]
 
 
-
-
 def test_push_failure_never_costs_the_database_notification(db, people, monkeypatch):
-    """The core promise. Delivery explodes; the row survives regardless."""
     user, _ = people
 
     def explode(*args, **kwargs):
@@ -344,7 +299,6 @@ def test_push_failure_never_costs_the_database_notification(db, people, monkeypa
 
 
 def test_notify_users_does_not_notify_anybody_twice(db, people):
-    """Recipient lists are unions of overlapping roles; one event, one notice."""
     first, second = people
     created = notification_service.notify_users(
         db,
@@ -359,7 +313,6 @@ def test_notify_users_does_not_notify_anybody_twice(db, people):
 
 
 def test_mark_as_read_refuses_another_users_notification(db, people):
-    """Ownership lives in the WHERE clause; a foreign id is simply not found."""
     first, second = people
     notification = notification_service.notify_user(
         db, user_id=first.id, title="Private", message="For Rana only",
@@ -378,7 +331,6 @@ def test_mark_as_read_refuses_another_users_notification(db, people):
 
 
 def test_unread_count_is_scoped_to_the_user(db, people):
-    """A count that leaked across users would be a data leak in miniature."""
     first, second = people
     before_first = notification_service.unread_count(db, user_id=first.id)
     before_second = notification_service.unread_count(db, user_id=second.id)
@@ -422,7 +374,6 @@ def test_read_state_records_when_it_happened(db, people):
 
 
 def test_project_notification_reaches_the_team_but_not_the_actor(db, people):
-    """`exclude_user_id` is what stops telling somebody what they just did."""
     manager, member = people
     project = Project(
         name=f"Push test {uuid.uuid4().hex[:6]}",
@@ -456,7 +407,6 @@ def test_project_notification_reaches_the_team_but_not_the_actor(db, people):
 
 
 def test_pagination_returns_a_stable_newest_first_window(db, people):
-    """Page 2 must not repeat page 1; ordering is by created_at DESC."""
     user, _ = people
     for index in range(7):
         notification_service.notify_user(
@@ -476,16 +426,8 @@ def test_pagination_returns_a_stable_newest_first_window(db, people):
     assert not {n.id for n in page_one} & {n.id for n in page_two}
 
 
-#
-# The claim this system rests on is that push is queued during the caller's
-# transaction and only released once that transaction commits. These two tests
-# are the ones that prove it against a real database rather than a stub, so
-# they commit for real and clean up after themselves.
-
-
 @pytest.fixture()
 def committed_user(db):
-    """A user that genuinely exists in the database, removed afterwards."""
     person = with_office_role(db, User(
         full_name="PushBoundary",
         email=f"pushboundary.{uuid.uuid4().hex[:10]}@constro.io",
@@ -504,8 +446,6 @@ def committed_user(db):
 
 
 class _RecordingProvider:
-    """Stands in for FCM. Records what it was asked to deliver."""
-
     def __init__(self):
         self.calls: list[tuple[list[str], PushMessage]] = []
 
@@ -520,10 +460,8 @@ class _RecordingProvider:
 
 @pytest.fixture()
 def recording_push(monkeypatch):
-    """Push switched on, delivered inline, and pointed at a recorder."""
     provider = _RecordingProvider()
     monkeypatch.setattr(dispatcher.settings, "PUSH_ENABLED", True)
-    # Inline, so the assertion does not race a background thread.
     monkeypatch.setattr(dispatcher.settings, "PUSH_SYNCHRONOUS", True)
     monkeypatch.setattr(dispatcher, "get_provider", lambda: provider)
     return provider
@@ -543,7 +481,6 @@ def test_a_committed_notification_is_pushed_to_every_registered_device(
         db, user_id=committed_user.id, title="Task assigned", message="Pour column C4",
         notification_type=NotificationType.TASK_ASSIGNED,
     )
-    # Nothing may have been delivered yet: the row is not committed.
     assert recording_push.calls == [], "push escaped before the commit"
 
     db.commit()
@@ -556,7 +493,6 @@ def test_a_committed_notification_is_pushed_to_every_registered_device(
 
 
 def test_a_rolled_back_notification_is_never_pushed(db, committed_user, recording_push):
-    """A doorbell must not ring for something that did not happen."""
     device_token_service.register_device(
         db, user_id=committed_user.id,
         token=f"tok-rollback-{uuid.uuid4().hex[:8]}", platform=DevicePlatform.ANDROID,
@@ -569,6 +505,5 @@ def test_a_rolled_back_notification_is_never_pushed(db, committed_user, recordin
     db.rollback()
 
     assert recording_push.calls == []
-    # And a later, unrelated commit must not flush the discarded queue either.
     db.commit()
     assert recording_push.calls == []

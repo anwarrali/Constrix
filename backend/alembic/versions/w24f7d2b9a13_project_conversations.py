@@ -1,9 +1,3 @@
-"""normalized project conversations and per-user read state
-
-Revision ID: w24f7d2b9a13
-Revises: v23e6c1a8f02
-"""
-
 import uuid
 
 from alembic import op

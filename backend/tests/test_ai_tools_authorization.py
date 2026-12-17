@@ -1,20 +1,3 @@
-"""Tools cannot see or do more than the person calling them.
-
-The claim Phase 5 makes is that the tool layer is not a bypass. That is only
-worth anything if it is checked against the platform's real roles on a real
-database, with the same helpers the web UI uses — so this suite builds a
-project with a manager, an outside user and a surveyor, and asks the tools to
-misbehave.
-
-The narrow caller is a **Surveyor** rather than the retired Worker role it used
-to be. That is not a cosmetic rename: the property under test is "somebody who
-neither reviews nor edits the project's work sees only the work they were
-given", and Surveyor is the office role the seeded templates define that way
-(`_NO_REVIEW_AUTHORITY`). It is therefore assigned a real `org_role_id`, so the
-suite exercises the configurable role model rather than the pre-backfill
-catalogue fallback.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -119,7 +102,6 @@ def call(db, world, actor, name, arguments=None, project=None):
     )
 
 
-
 def test_an_unknown_tool_is_refused_by_name(db, world):
     result = call(db, world, "manager", "drop_all_tables")
     assert result.ok is False
@@ -140,7 +122,6 @@ def test_a_suspended_account_is_refused_even_though_it_is_a_member(db, world):
 
 
 def test_arguments_are_validated_before_authorization_is_considered(db, world):
-    """A malformed call never reaches a permission check, or a handler."""
     result = call(db, world, "outsider", "get_tasks", {"limit": 99999})
     assert result.ok is False
     assert result.error_code == "INVALID_ARGUMENTS"
@@ -154,13 +135,11 @@ def test_an_invented_argument_is_reported_not_ignored(db, world):
 
 
 def test_a_failure_is_returned_as_data_rather_than_raised(db, world):
-    """An agent has to be able to read the reason and choose a next move."""
     result = call(db, world, "manager", "get_task",
                   {"taskId": "00000000-0000-0000-0000-000000000009"})
     assert result.ok is False
     assert result.error_code == "NOT_FOUND"
     assert result.as_json()["errorCode"] == "NOT_FOUND"
-
 
 
 def test_a_member_can_read_the_project(db, world):
@@ -175,13 +154,11 @@ def test_task_reads_are_scoped_to_what_the_caller_may_see(db, world):
     assert any(task["name"] == "Pour slab" for task in manager.data["tasks"])
 
     surveyor = call(db, world, "surveyor", "get_tasks")
-    # A site engineer sees only work assigned to them; this task is assigned to nobody.
     if surveyor.ok:
         assert all(task["name"] != "Pour slab" for task in surveyor.data["tasks"])
 
 
 def test_a_task_outside_the_callers_scope_reads_as_not_found(db, world):
-    """Indistinguishable from absent, which is the correct thing for it to be."""
     result = call(db, world, "surveyor", "get_task", {"taskId": str(world["task"].id)})
     assert result.ok is False
     assert result.error_code in {"NOT_FOUND", "FORBIDDEN"}
@@ -192,8 +169,6 @@ def test_project_status_reports_only_authorized_work(db, world):
     assert result.ok is True
     assert "authorized" in result.data["note"]
 
-
-# --- Proposals never execute ------------------------------------------------
 
 def test_creating_a_task_returns_a_proposal_and_creates_nothing(db, world):
     before = db.query(Task).filter(Task.project_id == world["project"].id).count()
@@ -222,7 +197,6 @@ def test_a_proposal_response_is_flagged_as_needing_confirmation(db, world):
 
 
 def test_a_role_that_may_not_perform_an_operation_cannot_propose_it(db, world):
-    """The proposal path applies the same registry the voice path applies."""
     result = call(db, world, "surveyor", "create_task", {"name": "Something a surveyor cannot add"})
     assert result.ok is False
     assert result.error_code == "FORBIDDEN"
@@ -241,8 +215,6 @@ def test_proposing_against_a_task_in_another_project_is_refused(db, world):
     assert result.error_code == "NOT_FOUND"
 
 
-# --- The advertised tool list matches what the caller can actually use -------
-
 def test_the_tool_list_offered_to_an_agent_reflects_the_callers_permissions(db, world):
     manager = {tool["name"] for tool in available_tools(db, user=world["manager"],
                                                         project_id=world["project"].id)}
@@ -258,10 +230,9 @@ def test_an_outsider_is_offered_no_tools_at_all(db, world):
 
 
 def test_every_offered_tool_can_actually_be_called(db, world):
-    """An offered tool that refuses on call would teach an agent to distrust the list."""
     offered = available_tools(db, user=world["manager"], project_id=world["project"].id)
     for definition in offered:
         if BY_NAME[definition["name"]].arguments.model_fields:
-            continue  # needs arguments this test has no valid values for
+            continue
         result = call(db, world, "manager", definition["name"])
         assert result.error_code != "FORBIDDEN", f"{definition['name']} was offered then refused"

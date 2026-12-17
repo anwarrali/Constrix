@@ -1,10 +1,3 @@
-"""The Manager Site Report verification workflow (approve / reject).
-
-Mirrors the shape of `test_authorization_migrated_endpoints.py`: real DB rows,
-the router's own endpoint function called directly (exactly as a crafted HTTP
-request would reach it), and an explicit teardown since the endpoint commits.
-"""
-
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -99,7 +92,6 @@ def _purge(db, project_ids, user_ids):
     db.commit()
 
 
-
 def test_the_assigned_manager_can_verify_a_submitted_report(db, world):
     report = world["report"]()
     result = review_site_report(report.id, SiteReportReviewRequest(approved=True),
@@ -157,7 +149,6 @@ def test_rejecting_without_a_reason_is_rejected(db, world):
     assert report.review_status == "submitted"
 
 
-
 def test_a_manager_cannot_verify_a_report_on_someone_elses_project(db, world):
     report = world["report"]()
     with pytest.raises(HTTPException) as error:
@@ -169,8 +160,6 @@ def test_a_manager_cannot_verify_a_report_on_someone_elses_project(db, world):
 
 
 def test_an_engineer_cannot_call_the_verification_endpoint_directly(db, world):
-    """Hiding the button is not the protection — this calls the endpoint exactly
-    as a crafted HTTP request would, bypassing any UI restriction entirely."""
     report = world["report"]()
     with pytest.raises(HTTPException) as error:
         review_site_report(report.id, SiteReportReviewRequest(approved=True),
@@ -195,8 +184,6 @@ def test_the_report_author_cannot_self_verify_without_being_the_manager(db, worl
 
 
 def test_an_administrator_needs_an_explicit_grant_to_verify(db, world):
-    # On the team, so the refusal below is about verification authority, not
-    # project access (QA-06B).
     db.add(ProjectMember(project_id=world["project"].id, user_id=world["admin"].id, is_active=True))
     db.flush()
     report = world["report"]()
@@ -210,7 +197,6 @@ def test_an_administrator_needs_an_explicit_grant_to_verify(db, world):
     result = review_site_report(report.id, SiteReportReviewRequest(approved=True),
                                 db=db, current_user=world["admin"])
     assert result.review_status == "approved"
-
 
 
 def test_a_draft_report_cannot_be_verified(db, world):

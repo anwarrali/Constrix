@@ -52,19 +52,6 @@ html {
   --highlight-color: hsl(var(--muted-foreground) / 0.1);
 }
 
-/* ──────────────────────────────────────────────────────────────────────────
-   RTL support.
-
-   Direction itself comes from the `dir` attribute on <html>, which already
-   gives us reversed flex order, text alignment, caret movement and scrolling
-   for free. What the browser cannot flip are Tailwind's *physical* utilities
-   (ml-/mr-, pl-/pr-, left-/right-, text-left/right, border-l/r), because they
-   name a side rather than a start/end edge.
-
-   Every rule below is scoped to [dir="rtl"], so the LTR rendering is byte-for
-   byte unchanged. This is a direction fix, not a restyle.
-   ────────────────────────────────────────────────────────────────────────── */
-
 [dir="rtl"] .text-left { text-align: right; }
 [dir="rtl"] .text-right { text-align: left; }
 
@@ -95,25 +82,19 @@ html {
 [dir="rtl"] .-right-1\.5 { right: auto; left: -0.375rem; }
 [dir="rtl"] .-left-1\.5 { left: auto; right: -0.375rem; }
 
-/* Borders that mark an edge (sidebar dividers, timeline rails, accent bars) */
 [dir="rtl"] .border-l { border-left-width: 0; border-right-width: 1px; }
 [dir="rtl"] .border-r { border-right-width: 0; border-left-width: 1px; }
 [dir="rtl"] .border-l-2 { border-left-width: 0; border-right-width: 2px; }
 [dir="rtl"] .border-r-2 { border-right-width: 0; border-left-width: 2px; }
 
-/* Chevrons and arrows point the other way in an RTL reading order. Applied to
-   the icon wrapper only, so the icon set itself is untouched. */
 [dir="rtl"] .rtl-flip { transform: scaleX(-1); }
 
-/* Latin identifiers (task codes, IFC class names, emails, file names) must stay
-   left-to-right even inside Arabic copy, or the digits and dots reorder. */
 [dir="rtl"] .force-ltr {
   direction: ltr;
   unicode-bidi: isolate;
   text-align: right;
 }
 
-/* Numeric and code-like content keeps its own direction inside RTL text. */
 [dir="rtl"] code,
 [dir="rtl"] pre,
 [dir="rtl"] .tabular-nums {

@@ -1,8 +1,3 @@
-"""add project-scoped IFC intelligence and versioning
-
-Revision ID: b29e2c7d4f60
-Revises: a28d1b6f3e57
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

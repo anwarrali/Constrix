@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useDisciplineOptions } from "../../../hooks/useDisciplineOptions";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { Plus, HardHat } from "lucide-react";
@@ -71,8 +72,6 @@ export const SiteReportsPage = () => {
   const [loadError, setLoadError] = useState("");
   const isFirstRender = useRef(true);
   const { hasCapability } = useRole();
-  /* The server narrows filing to members carrying site responsibility,
-     unless somebody sees all of a project's work (`task.view_all`). */
   const seesAllWork = hasCapability("task.view_all");
   const canVerify = hasCapability("site_report.verify");
   const { user } = useAuth();
@@ -169,17 +168,12 @@ export const SiteReportsPage = () => {
     catch { setTemplate(null); }
   }, []);
 
-  /* The active template serves people who file reports or manage templates;
-     anyone else (a client representative reading reports) is refused by the
-     server, so the page does not ask. */
   const usesTemplate = hasCapability("site_report.submit") || hasCapability("org.manage_roles");
   useEffect(() => {
     const selectedProjectId = activeProjectId || projectId;
     if (selectedProjectId && usesTemplate) void loadTemplate(selectedProjectId);
   }, [activeProjectId, loadTemplate, projectId, usesTemplate]);
 
-  // Opening a site report from a scheduled visit prefills the report from that
-  // visit instead of asking the engineer to retype what the platform knows.
   const siteVisitId = searchParams.get("siteVisitId");
   useEffect(() => {
     if (!siteVisitId) return;
@@ -209,7 +203,7 @@ export const SiteReportsPage = () => {
           )));
         }
       } else {
-        await api.reports.create({projectId:activeProjectId || projectId,reportType:"site_report",title:template?.name || "Site report",content:summary,reportDate,weatherConditions:weather,workersCount:workers?Number(workers):undefined,photos,taskId:taskId||undefined,equipment:equipment||undefined,workCompleted:workCompleted||undefined,workInProgress:workInProgress||undefined,delays:delays||undefined,issuesSummary:issuesSummary||undefined,notes:notes||undefined,structuredData:customFields,reviewStatus});
+        await api.reports.create({projectId:activeProjectId || projectId,reportType:"site_report",title:template?.name || i18next.t("siteReports.defaultTitle"),content:summary,reportDate,weatherConditions:weather,workersCount:workers?Number(workers):undefined,photos,taskId:taskId||undefined,equipment:equipment||undefined,workCompleted:workCompleted||undefined,workInProgress:workInProgress||undefined,delays:delays||undefined,issuesSummary:issuesSummary||undefined,notes:notes||undefined,structuredData:customFields,reviewStatus});
       }
       setFormOpen(false); setEditingId(""); setReportDocument(null); setReportDate(new Date().toISOString().slice(0, 10)); setSummary(""); setPhotos([]); setTaskId(""); setEquipment(""); setWorkCompleted(""); setWorkInProgress(""); setDelays(""); setIssuesSummary(""); setNotes(""); setCustomFields({});
       await fetchReports();
@@ -304,10 +298,6 @@ export const SiteReportsPage = () => {
     setTemplateDraft({ ...templateDraft, fields: fields.map((field, order) => ({ ...field, order })) });
   };
 
-  // Verification is a Manager-only backend action (`site_report.verify`); this
-  // button only ever appears for a report already in the "submitted" state, but
-  // the server re-validates the role, the project assignment and the state
-  // transition regardless of what the UI shows.
   const verifyReport = async (report: SiteReport) => {
     setVerifyingId(report.id);
     try {
@@ -439,18 +429,11 @@ export const SiteReportsPage = () => {
                    {report.reviewStatus && <Badge size="sm" className="mt-1 ms-2" variant={report.reviewStatus === "approved" ? "success" : report.reviewStatus === "rejected" ? "danger" : report.reviewStatus === "submitted" ? "warning" : "neutral"}>{vocabulary.reviewStatus(report.reviewStatus)}</Badge>}
                    {report.templateVersion ? <Badge size="sm" className="mt-1 ms-2" variant="neutral">{t("siteReports.template_version", { version: report.templateVersion })}</Badge> : null}
                    {report.reviewStatus === "draft" && report.submittedById === user?.id && <Button className="ms-2" size="sm" variant="ghost" onClick={() => editDraft(report)}>{t("siteReports.edit_draft")}</Button>}
-                   {report.reviewStatus !== "draft" && <Button className="ms-2" size="sm" variant="outline" isLoading={downloadingWordId === report.id} onClick={() => void downloadWord(report)}>{t("siteReports.download_word")}</Button>}
+                   <Button className="ms-2" size="sm" variant="outline" isLoading={downloadingWordId === report.id} onClick={() => void downloadWord(report)}>{t("siteReports.download_word")}</Button>
                    {(report.workCompleted || report.workInProgress || report.equipment || report.delays || report.issuesSummary || report.notes || report.workersCount !== undefined) && <details className="mt-3 rounded-lg border p-3 text-sm"><summary className="cursor-pointer font-medium">{t("siteReports.report_details")}</summary><dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{report.workCompleted && <div><dt className="text-xs text-muted-foreground">{t("siteReports.work_completed")}</dt><dd>{report.workCompleted}</dd></div>}{report.workInProgress && <div><dt className="text-xs text-muted-foreground">{t("siteReports.work_in_progress")}</dt><dd>{report.workInProgress}</dd></div>}{report.workersCount !== undefined && <div><dt className="text-xs text-muted-foreground">{t("siteReports.workers_count")}</dt><dd>{report.workersCount}</dd></div>}{report.equipment && <div><dt className="text-xs text-muted-foreground">{t("siteReports.equipment")}</dt><dd>{report.equipment}</dd></div>}{report.delays && <div><dt className="text-xs text-muted-foreground">{t("siteReports.delay_notes")}</dt><dd>{report.delays}</dd></div>}{report.issuesSummary && <div><dt className="text-xs text-muted-foreground">{t("siteReports.issue_references_summary")}</dt><dd>{report.issuesSummary}</dd></div>}{report.notes && <div><dt className="text-xs text-muted-foreground">{t("siteReports.additional_notes")}</dt><dd>{report.notes}</dd></div>}</dl></details>}
                   <AttachmentPanel projectId={report.projectId} entityType="SITE_REPORT" entityId={report.id} initialCount={report.attachmentCount} />
-                  {/* Forward only: a site report is circulated for awareness,
-                      while its formal review is the separate PM verification
-                      action below — offering "Ask for Opinion" here would blur
-                      the two. */}
                   <CommunicationActions className="mt-2" entityType="SITE_REPORT" entityId={report.id} projectId={report.projectId} intents={["forward"]} />
 
-                  {/* Verification: server-enforced for the assigned Project
-                      Manager only (site_report.verify); this UI merely hides
-                      the action for everyone else — it is not the guard. */}
                   {canVerify && report.reviewStatus === "submitted" && (
                     <div className="mt-3 flex items-center gap-2 rounded-lg border bg-muted/20 p-3">
                       <span className="text-sm font-medium">{t("siteReports.verification_needed")}</span>

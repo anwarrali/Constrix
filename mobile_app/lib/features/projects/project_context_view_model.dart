@@ -13,8 +13,6 @@ class ProjectContextState {
   final List<Project> projects;
   final Project? selected;
   final bool loading;
-  /// The failure itself, not a rendered sentence, so the screen can
-  /// translate it at build time.
   final Object? error;
 }
 

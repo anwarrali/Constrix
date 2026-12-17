@@ -1,23 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The screen that finally makes the five agents reachable, and the five things
- * it has to get right.
- *
- * 1. **Every agent is shown, including ones this person cannot run.** Hiding
- *    them would make the catalogue look different to different people with
- *    nobody able to say why. The permission a run needs is stated on the card.
- * 2. **A run button the caller may not use is disabled.** Not hidden, not
- *    optimistically enabled — the server refuses it either way, and an enabled
- *    button that always fails is worse than a disabled one that explains.
- * 3. **A skip is reported as a skip.** The orchestrator distinguishes "ran",
- *    "skipped" and "failed", and collapsing skips into failures would turn a
- *    normal permission outcome into an apparent bug.
- * 4. **Nothing is faked.** The finding count shown comes from the run response;
- *    the page never invents a result or claims an agent ran when it did not.
- * 5. **The automatic-analysis state comes from the server.** Declaring which
- *    events wake an agent is meaningless without saying whether that is
- *    switched on, and the page must not guess.
- */
 
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,8 +25,6 @@ vi.mock("../../../services/api", () => ({ default: { agents: agentsApi } }));
 const toastFn = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
 vi.mock("react-hot-toast", () => ({ default: toastFn }));
 
-// Interpolation preserved: several assertions are about the numbers a message
-// carries, not merely that some message appeared.
 const translate = (key: string, vars?: Record<string, unknown>) => {
   if (vars && "defaultValue" in vars) return String(vars.defaultValue);
   return vars ? `${key} ${Object.values(vars).join(" ")}` : key;
@@ -257,7 +236,6 @@ describe("running an agent", () => {
     await userEvent.click(screen.getByText(/agents.runAll/).closest("button")!);
 
     await waitFor(() => expect(agentsApi.orchestrate).toHaveBeenCalledWith(PROJECT));
-    // The skip is announced with its reason, not folded into an error toast.
     expect(toastFn).toHaveBeenCalledWith(
       expect.stringContaining("does not hold task.view"),
       expect.anything(),
@@ -290,8 +268,6 @@ describe("the run history", () => {
     ]);
     await openPage();
 
-    // The mocked `t` resolves to the key's defaultValue, which for these badges
-    // is the raw trigger type — the assertion is that the two render distinctly.
     expect(screen.getByText("EVENT")).toBeInTheDocument();
     expect(screen.getByText("MANUAL")).toBeInTheDocument();
   });
@@ -333,7 +309,7 @@ describe("failure to load", () => {
     agentsApi.list.mockRejectedValueOnce(new Error("nope"));
     render(<AgentsPage />);
 
-    const retry = await screen.findByText(/Retry/);
+    const retry = await screen.findByText(/retry/i);
     agentsApi.list.mockResolvedValue(catalogue(FIVE));
     await userEvent.click(retry);
 
@@ -343,10 +319,6 @@ describe("failure to load", () => {
 
 describe("navigation wiring", () => {
   it("resolves the agents module rather than silently falling back", async () => {
-    // `canOpenProjectModule` answers false for any module missing from
-    // MODULE_PERMISSIONS, and `projectModulePath` then quietly substitutes the
-    // fallback — so a sidebar entry for an unregistered module points at the
-    // wrong page with no error anywhere. This caught exactly that.
     const { canOpenProjectModule, projectModulePath } = await import(
       "../../../utils/projectRoutes"
     );
@@ -356,7 +328,6 @@ describe("navigation wiring", () => {
     );
   });
 
-  // QA pass 2026-10-17: the page is granted explicitly, not by task.view.
   it("keeps somebody without agents.view off the agents module", async () => {
     const { canOpenProjectModule } = await import("../../../utils/projectRoutes");
     expect(canOpenProjectModule("agents", (code) => code !== "agents.view")).toBe(false);

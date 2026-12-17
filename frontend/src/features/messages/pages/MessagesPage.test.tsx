@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Sending, and why it is unavailable (QA 2026-10-22).
- *
- * The announcement group list displayed "All Project Members" while its value
- * stayed empty, so Send never enabled — for an authorised project manager as
- * much as anyone. And a project the person may not message on answered 403,
- * which was swallowed into empty recipient lists: a Send button that could
- * never enable, with no reason given.
- */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

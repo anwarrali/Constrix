@@ -58,11 +58,6 @@ def _entity_or_404(
     if not entity or entity_project_id != project_id:
         raise HTTPException(status_code=404, detail="Related project entity not found")
     if related_task and not work_scope.sees_all_tasks(db, current_user, project_id):
-        # Two rules, and they are about what you are doing with the task rather
-        # than which side of a retired triangle you were on:
-        #   * evidence on your own work is yours to add, and locks once the work
-        #     is submitted;
-        #   * review attachments belong to the person reviewing.
         from app.services.consultant_approval_service import can_consultant_review_task
         is_assignee = any(assignee.id == current_user.id for assignee in related_task.assignees)
         reviews_it = has_permission(db, current_user, "task.review", project_id) and (
@@ -125,11 +120,6 @@ def list_attachments(
     if not work_scope.sees_all_tasks(db, current_user, project_id):
         if not project_id:
             raise HTTPException(status_code=400, detail="Select a project to list attachments")
-        # A union, not a branch. The retired code asked which side of the
-        # owner/contractor/consultant triangle the caller was on and applied one
-        # of two filters; somebody who both holds work and reviews other work
-        # could not be expressed. Here each half contributes what it entitles
-        # the caller to see, and the halves are OR-ed.
         assigned_task_ids = db.query(Task.id).filter(
             Task.project_id == project_id,
             Task.assignees.any(User.id == current_user.id),
@@ -140,8 +130,6 @@ def list_attachments(
         review_ids = db.query(TaskReview.id).filter(
             TaskReview.task_id.in_(reviewable_task_ids)
         ).scalar_subquery()
-        # Project-level issues and reports (no task) stay visible to anyone on
-        # the project; task-linked ones follow the task.
         visible_task_ids = or_(
             Attachment.entity_id.in_(assigned_task_ids),
             Attachment.entity_id.in_(reviewable_task_ids),
@@ -187,9 +175,6 @@ async def upload_attachment(
     attachment = Attachment(
         original_filename=file.filename or "file",
         storage_key=storage_key,
-        # Kept as provenance only. Attachments are no longer reachable at a
-        # public path, so this is a record of where the row came from rather
-        # than a location anything resolves.
         file_url=f"private://{storage_key}",
         mime_type=file.content_type or "application/octet-stream",
         file_size_bytes=file_size,
@@ -213,33 +198,12 @@ def download_attachment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Stream one attachment to a caller entitled to read it.
-
-    Every attachment-backed surface arrives here — a task's evidence, a
-    site-report photo, a field-evidence photo, an owner request's file — because
-    all four are `Attachment` rows. One route means one read rule.
-
-    That rule is not written here. `_entity_or_404` is the same function
-    `delete_attachment` already calls, and it carries the task-assignment,
-    review and discipline scoping this module enforces everywhere else; calling
-    it with `for_write=False` asks exactly "may this person see the thing the
-    file is attached to?". Writing a second predicate for downloads is how the
-    download path ends up looser than the list path, which is the bug this
-    endpoint exists to close.
-    """
     attachment = db.get(Attachment, attachment_id)
     if not attachment:
         raise HTTPException(status_code=404, detail="Attachment not found")
     if not user_has_project_access(db, current_user, attachment.project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this attachment")
     if attachment.entity_type == "FIELD_SUBMISSION":
-        # Field evidence is the one attachment kind `ENTITY_MODELS` does not
-        # carry, because evidence is never uploaded through this module — it
-        # arrives via `api/field_submissions.py`. Its read rule already exists
-        # and is the one the photo archive applies, so it is called rather than
-        # restated: an evidence package is visible to its author, to whoever may
-        # review it, to the project's staff, and to an external participant only
-        # once it has been verified.
         submission = db.get(FieldSubmission, attachment.entity_id)
         if not submission or submission.project_id != attachment.project_id:
             raise HTTPException(status_code=404, detail="Related project entity not found")
@@ -280,8 +244,6 @@ def delete_attachment(
         attachment.project_id,
         current_user,
     )
-    # Your own upload, or somebody the office trusted with the project's
-    # setup. Two role names became one configurable capability.
     if attachment.uploaded_by_id != current_user.id and not has_permission(
         db, current_user, "project.edit", attachment.project_id
     ):
@@ -297,8 +259,6 @@ def delete_attachment(
         raise HTTPException(status_code=403, detail="Submitted task evidence cannot be deleted")
     record_audit(db, actor_id=current_user.id, action="attachment_deleted", entity_type=attachment.entity_type.lower(),
                  entity_id=attachment.entity_id, project_id=attachment.project_id, details={"attachment_id": attachment.id})
-    # Rows written since the move live in private storage; older ones still
-    # point into the public tree until the backfill script has run.
     if attachment.file_url.startswith("private://") or private_storage.exists(attachment.storage_key):
         private_storage.delete(attachment.storage_key)
     else:

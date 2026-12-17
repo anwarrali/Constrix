@@ -1,34 +1,3 @@
-"""What voice can do, why it can do it, and who is allowed to.
-
-This is the registry the whole v3 layer turns on. The product rule it encodes
-is one sentence: *anything this person can do through the platform, they can
-ask for in their own words.* That is impossible to hold together with a list of
-phrases — "غيّر الموعد", "أجّل المهمة", "خلي التسليم يوم 15", "move the
-deadline" and "push it a week" are one operation and five hundred sentences —
-so nothing here is keyed on wording. Each entry describes a **capability**: an
-operation the platform already performs, what it needs before it can run, which
-permission governs it, and how a person would ask for it.
-
-Four consumers read this table and none of them keeps its own copy:
-
-  * the **prompt**, which is rendered per speaker and lists only the
-    capabilities that speaker actually holds, with examples of how people ask;
-  * **draft building**, which asks for whatever a capability still needs;
-  * the **permission pre-check**, which declines in words rather than letting
-    an engineer confirm something the backend will refuse a second later;
-  * the **rules engine**, which re-checks everything at execution time anyway.
-
-The registry is deliberately *not* the authority on permission. It mirrors the
-platform's own rules so the assistant can be honest early, and the real check
-always runs again inside the same service the web UI calls. A capability listed
-here can still be refused at execution, and that refusal is the one that counts.
-
-Payload *fields* are not defined here either — they live in
-`app.ai.action_payload_contract`, which the rules engine validates against and
-the prompt renders. This module composes that table with everything else a
-capability needs, so the two can never disagree about what a field is called.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -44,8 +13,6 @@ from app.schemas.voice_analysis import ActionRiskLevel, SuggestedActionType
 from app.services.authorization import has_permission
 from app.services.voice_action_policy import action_risk
 
-#: Categories exist for one reason: to group the rendered capability list so a
-#: speaker's prompt reads as sections rather than as thirty flat lines.
 TASKS = "tasks"
 PROJECTS = "projects"
 ISSUES = "issues"
@@ -56,33 +23,14 @@ REVIEWS = "reviews"
 
 @dataclass(frozen=True)
 class Capability:
-    """One thing the assistant can do, and everything needed to decide about it."""
-
     action: SuggestedActionType
     category: str
-    #: What it does, in words a person would use. Read by the prompt and by the
-    #: confirmation composer, so it must never contain a field name.
     purpose: str
-    #: How people actually ask for it. These are teaching examples for the
-    #: model, not patterns to match — the model generalizes from them, which is
-    #: exactly what a phrase list cannot do.
     examples: tuple[str, ...]
-    #: The catalogue permission that governs this operation. Mandatory: a
-    #: capability without one would be a capability nothing authorizes, which
-    #: is what the retired `roles` set had become.
     permission_code: str
-    #: True when the operation is meaningless without a task.
     needs_task: bool = False
-    #: True when it targets an issue instead of a task.
     needs_issue: bool = False
-    #: Extra gate for capabilities the platform restricts structurally rather
-    #: than by permission code — the site-report draft, which only an assigned
-    #: Site Engineer may create.
     membership_flag: str | None = None
-    #: True for operations the platform reserves for whoever runs *this*
-    #: project. Holding `task.edit` somewhere is not the same as running the
-    #: job the sentence is about, and the retired registry expressed this by
-    #: giving those capabilities to the project-manager role alone.
     requires_project_management: bool = False
 
     @property
@@ -102,9 +50,6 @@ class Capability:
         return self.action in DESTRUCTIVE
 
 
-#: Operations that remove something. They get their own confirmation wording
-#: and they refuse to execute without an explicit acknowledgement, because a
-#: misheard sentence must never be able to delete work.
 DESTRUCTIVE: frozenset[SuggestedActionType] = frozenset({
     SuggestedActionType.DELETE_TASK,
 })
@@ -324,15 +269,6 @@ def capability_for(action: SuggestedActionType | str) -> Capability | None:
 
 
 def _manages_this_project(db: Session, user: User, project_id) -> bool:
-    """Whether this person runs *this* job.
-
-    Some operations — creating work, moving deadlines, reassigning, closing
-    issues — belong to whoever is accountable for the project, not to anybody
-    who happens to hold the permission on some other one. The retired registry
-    expressed this by reserving those capabilities for the project-manager
-    role; expressed as authority rather than as a job title it is: the assigned
-    manager, or somebody who may manage this project's team.
-    """
     project = db.get(Project, project_id)
     if project is None:
         return False
@@ -353,20 +289,6 @@ def _has_membership_flag(db: Session, user: User, project_id, flag: str) -> bool
 def is_available(
     db: Session, *, user: User, project_id, capability: Capability
 ) -> bool:
-    """Whether this person may perform this capability on this project.
-
-    This is now a *use* of the platform's authorization, not a mirror of it.
-    The registry used to carry its own four-name role vocabulary and decide
-    from that, which made Voice a second authorization system — a role could be
-    reconfigured everywhere in the platform and Voice would carry on answering
-    from its own table. Every decision below comes from `has_permission`, the
-    same call the web endpoint makes.
-
-    The operation's own service still checks again when the action executes,
-    and that check is still the one that counts. This runs early so the
-    assistant can decline in a sentence instead of walking somebody through a
-    confirmation card for something that was never going to work.
-    """
     if user.status != UserStatus.ACTIVE:
         return False
     if not user_has_project_access(db, user, project_id):
@@ -388,7 +310,6 @@ def is_available(
 
 
 def available_capabilities(db: Session, *, user: User, project_id) -> list[Capability]:
-    """Everything this person may ask for on this project, in registry order."""
     return [
         capability for capability in CAPABILITIES
         if is_available(db, user=user, project_id=project_id, capability=capability)
@@ -396,12 +317,6 @@ def available_capabilities(db: Session, *, user: User, project_id) -> list[Capab
 
 
 def render_catalogue(capabilities: list[Capability]) -> str:
-    """The capability list as the model sees it.
-
-    Rendered per speaker rather than baked into the prompt, which is what makes
-    the assistant's offer honest: a worker is never shown how to ask for a task
-    to be deleted, so it never proposes one and never has to refuse one.
-    """
     if not capabilities:
         return "This speaker currently has no executable capabilities. Answer questions only."
     lines = ["CAPABILITIES YOU MAY PROPOSE FOR THIS SPEAKER (nothing else is executable):"]

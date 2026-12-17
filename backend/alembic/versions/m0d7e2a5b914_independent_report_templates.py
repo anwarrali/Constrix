@@ -1,10 +1,3 @@
-"""allow project-scoped templates for independent projects
-
-Revision ID: m0d7e2a5b914
-Revises: l9c6d1f4a803
-Create Date: 2026-11-14
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

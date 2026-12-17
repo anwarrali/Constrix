@@ -1,15 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:construction_field/models/voice_draft.dart';
 
-/// What the voice screen is allowed to show, and when.
-///
-/// Three rules, each one a thing the screen used to get wrong:
-///
-///  * The reply is shown in the language it was *spoken* in, not the language
-///    the app happens to be set to.
-///  * A half-specified proposal is never offered for review. "Task: unknown,
-///    Progress: 50%" is not something a person can confirm.
-///  * A question is asked once, in one language, rather than stacked in two.
 void main() {
   Map<String, dynamic> analysisJson({
     Map<String, dynamic>? answer,
@@ -50,7 +41,6 @@ void main() {
         'textEn': 'The project is at 45% overall.',
         'textAr': 'المشروع منجز بنسبة 45% إجمالاً.',
       });
-      // Even in an English interface: the question was asked in Arabic.
       expect(answer.textFor('en'), 'المشروع منجز حوالي 45% لهلأ.');
       expect(answer.hasText, isTrue);
     });
@@ -92,11 +82,6 @@ void main() {
   });
 
   group('nothing a person says is met with an empty screen', () {
-    // The reported bug: the assistant asks "ما فهمت قصدك", the engineer
-    // answers, and the screen goes blank. The command comes back still in
-    // NEEDS_CLARIFICATION, its only clarification now answered — so the
-    // question card is gone — while the answer card was gated on that same
-    // status and stayed hidden.
     test('an answered clarification no longer hides the reply', () {
       final analysis = VoiceAnalysis.fromJson(
         analysisJson(
@@ -105,8 +90,6 @@ void main() {
             'text': 'تمام، فهمت إن المواد الكهربائية تأخرت. بأي مهمة؟',
             'language': 'ar',
           },
-          // Every clarification answered: the parser keeps only unanswered
-          // ones, so this arrives empty.
           status: 'NEEDS_CLARIFICATION',
         ),
       );
@@ -138,7 +121,6 @@ void main() {
       expect(analysis.isAsking, isFalse);
       expect(analysis.answered, isFalse);
       expect(analysis.hasCompleteProposal, isFalse);
-      // The screen shows its last-resort line rather than nothing at all.
       expect(analysis.hasNothingToShow, isTrue);
     });
 

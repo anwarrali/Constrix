@@ -1,23 +1,3 @@
-"""Every granted permission performs its operation; every revoked one stops it (2026-10-23).
-
-Two reports started this pass:
-
-* **Add Task.** Rana was granted `task.create`; the button appeared and the
-  request failed with "Only the assigned Project Manager can create project
-  tasks". The task endpoints asked whether the caller *was*
-  `project.project_manager_id`, with the permission as a second gate at most,
-  so no grant to anybody else could ever take effect. The same identity test
-  guarded editing, assigning, deleting, reordering, dependencies, review, the
-  IFC-suggestion and insight task paths, and editing other people's issues.
-* **Delete Project.** `DELETE /projects/{id}` existed behind `project.delete`
-  and nothing in the web client called it. It also left no audit record.
-
-Each case drives the API as the person concerned, on the shared `site`
-fixture (an office, a project, its assigned manager, engineers Rana = civil
-and Omar = bim, a contractor). Projects created for deletion are disposable
-and made here; nothing touches data outside the fixture.
-"""
-
 from __future__ import annotations
 
 import json
@@ -70,8 +50,6 @@ def _task_count(db, project_id) -> int:
     return db.query(Task).filter(Task.project_id == project_id).count()
 
 
-
-
 def test_rana_granted_task_create_creates_a_task_and_loses_it_on_revoke(client, db, site, office_admin):
     admin, _ = office_admin
     rana = site["civil"]
@@ -92,7 +70,7 @@ def test_rana_granted_task_create_creates_a_task_and_loses_it_on_revoke(client, 
     _override(client, admin, rana, "task.create", None)
     refused = _create(client, _auth(client, rana), project_id, name="After revoke")
     assert refused.status_code == 403
-    assert _task_count(db, project_id) == before + 1  # the refusal wrote nothing
+    assert _task_count(db, project_id) == before + 1
 
 
 def test_a_task_create_grant_does_not_reach_a_project_the_person_is_not_on(client, db, site, office_admin):
@@ -128,7 +106,6 @@ def test_a_person_grant_of_task_create_leaves_the_colleague_unchanged(client, si
 
 
 def test_denying_task_create_to_the_assigned_manager_stops_them(client, db, site, office_admin):
-    """The assigned manager no longer bypasses the permission by being assigned."""
     admin, _ = office_admin
     manager, project_id = site["manager"], site["project"].id
     assert _create(client, _auth(client, manager), project_id).status_code == 200
@@ -138,8 +115,6 @@ def test_denying_task_create_to_the_assigned_manager_stops_them(client, db, site
     assert _create(client, _auth(client, manager), project_id).status_code == 200
 
 
-
-
 def test_task_edit_granted_to_an_engineer_edits_and_deletes(client, db, site, office_admin):
     admin, _ = office_admin
     rana, project_id = site["civil"], site["project"].id
@@ -147,7 +122,7 @@ def test_task_edit_granted_to_an_engineer_edits_and_deletes(client, db, site, of
     assert client.put(f"{API}/tasks/{task_id}", headers=_auth(client, rana),
                       json={"name": "Renamed"}).status_code == 403
 
-    _override(client, admin, rana, "task.view_all", True)  # to see a task not assigned to her
+    _override(client, admin, rana, "task.view_all", True)
     _override(client, admin, rana, "task.edit", True)
     renamed = client.put(f"{API}/tasks/{task_id}", headers=_auth(client, rana), json={"name": "Renamed"})
     assert renamed.status_code == 200, renamed.text
@@ -215,11 +190,8 @@ def test_issue_resolve_lets_an_engineer_manage_somebody_elses_issue(client, db, 
     assert db.get(Issue, issue.id).title == "Edited"
 
 
-
-
 @pytest.fixture()
 def disposable_project(db, site):
-    """A throwaway project with one task, Rana on its team."""
     project = Project(name=f"Disposable {uuid.uuid4().hex[:6]}", status=ProjectStatus.ACTIVE,
                       company_id=site["office"].id, project_manager_id=site["manager"].id)
     db.add(project)
@@ -245,7 +217,7 @@ def _listed(client, user, project_id):
 
 
 def test_without_project_delete_nobody_can_delete_and_nothing_changes(client, db, site, disposable_project):
-    for person in (site["civil"], site["manager"]):  # the Project Manager role does not hold it
+    for person in (site["civil"], site["manager"]):
         assert _listed(client, person, disposable_project.id)["canDelete"] is False
         assert client.get(f"{API}/projects/{disposable_project.id}/deletion-impact",
                           headers=_auth(client, person)).status_code == 403
@@ -263,7 +235,7 @@ def test_rana_granted_project_delete_on_one_project_deletes_it(client, db, site,
     _override(client, admin, rana, "project.delete", True, doomed_id)
 
     assert _listed(client, rana, doomed_id)["canDelete"] is True
-    assert _listed(client, rana, other_id)["canDelete"] is False  # per project
+    assert _listed(client, rana, other_id)["canDelete"] is False
 
     impact = client.get(f"{API}/projects/{doomed_id}/deletion-impact", headers=_auth(client, rana))
     assert impact.status_code == 200, impact.text
@@ -273,7 +245,7 @@ def test_rana_granted_project_delete_on_one_project_deletes_it(client, db, site,
     assert gone.status_code == 200, gone.text
     db.expire_all()
     assert db.get(Project, doomed_id) is None
-    assert db.get(Project, other_id) is not None  # nothing else went with it
+    assert db.get(Project, other_id) is not None
     assert db.get(User, rana_id) is not None
     audit = db.query(AuditLog).filter(AuditLog.action == "project_deleted",
                                       AuditLog.entity_id == doomed_id).one()
@@ -294,9 +266,6 @@ def test_the_office_director_role_deletes_by_default(client, db, site, disposabl
         db.query(AuditLog).filter(AuditLog.actor_id == director.id).delete(synchronize_session=False)
         db.query(User).filter(User.id == director.id).delete(synchronize_session=False)
         db.commit()
-
-
-# --- document.share_external: the share now exists ----------------------------------
 
 
 def test_sharing_a_document_with_a_party_opens_it_to_that_party_only(client, db, site, office_admin):
@@ -322,7 +291,6 @@ def test_sharing_a_document_with_a_party_opens_it_to_that_party_only(client, db,
     shares = f"{API}/documents/{doc.id}/party-shares"
     try:
         assert client.get(f"{API}/documents/{doc.id}", headers=_auth(client, builder)).status_code == 403
-        # Not for an engineer: the role does not hold `document.share_external`.
         assert client.post(shares, headers=_auth(client, site["civil"]),
                            json={"partyId": str(party.id)}).status_code == 403
 
@@ -372,8 +340,6 @@ def test_a_party_from_another_project_cannot_be_shared_with(client, db, site):
         db.commit()
 
 
-
-
 def test_the_catalogue_names_prerequisites(client, office_admin):
     admin, _ = office_admin
     rows = {row["code"]: row for row in client.get(f"{API}/access-control/permissions",
@@ -384,12 +350,6 @@ def test_the_catalogue_names_prerequisites(client, office_admin):
     from app.core.permission_catalogue import BY_CODE, PREREQUISITES
     assert set(PREREQUISITES) <= set(BY_CODE)
 
-
-# For each code: the endpoint whose answer it decides, called as engineer Rana.
-# If her role grants the code there, a person-level deny must close the
-# endpoint at the next request and removing the deny must reopen it; if her
-# role does not, a grant must open it and removing the grant must close it.
-# `{project}` is a project she is on; `{elsewhere}` one she is not.
 
 READ_MATRIX = [
     ("task.view", "/tasks/project/{project}", True),
@@ -455,12 +415,6 @@ def test_each_permission_opens_and_closes_its_endpoint(client, db, site, office_
         assert status() == 403
 
 
-# --- The write side: each permission performs its operation, and only with it ----------
-# Same shape as the read matrix, for operations that create something. Every
-# call creates a uniquely named row inside the fixture's project or office, so
-# a success is a real write, and every row goes with the fixture.
-
-
 def _unique() -> str:
     return uuid.uuid4().hex[:8]
 
@@ -521,7 +475,6 @@ def test_each_permission_performs_its_write_and_only_with_it(client, db, site, o
 
 
 def test_a_site_visit_clash_is_a_409_with_readable_times(client, site):
-    """Double-booking answered 500: the conflict detail carried raw datetimes."""
     body = {"projectId": str(site["project"].id), "title": "First visit", "visitType": "INSPECTION",
             "scheduledStart": "2031-04-01T08:00:00Z", "scheduledEnd": "2031-04-01T10:00:00Z"}
     headers = _auth(client, site["civil"])
@@ -538,17 +491,16 @@ def test_cost_validation_review_decides_who_sees_the_budget(client, db, site, of
     project.budget_total = 1_250_000
     db.commit()
     budget = lambda: client.get(f"{API}/projects/{project.id}", headers=_auth(client, rana)).json()["budgetTotal"]  # noqa: E731
-    assert budget() == 1_250_000  # the Engineer role holds it
+    assert budget() == 1_250_000
     _override(client, admin, rana, "cost_validation.review", False, project.id)
     assert budget() is None
     db.expire_all()
-    assert db.get(Project, project.id).budget_total == 1_250_000  # hidden, never written
+    assert db.get(Project, project.id).budget_total == 1_250_000
     _override(client, admin, rana, "cost_validation.review", None, project.id)
     assert budget() == 1_250_000
 
 
 def test_project_view_all_disciplines_widens_the_discipline_narrowing(client, db, site, office_admin):
-    """Without it, task-linked records outside the person's disciplines are left out."""
     from app.models.issue import Issue
     from app.models.rbac import ProjectMemberDiscipline
 
@@ -566,7 +518,7 @@ def test_project_view_all_disciplines_widens_the_discipline_narrowing(client, db
     visible = lambda: {row["id"] for row in client.get(  # noqa: E731
         f"{API}/issues/project/{project_id}", headers=_auth(client, rana)).json()}
     try:
-        assert str(issue.id) in visible()  # the Engineer role holds it
+        assert str(issue.id) in visible()
         _override(client, admin, rana, "project.view_all_disciplines", False, project_id)
         assert str(issue.id) not in visible()
         _override(client, admin, rana, "project.view_all_disciplines", None, project_id)

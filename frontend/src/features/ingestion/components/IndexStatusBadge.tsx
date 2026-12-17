@@ -2,16 +2,6 @@ import { Badge } from "../../../components/ui/Badge";
 import { useTranslation } from "react-i18next";
 import type { IndexStatus } from "../../../types/ingestion";
 
-/**
- * Whether a file's text is searchable, beside where its processing is.
- *
- * Shows only what the server reports. `NOT_INDEXED` renders nothing: most of
- * those files will never be indexed — a drawing, an image, a model has no text
- * — and a "not indexed" label on every one of them would read as a problem.
- * The failure carries the server's reason as its tooltip, the same way the
- * processing badge does.
- */
-
 const VARIANTS: Record<Exclude<IndexStatus, "NOT_INDEXED">, "success" | "danger" | "info"> = {
   INDEXING: "info",
   READY: "success",

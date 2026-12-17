@@ -63,7 +63,10 @@
     "reload": "إعادة التحميل",
     "account": "الحساب",
     "enable": "تفعيل",
-    "disable": "تعطيل"
+    "disable": "تعطيل",
+    "teamMember": "عضو في الفريق",
+    "saveChanges": "حفظ التغييرات",
+    "noData": "لا توجد بيانات"
   },
   "empty": {
     "noData": "لا توجد بيانات للعرض",
@@ -160,7 +163,8 @@
     "breadcrumb": "مسار الصفحة",
     "userMenu": "قائمة الحساب",
     "skipToContent": "الانتقال إلى المحتوى",
-    "milestones": "المراحل الرئيسية"
+    "milestones": "المراحل الرئيسية",
+    "costClaims": "مطالبات التكلفة"
   },
   "roles": {
     "admin": "مدير النظام",
@@ -247,7 +251,8 @@
       "under_review": "قيد المراجعة",
       "rework_required": "تتطلب إعادة عمل",
       "done": "مكتملة",
-      "blocked": "متوقفة"
+      "blocked": "متوقفة",
+      "cancelled": "ملغاة"
     },
     "priority": {
       "low": "منخفضة",
@@ -548,7 +553,12 @@
       "OPEN": "جديدة / مفتوحة",
       "ACKNOWLEDGED": "تم الإقرار بها / قيد المراجعة",
       "RESOLVED": "مغلقة",
-      "FALSE_POSITIVE": "مستبعدة"
+      "FALSE_POSITIVE": "مستبعدة",
+      "NEW": "جديدة",
+      "OUTDATED": "متجاوزة",
+      "DISMISSED": "مستبعدة",
+      "ACTIONED": "تم اتخاذ إجراء",
+      "UNDER_REVIEW": "قيد المراجعة"
     },
     "severity": {
       "CRITICAL": "حرجة",
@@ -561,7 +571,105 @@
     },
     "refreshSucceeded": "تم تحديث تحليل الذكاء الاصطناعي المُهيكل للمشروع",
     "showInformational": "إظهار الملاحظات المعلوماتية",
-    "reasonedBadge": "تحليل بالذكاء الاصطناعي"
+    "reasonedBadge": "تحليل بالذكاء الاصطناعي",
+    "evidenceField": {
+      "discipline": "التخصص",
+      "findingType": "نوع الملاحظة",
+      "findingId": "الملاحظة",
+      "geometryEvidence": "أدلة النموذج",
+      "requiresConfirmation": "يحتاج قرارًا",
+      "certainty": "نوع الادعاء",
+      "agent": "رصده",
+      "claims": "المصادر والاقتباسات",
+      "expectedIfcClasses": "أصناف IFC المتوقعة",
+      "modelElementTypes": "أنواع العناصر في النموذج",
+      "uncoveredCount": "غير مغطاة",
+      "modeledCount": "ممثَّلة في النموذج",
+      "taskLinkedCount": "مرتبطة بمهام",
+      "matchedTaskCount": "مهام مطابقة",
+      "matchedTasks": "مهام مطابقة",
+      "storey": "الطابق",
+      "grouping": "التجميع حسب",
+      "elementCount": "العناصر",
+      "taskIds": "المهام",
+      "taskCount": "المهام",
+      "modeledElementCount": "العناصر الممثَّلة",
+      "candidateCount": "المرشحات",
+      "matchedTerms": "المصطلحات المطابقة",
+      "projectType": "نوع المشروع",
+      "ifcAssetType": "نوع الأصل في IFC",
+      "ifcDisciplines": "تخصصات IFC",
+      "linkedTaskCount": "المهام المرتبطة",
+      "linkedEvidenceCount": "الأدلة المرتبطة",
+      "overall": "الإجمالي",
+      "components": "المكونات",
+      "ifcNameScores": "تشابه الأسماء في IFC",
+      "issueCount": "المشكلات",
+      "linkedIssueCount": "المشكلات المرتبطة",
+      "platformProjectName": "اسم المشروع في المنصة",
+      "weights": "الأوزان",
+      "taskDisciplines": "تخصصات المهام",
+      "elementIds": "العناصر",
+      "claim": "الادعاء",
+      "duplicateTags": "وسوم مكررة",
+      "whyItMatters": "سبب الأهمية",
+      "affectedElementCount": "العناصر المتأثرة",
+      "rule": "القاعدة",
+      "recommendedAction": "الإجراء المقترح",
+      "taskId": "المهمة",
+      "matchedTerm": "المصطلح المطابق",
+      "quote": "الاقتباس",
+      "page": "الصفحة",
+      "status": "الحالة",
+      "progressPercentage": "التقدم",
+      "plannedEndDate": "الانتهاء المخطط",
+      "plannedStartDate": "البداية المخططة",
+      "reported": "المذكور",
+      "recorded": "المسجَّل",
+      "ageDays": "العمر (أيام)",
+      "sourceDiscipline": "تخصص المصدر",
+      "scheduleImpactDays": "الأثر على الجدول (أيام)",
+      "costImpact": "الأثر على التكلفة",
+      "affectedDisciplines": "التخصصات المتأثرة",
+      "emptyFields": "الحقول الفارغة",
+      "delays": "التأخيرات",
+      "phrase": "العبارة",
+      "indexStatus": "حالة الفهرسة",
+      "filedAs": "مصنف كـ",
+      "detectedAs": "مكتشف كـ",
+      "format": "الصيغة",
+      "snippet": "مقتطف",
+      "severity": "الخطورة",
+      "sourceEngine": "المصدر",
+      "ref": "المرجع",
+      "chunkId": "المقطع",
+      "reportDate": "تاريخ التقرير"
+    },
+    "certainty": {
+      "FACT": "حقيقة",
+      "DETECTED": "مرصود",
+      "INFERRED": "مستنتج",
+      "RECOMMENDATION": "توصية",
+      "UNCERTAIN": "تعذّر التقييم"
+    },
+    "sourceType": {
+      "ISSUE": "مشكلة",
+      "SITE_REPORT": "تقرير موقع",
+      "TASK": "مهمة",
+      "DOCUMENT": "مستند",
+      "INGESTED_FILE": "ملف",
+      "IFC_MODEL_VERSION": "نسخة النموذج",
+      "IFC_VERSION": "نسخة النموذج",
+      "DESIGN_CHANGE": "تغيير تصميم",
+      "AI_INSIGHT": "ملاحظة ذكاء اصطناعي",
+      "FIELD_SUBMISSION": "دليل ميداني",
+      "PROJECT_RECORD": "سجل المشروع"
+    },
+    "sourceState": {
+      "OFFICIAL_PROJECT_INFORMATION": "معلومات المشروع الرسمية",
+      "RAW": "سجل خام",
+      "HUMAN_VERIFIED": "تحقق منه شخص"
+    }
   },
   "owner": {
     "dashboard": "لوحة تحكم المالك",
@@ -605,7 +713,19 @@
     "noIssues": "لا توجد ملاحظات نشطة.",
     "noAssignedProjects": "لا توجد مشاريع مُسندة إليك",
     "noAssignedProjectsHint": "يجب أن يقوم مدير النظام بإسنادك إلى مشروع قبل إتاحة البيانات التنفيذية.",
-    "daysDelayed": "{{count}} يومًا"
+    "daysDelayed": "{{count}} يومًا",
+    "health": {
+      "on_track": "ضمن المسار",
+      "at_risk": "معرض للخطر",
+      "delayed": "متأخر"
+    },
+    "firstVisit_one": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة خلال اليوم الأخير.",
+    "firstVisit_other": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة خلال آخر {{count}} يوم.",
+    "projectSite": "موقع المشروع",
+    "firstVisit_zero": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة.",
+    "firstVisit_two": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة خلال اليومين الأخيرين.",
+    "firstVisit_few": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة خلال آخر {{count}} أيام.",
+    "firstVisit_many": "أول زيارة مسجلة — تُعرض معلومات المشروع الموثقة والمعتمدة خلال آخر {{count}} يومًا."
   },
   "errors": {
     "generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى.",
@@ -939,7 +1059,13 @@
       "eyebrow": "BIM / IFC",
       "title": "النموذج لا يكون مفيدًا إلا عند مقارنته بالمشروع الحقيقي",
       "description": "رفع ملف IFC يعطيك عدد العناصر. أما مقارنته بمهامك وجدولك وتخصصاتك ومشكلاتك فتخبرك ما إذا كان النموذج مطابقًا للعمل.",
-      "inputs": ["نموذج IFC", "المهام", "الجدول الزمني", "التقدّم", "المشكلات"],
+      "inputs": [
+        "نموذج IFC",
+        "المهام",
+        "الجدول الزمني",
+        "التقدّم",
+        "المشكلات"
+      ],
       "exampleFinding": "مثال على ملاحظة",
       "findingStrong": "توجد ٤ مهام تمديدات كهربائية، لكن ملف IFC هذا لا يحتوي على أي عناصر كهربائية.",
       "findingRest": "النسخة المرفوعة لا تتضمن أيًّا من أصناف IFC المميزة لهذا التخصص (IfcCableCarrierSegment، IfcLightFixture، IfcOutlet، IfcSwitchingDevice).",
@@ -1044,7 +1170,12 @@
         "الاعتماد أو الرفض",
         "التحكم ببوابات الاعتماد الفني"
       ],
-      "middle": ["التنفيذ", "المراجعة", "الاعتماد", "النشاط التالي"],
+      "middle": [
+        "التنفيذ",
+        "المراجعة",
+        "الاعتماد",
+        "النشاط التالي"
+      ],
       "loop": [
         "المقاول يقدّم",
         "الاستشاري يقرّر",
@@ -1066,7 +1197,11 @@
       ],
       "milestoneProgress": "تقدّم المراحل",
       "recentReports": "أحدث تقارير الموقع",
-      "reports": ["فحص الأساسات", "تأخر توريد الحديد", "تسليح الأعمدة"]
+      "reports": [
+        "فحص الأساسات",
+        "تأخر توريد الحديد",
+        "تسليح الأعمدة"
+      ]
     },
     "views": {
       "eyebrow": "نظام واحد، عروض مختلفة",
@@ -1090,7 +1225,11 @@
         "أعمدة الطابق الأرضي",
         "التمديدات الكهربائية الأولية"
       ],
-      "activityStatuses": ["معتمد", "قيد التنفيذ", "متوقف"],
+      "activityStatuses": [
+        "معتمد",
+        "قيد التنفيذ",
+        "متوقف"
+      ],
       "selectedActivity": "النشاط المحدد",
       "blockedBecause": "متوقف بسبب",
       "blockedReason": "بانتظار اعتماد أعمدة الطابق الأرضي",
@@ -1312,7 +1451,10 @@
       "role_permission": "صلاحية الدور",
       "user_permission": "صلاحية الشخص",
       "voice_analysis": "أمر صوتي",
-      "attachment": "مرفق"
+      "attachment": "مرفق",
+      "otp_challenge": "رمز تحقق",
+      "role": "دور",
+      "step_up": "تحقق الإجراء الحساس"
     },
     "action": {
       "issue_created_from_ai_insight": "أُنشئت مشكلة من رؤية ذكاء اصطناعي",
@@ -1372,7 +1514,88 @@
       "voice_command_executed": "تم تنفيذ الأمر الصوتي",
       "voice_draft_edited": "تم تعديل المسودة الصوتية",
       "voice_interpretation_completed": "اكتمل تفسير الأمر الصوتي",
-      "voice_transcription_completed": "اكتمل تفريغ التسجيل الصوتي"
+      "voice_transcription_completed": "اكتمل تفريغ التسجيل الصوتي",
+      "ai_action_reverted": "تم التراجع عن إجراء ذكاء اصطناعي",
+      "ai_voice_actions_confirmed": "تم تأكيد الإجراءات الصوتية",
+      "ai_voice_analysis_created": "تم إنشاء تحليل صوتي",
+      "attachment_deleted": "تم حذف مرفق",
+      "blocker_reported": "تم الإبلاغ عن عائق",
+      "bootstrap_password_recovery": "تم استرداد كلمة مرور المدير",
+      "clarification_requested": "تم طلب استيضاح",
+      "clarification_responded": "تم الرد على الاستيضاح",
+      "created_from_ifc_suggestion": "أُنشئ من اقتراح النموذج",
+      "deleted": "تم الحذف",
+      "dependency_added": "تمت إضافة اعتمادية",
+      "dependency_removed": "تمت إزالة اعتمادية",
+      "discipline_acknowledged": "تم إقرار التخصص",
+      "document_deleted": "تم حذف مستند",
+      "document_shared_with_party": "تمت مشاركة مستند مع طرف",
+      "document_unshared_with_party": "تم إلغاء مشاركة مستند",
+      "document_uploaded": "تم رفع مستند",
+      "domain_event_delivery_retried": "أُعيدت محاولة تسليم حدث",
+      "draft_created": "تم إنشاء مسودة",
+      "entity_shared": "تمت مشاركة سجل",
+      "evidence_photo_categories_updated": "تم تحديث فئات صور الأدلة",
+      "execution_completed": "اكتمل التنفيذ",
+      "field_submission_verified_and_update_applied": "تم التحقق من الدليل الميداني وتطبيقه",
+      "file_downloaded": "تم تنزيل ملف",
+      "file_ingested": "تمت معالجة ملف",
+      "file_reprocessed": "أُعيدت معالجة ملف",
+      "ifc_finding_issue_created": "أُنشئت مشكلة من ملاحظة النموذج",
+      "ifc_finding_reviewed": "تمت مراجعة ملاحظة النموذج",
+      "ifc_impact_reviewed": "تمت مراجعة أثر النموذج",
+      "ifc_link_created": "تم إنشاء رابط بالنموذج",
+      "ifc_link_deleted": "تمت إزالة رابط بالنموذج",
+      "ifc_model_archived": "تمت أرشفة النموذج",
+      "ifc_model_updated": "تم تحديث النموذج",
+      "ifc_version_activated": "تم تفعيل نسخة النموذج",
+      "ifc_version_baselined": "تم اعتماد نسخة النموذج كأساس",
+      "ifc_version_downloaded": "تم تنزيل نسخة النموذج",
+      "ifc_version_updated": "تم تحديث نسخة النموذج",
+      "mcp_token_created": "تم إنشاء رمز وصول MCP",
+      "mcp_token_revoked": "تم إبطال رمز وصول MCP",
+      "mcp_tool_proposed": "تم اقتراح إجراء عبر MCP",
+      "password_changed": "تم تغيير كلمة المرور",
+      "photo_category_created": "تم إنشاء فئة صور",
+      "project_announcement_created": "تم إرسال إعلان للمشروع",
+      "project_deleted": "تم حذف المشروع",
+      "project_member_transferred_in": "تم نقل عضو إلى المشروع",
+      "project_member_transferred_out": "تم نقل عضو من المشروع",
+      "project_party_added": "تمت إضافة طرف",
+      "project_party_removed": "تمت إزالة طرف",
+      "rag_project_reindex_requested": "تم طلب إعادة فهرسة المستندات",
+      "reminders_dispatched": "تم إرسال التذكيرات",
+      "resubmitted_for_review": "أُعيد الإرسال للمراجعة",
+      "review_reassigned_after_configuration_change": "أُعيد إسناد المراجعة بعد تغيير الإعدادات",
+      "rework_started": "بدأت إعادة العمل",
+      "role_created": "تم إنشاء دور",
+      "role_deleted": "تم حذف دور",
+      "role_permissions_changed": "تم تغيير صلاحيات الدور",
+      "role_updated": "تم تحديث الدور",
+      "site_report_docx_template_version_created": "تم تحديث قالب تقرير Word",
+      "site_report_template_version_created": "تم تحديث قالب تقرير الموقع",
+      "site_report_verified": "تم التحقق من تقرير الموقع",
+      "staging_demo_seed_created": "تم إنشاء بيانات تجريبية",
+      "step_up_action_authorized": "تم تفويض إجراء حساس",
+      "step_up_bypassed_development": "تم تجاوز التحقق (بيئة التطوير)",
+      "step_up_challenge_created": "تم إرسال رمز تحقق",
+      "step_up_challenge_expired": "انتهت صلاحية رمز التحقق",
+      "step_up_challenge_locked": "تم قفل التحقق",
+      "step_up_required_denied": "رُفض إجراء حساس دون تحقق",
+      "step_up_send_rate_limited": "طلبات رموز تحقق كثيرة جدًا",
+      "step_up_verification_failed": "فشل التحقق",
+      "step_up_verification_succeeded": "نجح التحقق",
+      "submitted": "تم الإرسال",
+      "task_resumed": "تم استئناف المهمة",
+      "user_role_assigned": "تم إسناد دور للمستخدم",
+      "voice_command_cancelled": "تم إلغاء الأمر الصوتي",
+      "voice_evidence_uploaded": "تم رفع دليل صوتي",
+      "voice_issue_updated": "تم تحديث مشكلة بالصوت",
+      "voice_json_simulation_submitted": "تم إرسال محاكاة صوتية",
+      "voice_site_report_draft_created": "تم إنشاء مسودة تقرير موقع بالصوت",
+      "voice_task_updated": "تم تحديث مهمة بالصوت",
+      "voice_update_saved": "تم حفظ التحديث الصوتي",
+      "work_update_added": "تمت إضافة تحديث عمل"
     }
   },
   "discipline": {
@@ -1486,7 +1709,8 @@
       "blocked_project_access": "محجوبة: ليس ضمن فريق هذا المشروع",
       "account_inactive": "محجوبة: الحساب غير نشط",
       "not_granted": "لا يمنحها دوره"
-    }
+    },
+    "scopeNote": "يسري فقط على المشاريع التي يستطيع الشخص فتحها."
   },
   "aiInsight": {
     "DISCIPLINE_NOT_IN_IFC": {
@@ -1517,7 +1741,8 @@
       "tasks": "المهام",
       "suggested_task": "مهمة مقترحة",
       "revision": "مراجعة النموذج",
-      "design_conflict": "تعارض تصميمي"
+      "design_conflict": "تعارض تصميمي",
+      "agent_finding": "ملاحظة وكيل"
     },
     "IFC_PROJECT_IDENTITY_MISSING": {
       "title": "بيانات هوية مشروع ملف IFC مفقودة",
@@ -1536,6 +1761,198 @@
       "description": "تغيّرت أعداد الطوابق أو الفراغات أو العناصر بما يتجاوز عتبات الانحراف الحتمية بين المراجعات.",
       "reason": "تمت مقارنة التسلسل الهرمي المُستخرَج حديثًا بالنسخة السابقة المُعالجة.",
       "recommendedAction": "راجع مقارنة المراجعتين والتغييرات التصميمية المعتمدة قبل تفعيل هذا النموذج."
+    },
+    "AGENT_SITE_REPORTS_UNAVAILABLE": {
+      "title": "تعذّرت قراءة تقارير الموقع",
+      "description": "لا توجد تقارير موقع متاحة لك في هذا المشروع، لذا لا يمكن تقييم ظروف الموقع.",
+      "reason": "لا توجد تقارير موقع متاحة لك في هذا المشروع، لذا لا يمكن تقييم ظروف الموقع.",
+      "recommendedAction": "أرسل تقرير موقع، أو تحقق من أن دورك يسمح بقراءتها."
+    },
+    "AGENT_SITE_REPORTS_MISSING_CONTENT": {
+      "title": "تقارير موقع بلا تفاصيل عمل: {{count}}",
+      "description": "{{count}} من أحدث {{total}} تقريرًا لا تحتوي ملخصًا ولا أعمالًا منجزة أو جارية ولا تأخيرات أو مشكلات.",
+      "reason": "التقرير الذي لا يحتوي أيًّا من هذه الحقول لا يمكنه دعم التحقق من التقدم، ويترك اليوم دون توثيق.",
+      "recommendedAction": "اطلب من كاتبي التقارير استكمال الأقسام الناقصة."
+    },
+    "AGENT_SITE_REPORTED_DELAYS": {
+      "title": "تقارير موقع تذكر تأخيرًا: {{count}}",
+      "description": "تذكر هذه التقارير تأخيرًا؛ أثره على الجدول لم يُتحقق منه بشكل مستقل.",
+      "reason": "رُصدت ادعاءات نصية، لا تأخير محسوب على موعد إنجاز المشروع.",
+      "recommendedAction": "راجع التأخيرات المذكورة مقابل الجدول الزمني."
+    },
+    "AGENT_SITE_POTENTIAL_DELAYS": {
+      "title": "تقارير تصف تأخيرًا محتملًا لا أثرًا مؤكدًا على الجدول",
+      "description": "الأثر المشروط أو المستقبلي الوارد في النص يحتاج إلى تحقق.",
+      "reason": "الأثر النصي المحتمل منفصل عن تواريخ المهام المؤكدة أو العواقب المحسوبة.",
+      "recommendedAction": "اطلب من المهندس التأكد مما إذا كان العمل متأخرًا فعلًا."
+    },
+    "AGENT_SITE_RECURRING_ISSUE": {
+      "title": "الصياغة نفسها لمشكلة تتكرر في {{count}} تقارير",
+      "description": "{{count}} تقارير منفصلة تذكر «{{phrase}}».",
+      "reason": "التكرار عبر تقارير منفصلة يشير إلى حالة لم تُحل وليس حوادث متفرقة. هذا استنتاج من الصياغة، فقد تصف التقارير أسبابًا مختلفة.",
+      "recommendedAction": "تحقق مما إذا كانت هذه مشكلة واحدة لم تُحل."
+    },
+    "AGENT_SITE_PROGRESS_CONFLICT": {
+      "title": "التقدم المذكور في التقرير يتجاوز تقدم المهمة «{{task}}»",
+      "description": "يذكر تقرير الموقع {{reported}}% بينما تسجل المهمة {{recorded}}%.",
+      "reason": "سجلّان للعمل نفسه يختلفان بأكثر من 25 نقطة مئوية.",
+      "recommendedAction": "وفّق بين التقرير والمهمة قبل الاعتماد على أي منهما."
+    },
+    "AGENT_NO_DOCUMENTS": {
+      "title": "لا توجد مستندات قابلة للقراءة",
+      "description": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "reason": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "recommendedAction": "ارفع مستندات المشروع، أو تحقق من صلاحية وصولك إليها."
+    },
+    "AGENT_NO_AUTHORIZED_DOCUMENTS": {
+      "title": "لا توجد مستندات قابلة للقراءة",
+      "description": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "reason": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "recommendedAction": "ارفع مستندات المشروع، أو تحقق من صلاحية وصولك إليها."
+    },
+    "AGENT_DOCUMENTS_UNAVAILABLE": {
+      "title": "لا توجد مستندات قابلة للقراءة",
+      "description": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "reason": "لا توجد مستندات في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم الاتساق.",
+      "recommendedAction": "ارفع مستندات المشروع، أو تحقق من صلاحية وصولك إليها."
+    },
+    "AGENT_DOCUMENT_TYPE_DISAGREEMENT": {
+      "title": "مستندات مصنفة بنوع لا يطابق محتواها: {{count}}",
+      "description": "توصل المصنِّف المعتمد على المحتوى إلى نوع مستند مختلف عما اختاره من رفعه.",
+      "reason": "المستند المصنف خطأً لا يظهر لأي بحث حسب النوع. قد يكون رافع المستند محقًا؛ هذا اختلاف وليس تصحيحًا.",
+      "recommendedAction": "أكّد نوع كل مستند من هذه المستندات."
+    },
+    "AGENT_SPECIFICATION_NOT_INDEXED": {
+      "title": "لم تُفهرس أي من مستندات المواصفات ({{count}})",
+      "description": "توجد {{count}} مستندات من هذا النوع ولم يُفهرس أي منها، لذا لا يمكن مقارنة محتواها أو الاستشهاد به.",
+      "reason": "لا يمكن التحقق من الاتساق بين مستندات النوع الحاكم نفسه إلا من نصوصها، وهذا يتطلب الفهرسة.",
+      "recommendedAction": "فهرس مستندات المواصفات هذه لتمكين فحص المحتوى."
+    },
+    "AGENT_CONTRACT_NOT_INDEXED": {
+      "title": "لم تُفهرس أي من مستندات العقود ({{count}})",
+      "description": "توجد {{count}} مستندات من هذا النوع ولم يُفهرس أي منها، لذا لا يمكن مقارنة محتواها أو الاستشهاد به.",
+      "reason": "لا يمكن التحقق من الاتساق بين مستندات النوع الحاكم نفسه إلا من نصوصها، وهذا يتطلب الفهرسة.",
+      "recommendedAction": "فهرس مستندات العقود هذه لتمكين فحص المحتوى."
+    },
+    "AGENT_BOQ_NOT_INDEXED": {
+      "title": "لم تُفهرس أي من جداول الكميات ({{count}})",
+      "description": "توجد {{count}} مستندات من هذا النوع ولم يُفهرس أي منها، لذا لا يمكن مقارنة محتواها أو الاستشهاد به.",
+      "reason": "لا يمكن التحقق من الاتساق بين مستندات النوع الحاكم نفسه إلا من نصوصها، وهذا يتطلب الفهرسة.",
+      "recommendedAction": "فهرس جداول الكميات هذه لتمكين فحص المحتوى."
+    },
+    "AGENT_DOCUMENT_REQUIREMENTS_RETRIEVED": {
+      "title": "استُرجعت متطلبات المواصفات للمراجعة",
+      "reason": "استُرجعت من مستندات مفهرسة من الأنواع الحاكمة، مع الاستشهادات.",
+      "recommendedAction": "راجع المقاطع المستشهد بها مقابل بعضها؛ الكشف الآلي عن التناقض بين المقاطع غير مُنفَّذ."
+    },
+    "AGENT_DOCUMENT_COMPARISON_NOT_POSSIBLE": {
+      "title": "يوجد مستند حاكم واحد مفهرس فقط",
+      "description": "يحتاج فحص الاتساق إلى مستندين مرتبطين على الأقل للمقارنة؛ فُهرس مستند واحد فقط من المواصفات أو جداول الكميات أو العقود.",
+      "reason": "يحتاج فحص الاتساق إلى مستندين مرتبطين على الأقل للمقارنة؛ فُهرس مستند واحد فقط من المواصفات أو جداول الكميات أو العقود.",
+      "recommendedAction": "فهرس مستندًا ثانيًا مرتبطًا لتمكين المقارنة."
+    },
+    "AGENT_NO_REVISIONS_AVAILABLE": {
+      "title": "لا توجد نسخ لتقييمها",
+      "description": "لا توجد في هذا المشروع نسخة IFC معالجة ولا تغييرات تصميم يمكنك قراءتها.",
+      "reason": "لا توجد في هذا المشروع نسخة IFC معالجة ولا تغييرات تصميم يمكنك قراءتها.",
+      "recommendedAction": "ارفع نسخة نموذج أو سجّل تغيير تصميم."
+    },
+    "AGENT_REVISION_CARRIES_SERIOUS_FINDINGS": {
+      "title": "النسخة الحالية تحمل ملاحظات تنسيق عالية الخطورة: {{serious}}",
+      "description": "للنسخة {{revision}} {{total}} ملاحظة تنسيق، منها {{serious}} عالية الخطورة أو أعلى.",
+      "reason": "محسوبة من ملاحظات التنسيق المخزنة على النسخة الفعالة.",
+      "recommendedAction": "راجع الملاحظات قبل إصدار هذه النسخة للتنفيذ."
+    },
+    "AGENT_REVISION_NOT_ANALYSED": {
+      "title": "لم تُحلَّل النسخة بالكامل",
+      "description": "لم يعمل تحليل التداخل: {{skippedReason}}.",
+      "reason": "لم يعمل تحليل التداخل: {{skippedReason}}.",
+      "recommendedAction": "تحقق من نجاح معالجة الهندسة لهذه النسخة."
+    },
+    "AGENT_REVISION_DECLARES_SCHEDULE_IMPACT": {
+      "title": "تغيير التصميم «{{change}}» يعلن أثرًا على الجدول مقداره {{days}} يوم",
+      "description": "يذكر التغيير أثرًا مدته {{days}} يوم على التخصصات: {{disciplines}}.",
+      "reason": "مقروء من حقل الأثر المعلن في تغيير التصميم نفسه.",
+      "recommendedAction": "اعكس الأثر المعلن على تواريخ المهام المتأثرة.",
+      "potentialImpact": "حتى {{days}} يوم على الأعمال المعتمدة عليه."
+    },
+    "AGENT_REVISION_LINKED_TASK_AT_RISK": {
+      "title": "أعمال مفتوحة مرتبطة بتغيير التصميم «{{change}}»",
+      "description": "عدد المهام المفتوحة المرتبطة بهذا التغيير: {{count}}.",
+      "reason": "الربط صريح في السجل، لكن الحكم على ما إذا كان التغيير يعطل العمل فعلًا أمر لا تستطيعه المنصة.",
+      "recommendedAction": "تأكد مما إذا كانت هذه المهام تحتاج إعادة جدولة."
+    },
+    "AGENT_NO_RFIS_AVAILABLE": {
+      "title": "لا توجد طلبات لتقييمها",
+      "description": "لا توجد في هذا المشروع تغييرات تصميم يمكنك قراءتها. تسجل هذه المنصة طلبات الاستيضاح كتغييرات تصميم.",
+      "reason": "لا توجد في هذا المشروع تغييرات تصميم يمكنك قراءتها. تسجل هذه المنصة طلبات الاستيضاح كتغييرات تصميم.",
+      "recommendedAction": "سجّل تغيير تصميم عندما تحتاج إلى استيضاح."
+    },
+    "AGENT_RFI_OVERDUE": {
+      "title": "طلبات تنتظر الرد منذ {{days}} أيام أو أكثر: {{count}}",
+      "description": "هذه التغييرات ما زالت مقترحة ولم تُراجع. تسجل هذه المنصة طلبات الاستيضاح كتغييرات تصميم.",
+      "reason": "محسوبة من الحالة والعمر. الطلب الذي يبقى دون رد {{days}} أيام يعطل من رفعه.",
+      "recommendedAction": "عيّن مراجعًا لكل طلب معلّق."
+    },
+    "AGENT_RFI_AWAITING_RESPONSE": {
+      "title": "طلبات تنتظر الرد: {{count}}",
+      "description": "هذه التغييرات مقترحة ولم تُراجع بعد.",
+      "reason": "مقروءة من الحالة؛ لم يتجاوز أي منها حد التأخر.",
+      "recommendedAction": "لا حاجة لإجراء الآن؛ ما زالت ضمن مهلة الرد."
+    },
+    "AGENT_RFI_RECURRING_AREA": {
+      "title": "عدد الطلبات الصادرة عن تخصص {{discipline}}: {{count}}",
+      "description": "رفع تخصص {{discipline}} {{count}} طلبات في هذا المشروع.",
+      "reason": "تركّز الطلبات من تخصص واحد يشير غالبًا إلى غموض في مستندات ذلك التخصص، وقد يعني ببساطة أنه الأكثر نشاطًا، لذا هذا استنتاج.",
+      "recommendedAction": "راجع ما إذا كانت مستندات تخصص {{discipline}} تحتاج توضيحًا."
+    },
+    "AGENT_NO_TASKS_AVAILABLE": {
+      "title": "لا توجد مهام لتقييمها",
+      "description": "لا توجد مهام في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم مخاطر الجدول.",
+      "reason": "لا توجد مهام في هذا المشروع يمكنك قراءتها، لذا لا يمكن تقييم مخاطر الجدول.",
+      "recommendedAction": "تحقق مما إذا كان دورك يسمح برؤية مهام هذا المشروع."
+    },
+    "AGENT_SCHEDULE_TASKS_OVERDUE": {
+      "title": "مهام تجاوزت تاريخ انتهائها المخطط: {{count}}",
+      "description": "هذه المهام لم تكتمل وقد مضى تاريخ انتهائها المخطط.",
+      "reason": "مقروءة من تواريخ الانتهاء المخططة مقارنة باليوم؛ لا يوجد استنتاج.",
+      "recommendedAction": "أعد جدولة كل مهمة متأخرة أو صعّدها."
+    },
+    "AGENT_SCHEDULE_TASKS_STALLED": {
+      "title": "مهام تبدو متوقفة: {{count}}",
+      "description": "بدأت هذه المهام منذ أسبوعين على الأقل وما زال تقدمها أقل من 25%.",
+      "reason": "انخفاض التقدم لفترة طويلة يشير عادة إلى عائق، وقد يكون التقدم ببساطة غير مسجل، لذا هذا استنتاج لا تقرير.",
+      "recommendedAction": "تأكد مما إذا كانت معطلة أم أن تقدمها غير مسجل فقط."
+    },
+    "AGENT_SCHEDULE_TASKS_BLOCKED": {
+      "title": "مهام معلَّمة كمعطلة: {{count}}",
+      "description": "هذه المهام تحمل حالة «معطلة».",
+      "reason": "مقروءة من حالة المهمة.",
+      "recommendedAction": "عالج أسباب التعطيل أو أعد جدولة الأعمال المعتمدة عليها."
+    },
+    "AGENT_SCHEDULE_NO_DATES": {
+      "title": "لا توجد مهمة مفتوحة لها تاريخ انتهاء مخطط",
+      "description": "كل المهام المفتوحة ({{count}}) بلا تواريخ، لذا لا يمكن تقييم مخاطر الجدول.",
+      "reason": "كل المهام المفتوحة ({{count}}) بلا تواريخ، لذا لا يمكن تقييم مخاطر الجدول.",
+      "recommendedAction": "أضف تواريخ مخططة ليمكن تقييم مخاطر الجدول."
+    },
+    "AGENT_SCHEDULE_TASKS_UNDATED": {
+      "title": "مهام مفتوحة بلا تاريخ انتهاء مخطط: {{count}}",
+      "description": "لا يمكن لهذه المهام أن تدخل في تحليل الجدول.",
+      "reason": "محسوبة من المهام التي ليس لها تاريخ انتهاء مخطط.",
+      "recommendedAction": "أضف تواريخ مخططة لهذه المهام."
+    },
+    "AGENT_SCHEDULE_SITE_DELAYS_NOT_REFLECTED": {
+      "title": "تقارير الموقع تذكر تأخيرات لا يظهرها الجدول",
+      "description": "وجد وكيل تقارير الموقع تأخيرات مسجلة في الموقع، لكن لا توجد مهمة تجاوزت تاريخ انتهائها المخطط.",
+      "reason": "إما أن الجدول لم يُحدَّث ليعكس ما يذكره الموقع، أو أن التأخيرات تُمتص ضمن الفائض. السجلات وحدها لا تميز بين الحالتين، لذا هذا استنتاج.",
+      "recommendedAction": "تحقق مما إذا كانت التأخيرات المذكورة تحتاج إلى انعكاس على التواريخ."
+    },
+    "AGENT_SCHEDULE_SITE_CROSS_CHECK_INCONCLUSIVE": {
+      "title": "توجد تقارير موقع لكن لا يوجد انزلاق مسجل في الجدول",
+      "description": "أُرسلت تقارير موقع ولا توجد مهمة متأخرة أو معطلة. لا يمكن من سجلات المهام وحدها تحديد ما إذا كانت ظروف الموقع المذكورة قد أثرت على الجدول.",
+      "reason": "أُرسلت تقارير موقع ولا توجد مهمة متأخرة أو معطلة. لا يمكن من سجلات المهام وحدها تحديد ما إذا كانت ظروف الموقع المذكورة قد أثرت على الجدول.",
+      "recommendedAction": "قارن أحدث تقارير الموقع بالجدول يدويًا."
     }
   },
   "projectTeam": {
@@ -1607,7 +2024,9 @@
     "internal": "موظف المكتب",
     "external_party": "خارجي · {{party}}",
     "external_unassigned": "خارجي",
-    "participation": "المشاركة"
+    "participation": "المشاركة",
+    "membershipOnlyHint": "تتغير عضوية هذا المشروع فقط. البريد الإلكتروني والدور العام وحالة الحساب والجهة تبقى من صلاحيات المسؤول وحده.",
+    "transferHint": "تُعاد المهام النشطة في المشروع المصدر بأمان إلى قائمة غير المسندة. ويجب إسناد مسؤولية مهندس الموقع صراحةً في المشروع الهدف."
   },
   "adminDash": {
     "administrator_dashboard": "لوحة مدير النظام",
@@ -1679,7 +2098,20 @@
     "transparent_alignment_score": "درجة توافق شفافة",
     "weighted_structured_metrics_no": "مقاييس مُهيكلة ومرجّحة — بلا درجة ذكاء اصطناعي غير مُفسَّرة.",
     "calculation_evidence": "دليل الحساب",
-    "open_an_insight_below_to_see_the_current": "افتح ملاحظة أدناه لعرض صلاحية كل سجل مشروع مُستخدم."
+    "open_an_insight_below_to_see_the_current": "افتح ملاحظة أدناه لعرض صلاحية كل سجل مشروع مُستخدم.",
+    "components": {
+      "TaskScopeCoverage": "تغطية نطاق المهام",
+      "DisciplineCoverage": "تغطية التخصصات",
+      "LocationLinkedTasks": "مهام مرتبطة بموقع",
+      "IfcLinkedIssues": "مشكلات مرتبطة بالنموذج",
+      "VerifiedEvidenceCoverage": "تغطية الأدلة الموثقة"
+    },
+    "weight": "الوزن {{value}}%",
+    "ifcDisciplines": "تخصصات IFC:",
+    "taskDisciplines": "تخصصات المهام:",
+    "linkedTasks": "المهام المرتبطة:",
+    "linkedIssues": "المشكلات المرتبطة:",
+    "none": "لا يوجد"
   },
   "attachmentPanel": {
     "no_files_attached_to_this_event": "لا توجد ملفات مرفقة بهذا الحدث.",
@@ -1703,7 +2135,28 @@
     "rework_awaiting_contractor_resubmission": "إعادة العمل بانتظار إعادة تقديم المقاول",
     "no_rejected_work_is_awaiting": "لا توجد أعمال مرفوضة بانتظار إعادة التقديم.",
     "recent_review_activity": "نشاط المراجعة الأخير",
-    "no_recent_review_activity": "لا يوجد نشاط مراجعة حديث."
+    "no_recent_review_activity": "لا يوجد نشاط مراجعة حديث.",
+    "resubmission": "إعادة إرسال رقم {{number}}",
+    "contractorEngineer": "مهندس المقاول",
+    "blocksDependents_one": "يعطّل مهمة واحدة معتمدة عليه",
+    "blocksDependents_other": "يعطّل {{count}} من المهام المعتمدة عليه",
+    "blocksDependents_two": "يعطّل مهمتين معتمدتين عليه",
+    "blocksDependents_few": "يعطّل {{count}} مهام معتمدة عليه",
+    "blocksDependents_many": "يعطّل {{count}} مهمة معتمدة عليه",
+    "stat": {
+      "pending": "مراجعات معلقة",
+      "dueToday": "مستحقة اليوم",
+      "overdue": "متأخرة",
+      "critical": "مراجعات حرجة",
+      "gates": "بوابات الاعتماد",
+      "approvedWeek": "معتمدة هذا الأسبوع",
+      "rejectedWeek": "مرفوضة هذا الأسبوع",
+      "awaitingResubmission": "بانتظار إعادة الإرسال"
+    },
+    "subtitle": "{{project}} · إشراف {{discipline}} · متابعة تقدم المشروع للاطلاع فقط",
+    "correctionsRequested": "طُلبت تصحيحات",
+    "system": "النظام",
+    "blocksDependents_zero": "لا يعطّل أي مهمة معتمدة عليه"
   },
   "consultantReview": {
     "loading_the_review_submission_and": "جارٍ تحميل طلب المراجعة والأدلة…",
@@ -1732,7 +2185,27 @@
     "no_comments": "لا توجد تعليقات.",
     "required_corrections": "التصحيحات المطلوبة *",
     "cancel": "إلغاء",
-    "rejection_reason": "سبب الرفض *"
+    "rejection_reason": "سبب الرفض *",
+    "notFound": "المراجعة غير موجودة.",
+    "contractorResponse": "رد المقاول:",
+    "awaitingResponse": "بانتظار الرد",
+    "dependencyImpact": "أثر الاعتماديات",
+    "reviewHistory": "سجل المراجعة",
+    "attempt": "المحاولة {{number}}",
+    "taskComments": "تعليقات المهمة",
+    "projectReferences": "مراجع المشروع",
+    "referenceCounts": "مستندات مرتبطة: {{documents}} · تقارير موقع: {{reports}} · مشكلات: {{issues}}",
+    "approveSubmission": "اعتماد الطلب",
+    "requestRework": "طلب إعادة العمل",
+    "requestClarification": "طلب استيضاح",
+    "addReviewComment": "إضافة تعليق مراجعة",
+    "approvalHint": "سيؤدي الاعتماد إلى اعتبار هذه المهمة مكتملة وفتح المهام المعتمدة عليها المؤهلة فقط.",
+    "noDescription": "لا يوجد وصف للمهمة.",
+    "submissionNumber": "الطلب رقم {{number}}",
+    "clarificationQuestionLabel": "سؤال الاستيضاح *",
+    "reviewCommentLabel": "تعليق المراجعة *",
+    "reviewNoteLabel": "ملاحظة المراجعة",
+    "submittedEvidence": "الأدلة المرسلة ({{count}})"
   },
   "consultantReviewsPage": {
     "try_again": "حاول مرة أخرى",
@@ -1860,7 +2333,36 @@
     "no_recent_engineer_activity": "لا يوجد نشاط حديث للمهندس.",
     "notifications": "الإشعارات",
     "view_all": "عرض الكل",
-    "no_project_notifications": "لا توجد إشعارات للمشروع."
+    "no_project_notifications": "لا توجد إشعارات للمشروع.",
+    "general": "عام",
+    "daysOverdue_one": "متأخرة يومًا واحدًا",
+    "daysOverdue_other": "متأخرة {{count}} يوم",
+    "daysOverdue_two": "متأخرة يومين",
+    "daysOverdue_few": "متأخرة {{count}} أيام",
+    "daysOverdue_many": "متأخرة {{count}} يومًا",
+    "daysOverdue_zero": "غير متأخرة",
+    "feedbackInTask": "ملاحظات المراجعة متاحة داخل المهمة.",
+    "noDueDate": "بلا موعد نهائي",
+    "unavailable": "لوحة المتابعة غير متاحة",
+    "stat": {
+      "total": "إجمالي مهامي",
+      "today": "مهامي اليوم",
+      "inProgress": "قيد التنفيذ",
+      "overdue": "متأخرة",
+      "underReview": "قيد المراجعة",
+      "rework": "تحتاج إعادة عمل",
+      "completed": "مكتملة",
+      "openIssues": "مشكلات مفتوحة"
+    },
+    "projectEngineer": "مهندس المشروع",
+    "siteEngineer": "مهندس الموقع",
+    "empty": {
+      "today": "لا توجد مهام مسندة إليك مجدولة لليوم.",
+      "deadlines": "لا توجد مواعيد نهائية خلال الأيام السبعة القادمة.",
+      "overdue": "لا توجد مهام مسندة متأخرة.",
+      "rework": "لم يُعَد أي عمل للتصحيح.",
+      "review": "لا يوجد عمل مرسل بانتظار المراجعة."
+    }
   },
   "engineerTask": {
     "loading_task_details": "جارٍ تحميل تفاصيل المهمة…",
@@ -1921,7 +2423,26 @@
     "task_discussion": "نقاش المهمة",
     "add_a_task_comment": "أضف تعليقًا على المهمة…",
     "field_evidence": "إثباتات الموقع",
-    "no_field_evidence_has_been_submitted": "لم يتم تقديم أي إثباتات ميدانية لهذه المهمة."
+    "no_field_evidence_has_been_submitted": "لم يتم تقديم أي إثباتات ميدانية لهذه المهمة.",
+    "backToMyTasks": "→ العودة إلى مهامي",
+    "noDescription": "لم يُقدَّم وصف.",
+    "correctionsRequired": "مطلوب تنفيذ تصحيحات المراجعة.",
+    "predecessor": "مهمة سابقة",
+    "blockersRemaining_one": "عائق واحد ما زال يحتاج معالجة من مدير المشروع.",
+    "blockersRemaining_other": "{{count}} من العوائق ما زالت تحتاج معالجة من مدير المشروع.",
+    "blockersRemaining_two": "عائقان ما زالا يحتاجان معالجة من مدير المشروع.",
+    "blockersRemaining_few": "{{count}} عوائق ما زالت تحتاج معالجة من مدير المشروع.",
+    "blockersRemaining_many": "{{count}} عائقًا ما زالت تحتاج معالجة من مدير المشروع.",
+    "blockersResolved": "حُلّت كل العوائق. يمكنك استئناف التنفيذ.",
+    "completionNoteConsultant": "ملاحظة الإنجاز للاستشاري (اختيارية)",
+    "completionNote": "ملاحظة الإنجاز (اختيارية)",
+    "submitForReview": "إرسال لمراجعة الاستشاري",
+    "completeInternal": "إكمال المهمة الداخلية",
+    "uploadHint": "ارفع ملفات JPG أو PNG أو PDF أو ملفات تقنية مدعومة. تُحفظ الأدلة المرسلة أثناء المراجعة.",
+    "verificationHint": "التحقق يؤكد الدليل فقط، ولا يغيّر التقدم الرسمي للمهمة ولا حالة مراجعة الاستشاري.",
+    "unlabelledView": "لقطة بلا تسمية",
+    "waitingFeedback": "بانتظار ملاحظات المراجعة.",
+    "blockersRemaining_zero": "لا توجد عوائق تحتاج معالجة من مدير المشروع."
   },
   "executiveOverviewPage": {
     "executive_overview": "نظرة تنفيذية عامة",
@@ -2043,7 +2564,15 @@
     "analysis_skipped_no_reason_given": "تم تخطي التحليل دون تسجيل سبب.",
     "no_findings_recorded": "لا توجد ملاحظات مسجّلة لهذه المراجعة",
     "no_findings_recorded_detail": "اقرأ إشعار التحليل أعلاه قبل اعتبار ذلك نتيجة سليمة.",
-    "findings_page_summary": "صفحة {{page}} من {{totalPages}} · {{total}} ملاحظة"
+    "findings_page_summary": "صفحة {{page}} من {{totalPages}} · {{total}} ملاحظة",
+    "findingStatus": {
+      "PENDING": "قيد الانتظار",
+      "REVIEWED": "تمت المراجعة",
+      "DISMISSED": "مستبعدة",
+      "ISSUE_CREATED": "أُنشئت مشكلة",
+      "ACCEPTED": "مقبولة",
+      "RESOLVED": "تم الحل"
+    }
   },
   "ifcElements": {
     "not_defined_in_source_ifc": "غير معرَّف في ملف IFC المصدر.",
@@ -2087,7 +2616,48 @@
     "issue_severity": "خطورة المشكلة",
     "loading_elements": "جارٍ تحميل العناصر…",
     "no_elements_match_these_filters": "لا توجد عناصر تطابق عوامل التصفية هذه",
-    "export_filtered_results": "تصدير النتائج المصفّاة"
+    "export_filtered_results": "تصدير النتائج المصفّاة",
+    "field": {
+      "OriginalIfcName": "الاسم الأصلي في IFC",
+      "Description": "الوصف",
+      "IfcClass": "صنف IFC",
+      "PredefinedType": "النوع المعرّف مسبقًا",
+      "ObjectType": "نوع الكائن",
+      "ElementType": "نوع العنصر",
+      "Tag": "الوسم",
+      "Globalid": "GlobalId",
+      "TagGlobalid": "الوسم / GlobalId",
+      "Building": "المبنى",
+      "Storey": "الطابق",
+      "Space": "الفراغ",
+      "Zone": "المنطقة",
+      "Coordinates": "الإحداثيات",
+      "Discipline": "التخصص",
+      "Confidence": "الثقة",
+      "Reason": "السبب",
+      "SourceAttributes": "خصائص المصدر",
+      "ContainedStorey": "الطابق الحاوي",
+      "ContainedSpace": "الفراغ الحاوي",
+      "ConnectedSystems": "الأنظمة المتصلة",
+      "TypeDefinition": "تعريف النوع",
+      "ElementName": "اسم العنصر",
+      "System": "النظام",
+      "Material": "المادة",
+      "Classification": "التصنيف",
+      "Completeness": "الاكتمال"
+    },
+    "notClassified": "غير مصنف في ملف IFC المصدر",
+    "selectHint": "افتح عنصرًا لاستعراض هويته وموقعه وتصنيفه ومواده وخصائصه وكمياته وعلاقاته.",
+    "issueCount_one": "مشكلة واحدة",
+    "issueCount_other": "{{count}} مشكلة",
+    "issueCount_zero": "لا مشكلات",
+    "issueCount_two": "مشكلتان",
+    "issueCount_few": "{{count}} مشكلات",
+    "issueCount_many": "{{count}} مشكلة",
+    "boundsAvailable": "حدود الهندسة متاحة",
+    "virtualMaterial": "مرجع مادة افتراضي",
+    "materialMissing": "المادة غير معرّفة في ملف IFC المصدر؛ بيانات المواد ناقصة",
+    "clearFiltersHint": "امسح عوامل التصفية أو غيّرها لعرض عناصر النموذج المستخرجة."
   },
   "ifcInfo": {
     "buildings": "المباني",
@@ -2131,7 +2701,76 @@
     "select_a_model_location": "اختر موقعًا في النموذج",
     "no_disciplines_detected": "لم يتم اكتشاف أي تخصصات",
     "select_a_model_revision": "اختر نسخة من النموذج",
-    "building_intelligence_dashboard": "لوحة ذكاء المبنى"
+    "building_intelligence_dashboard": "لوحة ذكاء المبنى",
+    "factsReady": "حقائق النموذج المنظمة جاهزة للاستعراض.",
+    "categoriesInferred": "تُستنتج الفئات من أدلة IFC فقط، وتبقى الفراغات غير المؤكدة غير مصنفة.",
+    "unknownSpace": "فراغ غير معروف / غير مصنف",
+    "categoriesFirst": "تظهر فئات التنفيذ المفيدة أولًا، وتبقى أصناف IFC الخام ضمن البيانات التقنية.",
+    "noHierarchy": "لم يُستخرج من هذه النسخة أي هيكل للمشروع أو الموقع أو المبنى أو الطوابق أو الفراغات أو الأنظمة أو المناطق.",
+    "chooseNode": "اختر عنصرًا من الهيكل لاستعراض فراغاته وعناصره وأنظمته وأعمال التنفيذ المرتبطة به.",
+    "measurements": "القياسات",
+    "noDisciplineData": "لا يحتوي النموذج المصدر على بيانات عناصر IFC كافية لتنظيمها حسب التخصص.",
+    "classificationHint": "يعتمد التصنيف على أصناف IFC والأنظمة والأنواع المعرّفة مسبقًا وخصائص المصدر. تبقى العناصر غير المؤكدة غير مصنفة، ولا تظهر إلا الفئات الموجودة في هذا النموذج.",
+    "noReason": "لا يتوفر سبب للتصنيف.",
+    "noGeoref": "تعذّر حساب حالة الإسناد الجغرافي من هذا النموذج.",
+    "sourceMetadataHint": "بيانات المصدر الوصفية منفصلة عن سير العمل الهندسي. تتطلب بيانات التشخيص صلاحية إدارة النماذج.",
+    "chooseRevision": "اختر نسخة IFC معالجة لفتح ملخص تحليل النموذج.",
+    "notAssigned": "غير مُسند",
+    "unknown": "غير معروف",
+    "unknownElement": "عنصر غير معروف",
+    "field": {
+      "OriginalFileName": "اسم الملف الأصلي",
+      "IfcSchema": "مخطط IFC",
+      "FileSize": "حجم الملف",
+      "ExportApplication": "برنامج التصدير",
+      "ProcessingState": "حالة المعالجة",
+      "ProcessingDuration": "مدة المعالجة",
+      "ExtractedElements": "العناصر المستخرجة",
+      "RevisionIdentifier": "معرّف النسخة",
+      "GeometryState": "حالة الهندسة",
+      "AnalysisState": "حالة التحليل"
+    },
+    "label": {
+      "storeys": "الطوابق",
+      "spaces": "الفراغات",
+      "walls": "الجدران",
+      "doors": "الأبواب",
+      "windows": "النوافذ",
+      "slabs": "البلاطات",
+      "roofs": "الأسقف",
+      "columns": "الأعمدة",
+      "beams": "الجسور",
+      "stairs": "الأدراج",
+      "ramps": "المنحدرات",
+      "furniture": "الأثاث",
+      "equipment": "المعدات",
+      "structuralElements": "إنشائي",
+      "mechanicalElements": "ميكانيكي",
+      "electricalElements": "كهربائي",
+      "plumbingElements": "سباكة",
+      "fireProtectionElements": "الحماية من الحريق",
+      "siteCivilElements": "الموقع والأعمال المدنية",
+      "infrastructureElements": "البنية التحتية",
+      "unclassifiedElements": "غير مصنف",
+      "names": "عناصر لها أسماء",
+      "validGlobalIds": "معرّفات IFC GlobalId صالحة",
+      "properties": "عناصر لها خصائص",
+      "materials": "عناصر لها مواد",
+      "quantities": "عناصر لها كميات",
+      "storeyAssignments": "مسندة إلى طوابق",
+      "systemAssignments": "مسندة إلى أنظمة",
+      "classifications": "عناصر لها تصنيفات",
+      "completeElements": "عناصر مكتملة",
+      "missingImportantData": "تنقصها بيانات مهمة",
+      "coordinateReferenceSystem": "نظام الإحداثيات المرجعي",
+      "epsgCode": "رمز EPSG",
+      "latitude": "خط العرض",
+      "longitude": "خط الطول",
+      "easting": "الإحداثي الشرقي",
+      "northing": "الإحداثي الشمالي",
+      "elevation": "الارتفاع",
+      "orthogonalHeight": "الارتفاع العمودي"
+    }
   },
   "ifcViewer": {
     "developer_diagnostic": "تشخيص المطوّر",
@@ -2291,7 +2930,27 @@
     "no_projects_to_message": "لست عضوًا في فريق أي مشروع، لذلك لا توجد محادثات لعرضها. الرسائل والإعلانات مرتبطة بمشروع.",
     "not_on_project_team": "المراسلة في هذا المشروع لفريقه. يمكنك إدارة الفريق دون أن تكون عضوًا فيه؛ أضف نفسك إلى الفريق لترسل الرسائل أو الإعلانات هنا.",
     "project_announcement": "إعلان على مستوى المشروع",
-    "recipients_unavailable": "تعذّر تحميل المستلمين."
+    "recipients_unavailable": "تعذّر تحميل المستلمين.",
+    "tab": {
+      "all": "الكل",
+      "unread": "غير مقروءة",
+      "direct": "مباشرة",
+      "teams": "الفرق",
+      "project": "المشروع"
+    },
+    "recipient": {
+      "individual": "فرد",
+      "multiple": "عدة أشخاص",
+      "group": "فريق / مجموعة"
+    },
+    "projectDiscussion": "نقاش المشروع",
+    "noMessages": "لا توجد رسائل",
+    "type": {
+      "DIRECT": "مباشرة",
+      "GROUP": "جماعية",
+      "PROJECT_CHANNEL": "قناة المشروع",
+      "CONTEXTUAL": "نقاش"
+    }
   },
   "communication": {
     "forward": "إعادة توجيه",
@@ -2397,6 +3056,24 @@
         "title": "تم طلب رمز تحقق",
         "body": "تم طلب رمز تحقق لتأكيد: {{action}}. إذا لم تكن أنت، غيّر كلمة المرور فورًا."
       }
+    },
+    "AI_FINDING": {
+      "body": "{{summary}}\nالخطورة: {{severity}} · الثقة {{confidence}}% · عدد السجلات المصدرية: {{evidence}}\nرصدها: {{agent}}{{action}}",
+      "action": "\nالخطوة المقترحة: {{action}}"
+    },
+    "reminderTarget": {
+      "owner_request": "طلب المالك",
+      "message": "الرسالة",
+      "site_report": "التقرير الميداني",
+      "consultation": "الاستشارة",
+      "issue": "المشكلة",
+      "task": "المهمة",
+      "design_change": "تغيير التصميم",
+      "document": "المستند"
+    },
+    "reminderLabel": {
+      "siteReport": "التقرير الميداني {{date}}",
+      "shared": "{{item}} تمت مشاركته معك"
     }
   },
   "notificationsPage": {
@@ -2548,7 +3225,9 @@
     "start_date": "تاريخ البدء",
     "planned_end_date": "تاريخ الانتهاء المخطط",
     "budget_total": "إجمالي الميزانية",
-    "status": "الحالة"
+    "status": "الحالة",
+    "editTitle": "تعديل المشروع",
+    "createTitle": "إنشاء مشروع"
   },
   "projectSchedule": {
     "loading_gantt_chart": "جارٍ تحميل مخطط جانت...",
@@ -2657,7 +3336,7 @@
     "confirm_password": "تأكيد كلمة المرور"
   },
   "sidebar": {
-    "constroplatform": "ConstroPlatform"
+    "constroplatform": "Constrix"
   },
   "siteReports": {
     "create_manually": "إنشاء يدويًا",
@@ -2737,7 +3416,8 @@
     "required": "مطلوب",
     "move_up": "نقل الحقل للأعلى",
     "move_down": "نقل الحقل للأسفل",
-    "save_template_version": "حفظ إصدار جديد"
+    "save_template_version": "حفظ إصدار جديد",
+    "defaultTitle": "تقرير موقع"
   },
   "voiceUpdates": {
     "title": "التحديثات الصوتية",
@@ -2850,7 +3530,17 @@
     "assignee_hint": "اختر عضوًا أو أكثر من أعضاء المشروع النشطين — مثل المهندسين المعنيين والمقاول. اترك الكل دون تحديد لإبقاء المهمة غير مُسندة.",
     "unknown_member": "عضو سابق",
     "no_longer_assignable": "لم يعد قابلًا للإسناد — أزله للحفظ",
-    "remove_assignee": "إزالة {{name}}"
+    "remove_assignee": "إزالة {{name}}",
+    "externalParticipant": "مشارك خارجي",
+    "editTitle": "تعديل {{code}}",
+    "createTitle": "إنشاء مهمة",
+    "saveTask": "حفظ المهمة",
+    "openWorkspaceFirst": "افتح مساحة عمل مشروع لإنشاء مهمة. يُحدَّد المشروع تلقائيًا من هذا السياق.",
+    "noMilestone": "بلا معلم رئيسي",
+    "statusViaReview": "{{status}} (عبر سير المراجعة)",
+    "dateRange": "من {{start}} إلى {{end}}",
+    "noDependencyCandidates": "لا توجد مهام قائمة يمكن اعتمادها. يمكنك إنشاء أول مهمة دون مهمة سابقة.",
+    "reviewRequiredHint": "عند التفعيل، يُرسل التنفيذ الكامل إلى الاستشاري المخول في التخصص، وتبقى المهام المعتمدة عليها مقفلة حتى الاعتماد."
   },
   "tasksPage": {
     "only_work_assigned_to_you_in_the": "تُعرض فقط الأعمال المُسندة إليك في المشروع المحدد.",
@@ -2906,7 +3596,13 @@
     "external_role_note": "مشارك خارجي. يصل فقط إلى المشاريع المضاف إليها، وإلى ما تمت مشاركته مع جهته.",
     "disciplines": "التخصصات",
     "disciplines_help": "التخصصات التي يمارسها هذا الشخص. تعدد التخصصات أمر طبيعي — قد يجمع المكتب بين الميكانيكا والكهرباء. التخصصات لا تمنح صلاحيات؛ إنما تحدد نطاق تطبيق الأذونات.",
-    "no_disciplines_configured": "لم يتم إعداد أي تخصصات بعد."
+    "no_disciplines_configured": "لم يتم إعداد أي تخصصات بعد.",
+    "chooseRole": "اختر الدور في المكتب الذي يُنشأ الحساب ضمنه",
+    "recordOrganization": "سجّل الجهة الخارجية التي ينتمي إليها هذا الشخص",
+    "editTitle": "تعديل المستخدم",
+    "createTitle": "إنشاء مستخدم",
+    "hidePassword": "إخفاء كلمة المرور",
+    "showPassword": "إظهار كلمة المرور"
   },
   "userPage": {
     "users": "المستخدمون",
@@ -2956,7 +3652,9 @@
     "field_report": "تقرير ميداني",
     "field_report_label": "تقرير ميداني",
     "no_pending_voice_reports_match": "لا توجد تقارير صوتية معلّقة تطابق هذه المرشحات.",
-    "person_task_or_code": "الشخص أو المهمة أو الرمز"
+    "person_task_or_code": "الشخص أو المهمة أو الرمز",
+    "noSummary": "لا يوجد ملخص مكتوب.",
+    "rerunHint": "ستُطبَّق مجددًا صلاحيات المهمة نفسها وقواعد الاعتماديات وأقفال سير العمل وفحص البيانات القديمة."
   },
   "review": {
     "status": {
@@ -3020,15 +3718,18 @@
     },
     "task.edit": {
       "label": "تعديل المهام",
-      "description": "تغيير تفاصيل المهمة وإسنادها."
+      "description": "تغيير تفاصيل المهمة وإسنادها.",
+      "prerequisite": "يشمل تعديل المهام وإسنادها وحذفها وإعادة ترتيبها."
     },
     "task.update_progress": {
       "label": "تحديث تقدّم المهام",
-      "description": "تسجيل التقدّم وتقديم العمل للمراجعة."
+      "description": "تسجيل التقدّم وتقديم العمل للمراجعة.",
+      "prerequisite": "على المهام المسندة إلى الشخص فقط."
     },
     "task.review": {
       "label": "مراجعة الأعمال المقدَّمة",
-      "description": "اعتماد العمل المقدَّم أو رفضه أو طلب إعادته."
+      "description": "اعتماد العمل المقدَّم أو رفضه أو طلب إعادته.",
+      "prerequisite": "المهام التي يكون الشخص مراجعها المحدد، أو أي مهمة إن كان يملك أيضًا صلاحية تعديل المهام."
     },
     "schedule.view": {
       "label": "عرض الجدول الزمني",
@@ -3036,7 +3737,8 @@
     },
     "schedule.edit": {
       "label": "تعديل الجدول الزمني",
-      "description": "تحريك التواريخ المخططة وتمرير أثرها على الأعمال اللاحقة."
+      "description": "تحريك التواريخ المخططة وتمرير أثرها على الأعمال اللاحقة.",
+      "prerequisite": "يشمل المعالم الرئيسية واعتماديات المهام وتحريك التواريخ."
     },
     "site_visit.schedule": {
       "label": "جدولة الزيارات الميدانية",
@@ -3056,7 +3758,8 @@
     },
     "issue.resolve": {
       "label": "معالجة المشكلات",
-      "description": "إغلاق مشكلة في المشروع أو حلّها."
+      "description": "إغلاق مشكلة في المشروع أو حلّها.",
+      "prerequisite": "يشمل أيضًا تعديل مشكلات الآخرين وإعادة إسنادها."
     },
     "owner_request.create": {
       "label": "تقديم طلبات العملاء",
@@ -3080,7 +3783,8 @@
     },
     "ifc.upload": {
       "label": "رفع نماذج IFC",
-      "description": "إضافة نسخة جديدة من النموذج."
+      "description": "إضافة نسخة جديدة من النموذج.",
+      "prerequisite": "دون صلاحية إدارة نسخ النموذج، يتطلب أيضًا تفعيل خاصية رفع المهندسين."
     },
     "ifc.manage_version": {
       "label": "إدارة نسخ النموذج",
@@ -3105,6 +3809,120 @@
     "agents.view": {
       "label": "استخدام صفحة الوكلاء",
       "description": "فتح صفحة وكلاء المشروع وتشغيلهم والاطلاع على سجل تشغيلهم."
+    },
+    "project.delete": {
+      "label": "حذف مشروع",
+      "description": "حذف المشروع نهائيًا مع كل ما سُجّل عليه.",
+      "prerequisite": "نهائي. يحذف المشروع وكل ما سُجّل عليه."
+    },
+    "project.manage_parties": {
+      "label": "إدارة أطراف المشروع",
+      "description": "تسجيل العميل والمقاولين وبقية الأطراف الخارجية في المشروع."
+    },
+    "project.invite_external": {
+      "label": "منح أشخاص خارجيين وصولًا",
+      "description": "منح شخص من خارج المكتب وصولًا إلى هذا المشروع.",
+      "prerequisite": "يتطلب أيضًا صلاحية إدارة فريق المشروع."
+    },
+    "project.view_all_disciplines": {
+      "label": "رؤية أعمال جميع التخصصات",
+      "description": "قراءة مستندات المشروع وتقاريره ومشكلاته دون تقييد بالتخصص."
+    },
+    "task.view_all": {
+      "label": "رؤية كل المهام",
+      "description": "رؤية قائمة مهام المشروع كاملة، لا أعمالك فقط."
+    },
+    "task.add_note": {
+      "label": "إضافة ملاحظات إلى المهام",
+      "description": "تسجيل ملاحظة على مهمة."
+    },
+    "task.comment": {
+      "label": "المشاركة في نقاش المهمة",
+      "description": "الكتابة في سلسلة نقاش المهمة.",
+      "prerequisite": "يتطلب أيضًا صلاحية عرض المهام، وعلى المهام التي يراها الشخص."
+    },
+    "cost_validation.review": {
+      "label": "مراجعة مطالبات التكلفة",
+      "description": "اعتماد مطالبة تكلفة مرسلة أو رفضها."
+    },
+    "org.manage_roles": {
+      "label": "إدارة الأدوار",
+      "description": "إنشاء الأدوار وإعادة تسميتها وحذفها، وتحديد صلاحيات كل دور."
+    },
+    "org.manage_disciplines": {
+      "label": "إدارة التخصصات",
+      "description": "صيانة قائمة التخصصات الهندسية في المكتب."
+    },
+    "org.manage_settings": {
+      "label": "إدارة إعدادات المكتب",
+      "description": "تعديل بيانات المكتب وهويته البصرية وقوالب التقارير."
+    },
+    "document.share_external": {
+      "label": "مشاركة المستندات خارجيًا",
+      "description": "إتاحة مستند لطرف خارجي في هذا المشروع.",
+      "prerequisite": "المستندات التي يستطيع الشخص قراءتها فقط. غير متاحة أبدًا للأطراف الخارجية."
+    },
+    "document.view": {
+      "label": "فتح مستندات المشروع",
+      "description": "رؤية مكتبة مستندات المشروع ضمن ما يحق لك قراءته."
+    },
+    "field_evidence.submit": {
+      "label": "إرسال الأدلة الميدانية",
+      "description": "تسجيل الصور والملاحظات والملاحظات الصوتية من الموقع."
+    },
+    "field_evidence.verify": {
+      "label": "التحقق من الأدلة الميدانية",
+      "description": "تأكيد حزمة أدلة ميدانية مرسلة أو رفضها."
+    },
+    "ifc.compare": {
+      "label": "مقارنة نسخ النموذج",
+      "description": "فتح مقارنة بين نسختين من النموذج."
+    },
+    "ifc.review_finding": {
+      "label": "مراجعة ملاحظات التنسيق",
+      "description": "اتخاذ إجراء بشأن تعارض أو ملاحظة تنسيق."
+    },
+    "ifc.review_suggestion": {
+      "label": "مراجعة اقتراحات النموذج",
+      "description": "قبول اقتراح مرتبط بالنموذج أو رفضه."
+    },
+    "ifc.download": {
+      "label": "تنزيل ملفات النموذج",
+      "description": "تنزيل ملف IFC الأصلي."
+    },
+    "ifc.manage_link": {
+      "label": "ربط عناصر النموذج بالعمل",
+      "description": "ربط عنصر من النموذج بمهمة أو مشكلة أو مستند."
+    },
+    "site_report.view": {
+      "label": "فتح تقارير الموقع",
+      "description": "رؤية تقارير الموقع للمشروع ضمن ما يحق لك قراءته."
+    },
+    "issue.view": {
+      "label": "فتح مشكلات المشروع",
+      "description": "رؤية سجل مشكلات المشروع ضمن ما يحق لك قراءته."
+    },
+    "design_change.view": {
+      "label": "فتح تغييرات التصميم",
+      "description": "رؤية تغييرات التصميم في المشروع ضمن ما يحق لك قراءته."
+    },
+    "client_portal.view": {
+      "label": "فتح بوابة العميل",
+      "description": "رؤية النظرة التنفيذية للمشروع المعدّة للعميل."
+    },
+    "message.send": {
+      "label": "إرسال رسائل المشروع",
+      "description": "مراسلة مشارك آخر في المشروع.",
+      "prerequisite": "لبدء محادثة. الرد على محادثة يشارك فيها الشخص لا يحتاج صلاحية."
+    },
+    "message.send_client": {
+      "label": "إرسال تحديثات للعميل",
+      "description": "إرسال تحديث إلى عميل المشروع.",
+      "prerequisite": "يتطلب أيضًا صلاحية إرسال رسائل المشروع."
+    },
+    "message.broadcast": {
+      "label": "مراسلة المشروع بالكامل",
+      "description": "بدء محادثات جماعية للمشروع وإرسال إعلانات إليه."
     }
   },
   "schedule": {
@@ -3113,7 +3931,39 @@
       "completed": "مكتملة",
       "delayed": "متأخرة",
       "criticalPath": "المسار الحرج"
-    }
+    },
+    "gantt": {
+      "name": "المهمة",
+      "from": "البداية",
+      "to": "النهاية"
+    },
+    "cpm": {
+      "method_one": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) عبر اعتمادية واحدة مخزنة. تُستبعد المهام المنفصلة، ولا تُستخدم أطول مهمة منفردة بديلًا أبدًا.",
+      "method_other": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) عبر {{count}} اعتمادية مخزنة. تُستبعد المهام المنفصلة، ولا تُستخدم أطول مهمة منفردة بديلًا أبدًا.",
+      "method_zero": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) دون اعتماديات مخزنة. تُستبعد المهام المنفصلة.",
+      "method_two": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) عبر اعتماديتين مخزنتين. تُستبعد المهام المنفصلة، ولا تُستخدم أطول مهمة منفردة بديلًا أبدًا.",
+      "method_few": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) عبر {{count}} اعتماديات مخزنة. تُستبعد المهام المنفصلة، ولا تُستخدم أطول مهمة منفردة بديلًا أبدًا.",
+      "method_many": "تمريرة أمامية (ES/EF) وتمريرة خلفية (LS/LF) عبر {{count}} اعتمادية مخزنة. تُستبعد المهام المنفصلة، ولا تُستخدم أطول مهمة منفردة بديلًا أبدًا.",
+      "sequence_one": "التسلسل الحاكم المرتب · يوم واحد",
+      "sequence_other": "التسلسل الحاكم المرتب · {{count}} يوم",
+      "sequence_zero": "التسلسل الحاكم المرتب · 0 يوم",
+      "sequence_two": "التسلسل الحاكم المرتب · يومان",
+      "sequence_few": "التسلسل الحاكم المرتب · {{count}} أيام",
+      "sequence_many": "التسلسل الحاكم المرتب · {{count}} يومًا",
+      "float": "الفائض",
+      "drivenBy": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}}؛ القيد محكم والفائض الكلي صفر.",
+      "drivenByLag_one": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} مع تأخير يوم واحد؛ القيد محكم والفائض الكلي صفر.",
+      "drivenByLag_other": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} مع تأخير {{count}} يوم؛ القيد محكم والفائض الكلي صفر.",
+      "chainStart": "تبدأ سلسلة الاعتماديات الحاكمة؛ تضعها التمريرتان الأمامية والخلفية عند البداية نفسها (فائض صفري).",
+      "noDependencies": "لا توجد اعتماديات بين المهام. يحتاج المسار الحرج إلى سلسلة اعتماديات متصلة.",
+      "noChain": "توجد اعتماديات، لكن لا توجد سلسلة متصلة تحكم موعد انتهاء المشروع.",
+      "drivenByLag_zero": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} دون تأخير؛ القيد محكم والفائض الكلي صفر.",
+      "drivenByLag_two": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} مع تأخير يومين؛ القيد محكم والفائض الكلي صفر.",
+      "drivenByLag_few": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} مع تأخير {{count}} أيام؛ القيد محكم والفائض الكلي صفر.",
+      "drivenByLag_many": "تحكمها المهمة {{predecessor}} عبر علاقة {{relation}} مع تأخير {{count}} يومًا؛ القيد محكم والفائض الكلي صفر."
+    },
+    "arrowsHint": "تُرسم الأسهم بين أشرطة جانت المجدولة. وتعرض القائمة أدناه كل علاقة مخزنة من مهمة سابقة → مهمة لاحقة؛ والصفوف الحمراء هي حواف ضمن التسلسل الحرج المحسوب.",
+    "noDependenciesHint": "لا توجد اعتماديات معرّفة. أضف مهامًا سابقة من نوع (انتهاء-بداية) من صفحة تفاصيل المهمة قبل حساب المسار الحرج."
   },
   "stepUp": {
     "title": "مطلوب تحقق أمني",
@@ -3127,7 +3977,19 @@
     "invalidCode": "هذا الرمز غير صالح أو منتهي الصلاحية. اطلب رمزًا جديدًا إذا لزم الأمر.",
     "requestFailed": "تعذّر إرسال رمز التحقق. حاول مرة أخرى بعد قليل.",
     "deliveryUnavailable": "إرسال البريد الإلكتروني غير مُهيّأ في هذه البيئة، لذا تعذّر إرسال الرمز.",
-    "devCode": "بيئة تطوير: الرمز هو {{code}} وقد أُدخل تلقائيًا. لا يظهر هذا في بيئة الإنتاج أبدًا."
+    "devCode": "بيئة تطوير: الرمز هو {{code}} وقد أُدخل تلقائيًا. لا يظهر هذا في بيئة الإنتاج أبدًا.",
+    "purpose": {
+      "security": {
+        "change_password": "تغيير كلمة المرور"
+      },
+      "admin": {
+        "change_user_role": "تغيير دور مستخدم",
+        "deactivate_user": "تعطيل مستخدم",
+        "delete_user": "حذف مستخدم نهائيًا",
+        "reset_user_password": "إعادة تعيين كلمة مرور مستخدم آخر",
+        "change_permissions": "تغيير الأدوار والصلاحيات"
+      }
+    }
   },
   "notificationRedirect": {
     "opening": "جارٍ فتح الإشعار…",
@@ -3178,7 +4040,7 @@
   "voiceAssistant": {
     "conversation": "المحادثة",
     "user": "أنت",
-    "assistant": "كونستريكس",
+    "assistant": "Constrix",
     "replyLabel": "أجب أو أضف تفاصيل أو صحح ملاحظة",
     "sendReply": "إرسال الرد",
     "reportLanguage": "لغة التقرير الناتج",
@@ -3492,14 +4354,16 @@
       "document_consistency_agent": "وكيل اتساق المستندات",
       "revision_impact_agent": "وكيل أثر المراجعات",
       "rfi_agent": "وكيل طلبات الاستيضاح",
-      "schedule_risk_agent": "وكيل مخاطر الجدول الزمني"
+      "schedule_risk_agent": "وكيل مخاطر الجدول الزمني",
+      "project_intelligence_agent": "وكيل ذكاء المشروع (ذكاء اصطناعي)"
     },
     "responsibility": {
       "site_report_agent": "يحلل تقارير الموقع والمعلومات الميدانية بحثاً عن التأخيرات والمشكلات المتكررة والتفاصيل الناقصة والتقدم المتعارض مع سجل المهام.",
       "document_consistency_agent": "يحدد المستندات المرتبطة فعلاً ببعضها، ثم يفحصها بحثاً عن التعارض وسوء التصنيف والمحتوى غير القابل للتحقق.",
       "revision_impact_agent": "عند ظهور مراجعة نموذج أو تغيير تصميمي، يحدد ما قد يتأثر بها — دائماً مع الدليل الذي يربط بينهما.",
       "rfi_agent": "يتابع طلبات الاستيضاح — التي تسجّلها المنصة كتغييرات تصميمية — بحثاً عن الطلبات غير المُجابة والمتأخرة ومجالات الاستيضاح المتكررة.",
-      "schedule_risk_agent": "يحدد مخاطر الجدول الزمني اعتماداً على بيانات الجدولة القائمة: الأعمال المتأخرة والمتوقفة والمعطّلة وغير المؤرخة. لا يعيد حساب المسار الحرج."
+      "schedule_risk_agent": "يحدد مخاطر الجدول الزمني اعتماداً على بيانات الجدولة القائمة: الأعمال المتأخرة والمتوقفة والمعطّلة وغير المؤرخة. لا يعيد حساب المسار الحرج.",
+      "project_intelligence_agent": "يقرأ المشروع كاملًا: المهام وتقارير الموقع والمشكلات وتغييرات التصميم ومقاطع المواصفات المسترجعة من فهرس المستندات، ويبلّغ عن المشكلات التي لا تظهر إلا بمقارنة عدة مصادر، وكل منها مدعوم باقتباسات تم التحقق منها."
     },
     "partialAnalysis": "تحليل جزئي — لم تتم مراجعة جميع الأدلة."
   },
@@ -3517,5 +4381,266 @@
     "unshared": "لم يعد مشاركًا مع {{party}}.",
     "failed": "لم تتغير المشاركة.",
     "noParties": "لا توجد أطراف خارجية في هذا المشروع بعد."
+  },
+  "costs": {
+    "description": "مطالبات الدفع لهذا المشروع. اعتماد المطالبة يضيف المبلغ المعتمد إلى إجمالي المصروف للمشروع.",
+    "newClaim": "مطالبة جديدة",
+    "submit": "إرسال المطالبة",
+    "submitted": "أُرسلت المطالبة للمراجعة",
+    "submitFailed": "تعذّر إرسال المطالبة.",
+    "loadFailed": "تعذّر تحميل مطالبات التكلفة.",
+    "reviewFailed": "تعذّر حفظ المراجعة.",
+    "budget": "الميزانية",
+    "certifiedSpent": "المصروف المعتمد",
+    "remaining": "المتبقي",
+    "awaitingReview": "بانتظار المراجعة",
+    "emptyTitle": "لا توجد مطالبات تكلفة بعد",
+    "emptyHint": "تظهر هنا المطالبات المرسلة لهذا المشروع مع نسبة الانحراف ومستوى الخطورة.",
+    "item": "البند",
+    "quantity": "الكمية",
+    "unit": "الوحدة",
+    "location": "الموقع",
+    "requested": "المطلوب",
+    "planned": "المخطط",
+    "plannedOptional": "المبلغ المخطط (اختياري)",
+    "plannedHint": "يُحسب الانحراف والخطورة مقارنة بالمبلغ المخطط، أو بالمبلغ المطلوب إن لم يُحدَّد مبلغ مخطط.",
+    "certified": "المعتمد",
+    "certifiedAmount": "المبلغ المعتمد",
+    "variance": "الانحراف",
+    "risk": "الخطورة",
+    "status": "الحالة",
+    "notes": "ملاحظات",
+    "review": "مراجعة",
+    "reReview": "تعديل المراجعة",
+    "reReviewHint": "هذه المطالبة معتمدة مسبقًا. تعديل المراجعة يغيّر إجمالي المصروف بمقدار الفرق فقط.",
+    "askInfo": "طلب معلومات",
+    "reject": "رفض",
+    "certify": "اعتماد",
+    "decided": {
+      "approved": "اعتُمدت المطالبة",
+      "rejected": "رُفضت المطالبة",
+      "needs_review": "طُلبت معلومات إضافية"
+    },
+    "riskLevel": {
+      "low": "منخفضة",
+      "medium": "متوسطة",
+      "high": "عالية",
+      "critical": "حرجة"
+    },
+    "statusLabel": {
+      "pending": "قيد الانتظار",
+      "needs_review": "تحتاج معلومات",
+      "approved": "معتمدة",
+      "rejected": "مرفوضة"
+    }
+  },
+  "users": {
+    "addUser": "+ إضافة مستخدم",
+    "allStatuses": "كل الحالات",
+    "table": {
+      "user": "المستخدم",
+      "officeRole": "الدور في المكتب",
+      "disciplines": "التخصصات",
+      "party": "الجهة",
+      "external": "خارجي",
+      "officeStaff": "موظف في المكتب",
+      "status": "الحالة",
+      "phone": "الهاتف",
+      "created": "تاريخ الإنشاء",
+      "activate": "تفعيل",
+      "deactivate": "تعطيل"
+    },
+    "confirmReset": "إعادة تعيين كلمة مرور {{name}}؟ ستتوقف كلمة المرور الحالية عن العمل فورًا.",
+    "temporaryPassword": "كلمة المرور المؤقتة لـ {{name}}: {{password}}",
+    "confirmDelete": "حذف {{name}} نهائيًا؟ لا يمكن التراجع عن ذلك."
+  },
+  "userStatus": {
+    "active": "نشط",
+    "pending": "قيد الانتظار",
+    "inactive": "غير نشط",
+    "suspended": "موقوف",
+    "unknown": "غير معروف"
+  },
+  "profile": {
+    "status": "الحالة",
+    "emailVerified": "تم التحقق من البريد",
+    "invitation": "الدعوة",
+    "accepted": "مقبولة",
+    "joined": "تاريخ الانضمام",
+    "uploading": "جارٍ الرفع…",
+    "changePhoto": "تغيير الصورة"
+  },
+  "enumLabel": {
+    "notAvailable": "غير متاح",
+    "READY": "جاهز",
+    "READY_WITH_WARNINGS": "جاهز مع تحذيرات",
+    "FAILED": "فشل",
+    "PARSING": "قيد التحليل",
+    "QUEUED": "في قائمة الانتظار",
+    "UPLOADED": "تم الرفع",
+    "VALIDATING": "قيد التحقق",
+    "ANALYZING": "قيد التحليل",
+    "ARCHIVED": "مؤرشف",
+    "PROCESSING": "قيد المعالجة",
+    "PENDING": "قيد الانتظار",
+    "ACCEPTED": "مقبول",
+    "REJECTED": "مرفوض",
+    "DISMISSED": "مستبعد",
+    "REVIEWED": "تمت المراجعة",
+    "RESOLVED": "تم الحل",
+    "ISSUE_CREATED": "أُنشئت مشكلة",
+    "GEOMETRY_READY": "الهندسة جاهزة",
+    "GEOMETRY_PARTIAL": "الهندسة جزئية",
+    "GEOMETRY_FAILED": "فشلت الهندسة",
+    "GEOMETRY_NOT_GENERATED": "لم تُنشأ الهندسة",
+    "GEOMETRY_PROCESSING": "الهندسة قيد المعالجة",
+    "DESIGN": "تصميم",
+    "CONSTRUCTION": "تنفيذ",
+    "AS_BUILT": "كما نُفّذ",
+    "COORDINATION": "تنسيق",
+    "CREATE_TASK": "إنشاء مهمة",
+    "CREATE_MILESTONE": "إنشاء معلم رئيسي",
+    "PROJECT": "المشروع",
+    "SITE": "الموقع",
+    "BUILDING": "المبنى",
+    "STOREY": "الطابق",
+    "SPACE": "الفراغ",
+    "ZONE": "المنطقة",
+    "SYSTEM": "النظام",
+    "WALL": "الجدران",
+    "SLAB": "البلاطات",
+    "ROOF": "الأسقف",
+    "BEAM": "الجسور",
+    "COLUMN": "الأعمدة",
+    "STAIR": "الأدراج",
+    "RAMP": "المنحدرات",
+    "DOOR": "الأبواب",
+    "WINDOW": "النوافذ",
+    "FURNITURE": "الأثاث",
+    "FURNITURE_EQUIPMENT": "الأثاث والمعدات",
+    "ELEVATOR": "المصاعد",
+    "PLUMBING_EQUIPMENT": "معدات السباكة",
+    "UNKNOWN": "غير معروف",
+    "UNCLASSIFIED": "غير مصنف",
+    "STRUCTURAL": "إنشائي",
+    "ARCHITECTURAL": "معماري",
+    "MECHANICAL": "ميكانيكي",
+    "ELECTRICAL": "كهربائي",
+    "PLUMBING": "سباكة",
+    "CRITICAL": "حرجة",
+    "HIGH": "عالية",
+    "MEDIUM": "متوسطة",
+    "LOW": "منخفضة",
+    "INFO": "معلومة",
+    "FULLY_GEOREFERENCED": "مُسند جغرافيًا بالكامل",
+    "MISSING": "ناقص",
+    "LOCAL_COORDINATES_ONLY": "إحداثيات محلية فقط",
+    "COMPLETE": "مكتمل",
+    "PARTIAL": "جزئي",
+    "INCOMPLETE": "غير مكتمل",
+    "CLASSIFIED": "مصنف"
+  },
+  "ifcShared": {
+    "notDefinedInSource": "غير معرّف في ملف IFC المصدر",
+    "source": {
+      "IFC_SOURCE": "مصدر IFC",
+      "CALCULATED": "محسوب",
+      "AI_INFERRED": "مستنتج آليًا",
+      "USER_ENTERED": "أدخله مستخدم",
+      "MISSING": "ناقص"
+    },
+    "loading": "جارٍ تحميل تحليل النموذج…"
+  },
+  "search": {
+    "placeholder": "ابحث في المشاريع والمهام والمستندات…"
+  },
+  "projectStats": {
+    "total": "إجمالي المشاريع",
+    "active": "نشطة",
+    "completed": "مكتملة",
+    "delayed": "متأخرة"
+  },
+  "tasks": {
+    "due": "الاستحقاق: {{date}}",
+    "start": "البداية: {{date}}",
+    "unassigned": "غير مسندة",
+    "noDescription": "لا يوجد وصف",
+    "projectManager": "مدير المشروع",
+    "dependencies": "الاعتماديات: {{count}}",
+    "review": "المراجعة: {{status}}",
+    "durationDays_one": "يوم واحد",
+    "durationDays_other": "{{count}} يوم",
+    "durationDays_two": "يومان",
+    "durationDays_few": "{{count}} أيام",
+    "durationDays_many": "{{count}} يومًا",
+    "reviewApproved": "معتمدة",
+    "reviewRejected": "مرفوضة · تحتاج إعادة عمل",
+    "noComments": "لا توجد تعليقات",
+    "reviewedBy": "راجعها {{name}}",
+    "durationDays_zero": "0 يوم"
+  },
+  "milestones": {
+    "linkedTask": "مهمة مرتبطة",
+    "confirmDelete": "حذف {{code}}؟ ستبقى المهام المرتبطة كما هي.",
+    "editTitle": "تعديل {{code}}",
+    "createTitle": "إنشاء معلم رئيسي"
+  },
+  "discussion": {
+    "title": "النقاش",
+    "placeholder": {
+      "TASK": "ناقش هذه المهمة…",
+      "ISSUE": "ناقش هذه المشكلة…"
+    },
+    "contextHint": {
+      "TASK": "تحتفظ الرسائل بهذه المهمة كسياق منظم للمشروع.",
+      "ISSUE": "تحتفظ الرسائل بهذه المشكلة كسياق منظم للمشروع."
+    },
+    "start": "بدء النقاش",
+    "send": "إرسال"
+  },
+  "attachments": {
+    "title": "المرفقات ({{count}})",
+    "add": "إضافة صورة أو ملف PDF"
+  },
+  "evidenceArchive": {
+    "systemCategory": "فئة النظام",
+    "projectCategory": "فئة المشروع",
+    "category": {
+      "FOUNDATIONS": "الأساسات",
+      "STRUCTURAL": "الإنشائي",
+      "MASONRY": "أعمال البناء",
+      "ARCHITECTURAL": "المعماري",
+      "ELECTRICAL": "الكهرباء",
+      "MECHANICAL": "الميكانيك",
+      "PLUMBING": "السباكة",
+      "HVAC": "التكييف والتهوية",
+      "FINISHING": "التشطيبات",
+      "DOORS": "الأبواب",
+      "WINDOWS": "النوافذ",
+      "SAFETY": "السلامة",
+      "EXCAVATION": "الحفريات",
+      "CONCRETE": "الخرسانة",
+      "REINFORCEMENT": "حديد التسليح",
+      "OTHER": "أخرى"
+    }
+  },
+  "fileSearch": {
+    "placeholder": "بحث ذكي في كل ملفات المشروع — مثلاً: قوة الخرسانة، تباعد الحديد، بلاطة B2…",
+    "search": "بحث",
+    "clear": "مسح البحث",
+    "open": "فتح الملف",
+    "download": "تنزيل",
+    "hint": "يبحث داخل كل الملفات المفهرسة (PDF، وورد، إكسل، تقارير) بالمعنى وبالكلمات نفسها، ويعرض الملفات المذكور فيها ما تبحث عنه.",
+    "found_zero": "لم يُعثر على ملفات ({{ms}} م.ث)",
+    "found_one": "ملف واحد ({{ms}} م.ث)",
+    "found_two": "ملفان ({{ms}} م.ث)",
+    "found_few": "{{count}} ملفات ({{ms}} م.ث)",
+    "found_many": "{{count}} ملفاً ({{ms}} م.ث)",
+    "found_other": "{{count}} ملف ({{ms}} م.ث)",
+    "keyword_only": "مطابقة الكلمات فقط",
+    "none": "لا يوجد ملف في هذا المشروع يذكر ذلك.",
+    "page": "ص {{page}}",
+    "title_match": "مطابق باسم الملف.",
+    "failed": "فشل البحث. حاول مرة أخرى."
   }
 }

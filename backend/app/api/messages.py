@@ -108,10 +108,6 @@ def _message_payload(message: Message) -> dict:
         "edited_at": message.edited_at,
         "deleted_at": message.deleted_at,
         "forwarded_from_message_id": message.forwarded_from_message_id,
-        # Never the immediate forwarded-from message — always the first,
-        # non-forwarded message in the chain, so the recipient sees who
-        # actually wrote it even after several hops (2.3 / 2.9 "multiple
-        # forwarding" — the chain must resolve to the true original sender).
         "forward_origin": {
             "message_id": origin.id,
             "conversation_id": origin.conversation_id,
@@ -180,13 +176,6 @@ def _notify_message_recipients(
         ).all()
     }
     if message.forwarded_from_message_id:
-        # 2.6: a forwarded message must not read like an ordinary new message —
-        # the notification says up front that this is forwarded content, and
-        # names who it originally came from when that is still known. The
-        # forwarder's own note (`message.content`) and the original content
-        # (`origin.content`) are different pieces of information — quoting
-        # the note back as if it were "originally from" the other person
-        # would misattribute it, so both are shown, each labelled.
         origin = message.forward_origin
         title = f"{sender.full_name} forwarded you a message"
         if origin and origin.sender:
@@ -197,9 +186,6 @@ def _notify_message_recipients(
         else:
             notify_body = message.content[:240]
     elif message.shared_entity_type:
-        # A shared entity gets its own wording so the recipient can tell, from
-        # the notification alone, that someone sent them an Issue/Task/etc.
-        # rather than an ordinary message.
         label = SHARED_ENTITY_LABELS.get(
             message.shared_entity_type,
             message.shared_entity_type.replace("_", " ").lower(),
@@ -219,9 +205,6 @@ def _notify_message_recipients(
     else:
         title = f"New message from {sender.full_name}"
         notify_body = message.content[:240]
-    # A share explicitly asks the recipient to look at something, so it is
-    # workflow rather than a passing message; everything else here happened
-    # directly to the user.
     is_share = bool(message.shared_entity_type)
     for user_id in participant_ids:
         notify(
@@ -260,9 +243,6 @@ def _send_message(
         response_due_at=response_due_at,
         responded_to_message_id=responded_to_message_id,
         forwarded_from_message_id=forward_source.id if forward_source else None,
-        # Inherit the root of the chain when the source was itself already a
-        # forward, rather than pointing at it again — see the module-level
-        # note on `Message.forward_origin_message_id`.
         forward_origin_message_id=(
             (forward_source.forward_origin_message_id or forward_source.id)
             if forward_source else None
@@ -293,14 +273,6 @@ def _send_message(
     conversation.last_activity_at = message.created_at or datetime.now(timezone.utc)
     _notify_message_recipients(db, conversation, message, sender)
 
-    # A realtime hint for anyone with this thread open. `notify` above already
-    # updates the bell; this is what refreshes the conversation itself, which
-    # otherwise had to wait for a 15-second poll.
-    #
-    # Addressed per participant rather than to the project: everyone in a
-    # project can see project events, but only participants have any business
-    # learning that this thread moved. The sender is included so their own
-    # other tabs stay in step.
     for participant_id in {sender.id, *(row[0] for row in recipient_ids)}:
         publish_event(
             db,
@@ -351,17 +323,6 @@ def _context_default_recipients(
     return {value for value in result if value}
 
 
-# --- Entity sharing (Forward / Ask for Opinion from an entity's own page) --
-#
-# One generic pipeline for every supported entity, rather than a bespoke
-# forward endpoint per entity: resolve the entity and its project, format a
-# plain-text summary (matching what the recipient would see if they opened
-# the entity themselves), and hand off to the exact same `_create_conversation`
-# / `_send_message` machinery a plain compose or a message-forward already
-# uses. Sharing never writes to the entity's own row — it only ever creates a
-# Message — so ownership, status and approval state are structurally
-# untouched, not just "not touched by convention".
-
 SHARED_ENTITY_LABELS = {
     "ISSUE": "Issue",
     "TASK": "Task",
@@ -372,7 +333,6 @@ SHARED_ENTITY_LABELS = {
 
 
 def _resolve_shared_entity(db: Session, entity_type: str, entity_id: uuid.UUID):
-    """The entity and the project it belongs to, or (None, None) if unknown."""
     model = {
         "ISSUE": Issue, "TASK": Task, "SITE_REPORT": SiteReport,
         "DESIGN_CHANGE": DesignChange, "DOCUMENT": Document,
@@ -386,9 +346,6 @@ def _resolve_shared_entity(db: Session, entity_type: str, entity_id: uuid.UUID):
 def _format_shared_entity(
     entity_type: str, entity, project: Project, sender: User, note: str | None,
 ) -> str:
-    """A plain-text summary block, matching what the recipient would see on
-    the entity's own page — not just a bare link, so the message is useful
-    even before they click through."""
     label = SHARED_ENTITY_LABELS.get(entity_type, entity_type.replace("_", " ").title())
     fields: list[tuple[str, str]] = [("Project", project.name)]
     body: str | None = None
@@ -451,12 +408,6 @@ def _create_conversation(
         raise HTTPException(status_code=404, detail="Project not found")
     if not user_has_project_access(db, current_user, project.id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
-    # Starting a conversation — direct, group, context, share, forward or
-    # announcement; every path arrives here — is `message.send`, the code the
-    # web client already hides "New conversation" behind. Until 2026-10-23 only
-    # voice checked it, so revoking it hid the button and the API still sent.
-    # Answering inside a conversation one is already part of is participation,
-    # not this permission (`send_conversation_message`).
     require(db, current_user, "message.send", project.id)
     context_type = data.context_type.upper() if data.context_type else None
     if context_type and (
@@ -485,8 +436,6 @@ def _create_conversation(
     ]
     if invalid:
         raise HTTPException(status_code=403, detail="One or more recipients are outside your authorized project contacts")
-    # Writing to the client is `message.send_client` ("Send client updates"),
-    # checked against who the recipients are on this project.
     if any(
         rbac.is_client_participant(db, db.get(User, recipient_id), project.id)
         for recipient_id in recipient_ids
@@ -718,35 +667,16 @@ def forward_message(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Forward a message as its own new message, into a (new or existing)
-    conversation with the chosen recipients.
-
-    This is communication, not a task/issue/report handoff: it creates a
-    Message, nothing else. The original message is untouched, its
-    conversation is untouched, and nothing about who owns or is responsible
-    for any entity the message happened to reference ever changes here — see
-    the module docstring on `Message.forward_origin_message_id` for how the
-    chain itself is tracked.
-    """
     source = db.query(Message).filter(Message.id == message_id).first()
     if not source:
         raise HTTPException(status_code=404, detail="Message not found")
     if source.deleted_at:
         raise HTTPException(status_code=409, detail="A deleted message cannot be forwarded")
     source_conversation = _conversation_or_404(db, source.conversation_id)
-    # Reading the source is its own check, independent of who the forward is
-    # going to: `_create_conversation` below authorizes each recipient, but
-    # nothing else re-confirms the forwarder was ever allowed to see this
-    # message in the first place.
     if not can_view_conversation(db, current_user, source_conversation):
         raise HTTPException(status_code=403, detail="You cannot forward a message you do not have access to")
 
     note = (data.note or "").strip() or f"{current_user.full_name} forwarded a message."
-    # `_create_conversation` performs every recipient/group authorization
-    # check a normal compose does (`can_message_user`, `resolve_group_recipient_ids`),
-    # scoped to the source message's own project — so a forward can never
-    # reach a recipient outside that project, and never a recipient the
-    # forwarder could not otherwise message on it (2.7 / project isolation).
     target = _create_conversation(
         db,
         ConversationCreate(
@@ -770,14 +700,6 @@ def share_entity(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Share a project entity as a message — the "Forward" / "Ask for Opinion"
-    action offered from an Issue, Task, Site Report, Design Change or Document.
-
-    Consultation, not handoff: this only ever creates a Message. It does not
-    write to the shared entity, so ownership, assignee, status, verification
-    and approval state are all untouched by construction, and no duplicate
-    entity is ever created.
-    """
     entity_type = data.entity_type.upper()
     if entity_type not in SHARED_ENTITY_LABELS:
         raise HTTPException(status_code=422, detail="This entity type cannot be shared")
@@ -785,27 +707,11 @@ def share_entity(
     if not entity or not project_id:
         raise HTTPException(status_code=404, detail="The item you are sharing was not found")
 
-    # Three independent checks, none of which the others imply:
-    #   1. the sender may see this project at all;
-    #   2. the sender may see *this specific entity* — `can_access_context`
-    #      applies the same per-entity rules the entity's own discussion uses
-    #      (e.g. Workers are excluded from Issues, Engineers only reach tasks
-    #      assigned to them), so sharing cannot become a way to read out an
-    #      entity you could not otherwise open;
-    #   3. every recipient is authorized — enforced inside `_create_conversation`.
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
     if not can_access_context(db, current_user, project_id, entity_type, data.entity_id):
         raise HTTPException(status_code=403, detail="You cannot share an item you do not have access to")
 
-    # Resolve any group code here rather than leaving it to
-    # `_create_conversation`, so every eventual recipient can be checked for
-    # entity access *before* the content is written into a message. Sharing
-    # sends a summary of the entity, so a recipient who could not open the
-    # entity themselves must not receive it — this is what stops sharing from
-    # becoming a way to leak a restricted Document (or Issue) to someone the
-    # entity's own permissions exclude. `_create_conversation` still re-checks
-    # project-level messaging permission for each id it is handed.
     recipient_ids = set(data.recipient_ids)
     if data.group_code:
         resolved = resolve_group_recipient_ids(db, current_user, project_id, data.group_code)
@@ -909,8 +815,6 @@ def mark_conversation_read(
     ).all()
     for receipt in unread_receipts:
         receipt.read_at = participant.last_read_at
-        # Opening a message is not the same as handling it. Preserve the
-        # actionable state until an explicit acknowledgement or response.
         if receipt.message.requires_response:
             receipt.response_status = "NEEDS_RESPONSE"
         else:

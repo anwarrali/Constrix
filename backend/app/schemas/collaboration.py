@@ -102,17 +102,12 @@ class MessageAccountabilityItem(CamelModel):
 
 
 class ActionCenterNotification(CamelModel):
-    """Only the part of a notification the action centre actually shows."""
     id: UUID; title: str; message: str; category: str = "SYSTEM"; priority: str = "NORMAL"
     project_id: UUID | None = None; related_entity_type: str | None = None
     related_entity_id: UUID | None = None; action_url: str | None = None; created_at: datetime
 
 
 class MyActionCenterOut(CamelModel):
-    """The action centre answered with the same camelCase contract as every
-    other endpoint. Without a response model the ORM rows and the site-visit
-    payload were serialised with their snake_case attribute names, so the web
-    client read `visitType`/`projectId` as undefined and the page crashed."""
     generated_at: datetime
     counts: dict[str, int] = Field(default_factory=dict)
     owner_requests: list[OwnerRequestOut] = Field(default_factory=list)

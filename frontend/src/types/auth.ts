@@ -1,9 +1,3 @@
-/**
- * The office role an account holds — a row the office maintains
- * (`GET /organization/roles`), never a fixed union. It names the person's
- * role and says whether they are office staff; what they may do comes from
- * `GET /access-control/me`.
- */
 export interface OrgRoleRef {
   id: string;
   code: string;
@@ -29,13 +23,7 @@ export interface CreateUserRequest {
   fullName: string;
   email: string;
   password: string;
-  /**
-   * The office role the account is created under — a row the administrator
-   * maintains. It decides the permissions and whether the person is office
-   * staff. Required: no account exists without one.
-   */
   orgRoleId: string;
-  /** Specializations the person practises. Several is normal. */
   disciplineIds?: string[];
   phoneNumber?: string;
   organization?: string;
@@ -48,7 +36,6 @@ export interface CreateUserRequest {
 export interface UpdateUserRequest {
   fullName?: string;
   email?: string;
-  /** Move the account to another office role. */
   orgRoleId?: string;
   disciplineIds?: string[];
   status?: UserStatus;
@@ -93,10 +80,8 @@ export interface User {
   notifyByEmail: boolean;
   notifyByTelegram: boolean;
   engineerProfile?: EngineerProfile;
-  /** The office role this person holds. */
   orgRole?: OrgRoleRef | null;
   disciplines?: Array<{ id: string; code: string; nameEn: string; nameAr?: string | null }>;
-  /** Consulting-office staff, as opposed to an external participant. */
   isInternal?: boolean;
   createdAt: string;
   updatedAt: string;

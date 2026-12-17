@@ -1,5 +1,5 @@
 class AIServiceError(Exception):
-    """Base exception safe to translate into an API error."""
+    pass
 
 
 class AIConfigurationError(AIServiceError):

@@ -1,30 +1,3 @@
-"""Split working inside every project from seeing every project (QA-06B)
-
-`platform.view_all_projects` used to open every project completely: list it,
-staff it, and read and act on its tasks, documents, models and reports. That
-made system administration project participation. It now means the registry
-only — list every project, manage its details, team and parties — and a new
-code, `platform.work_in_all_projects`, carries the work-side bypass.
-
-Nobody's access may shift except the administrator's, so this grants the new
-code wherever the old one is held today:
-
-  * every role that holds `platform.view_all_projects` — the seeded General
-    Manager and Technical Director, and any role an office created — **except
-    the seeded Office Administrator** (`org_admin`, `organization_id IS NULL`),
-    which is the change;
-  * every per-person override of `platform.view_all_projects`, with the same
-    allowed/revoked value and project, except for people whose office role is
-    the seeded Office Administrator.
-
-Only rows that do not exist yet are inserted, so re-running is a no-op. No
-existing row is changed or deleted. The administrator keeps every permission
-it had; the project-scoped ones now apply on the projects they are on.
-
-Revision ID: i6f3a9c4d170
-Revises: h5e2f8b3c069
-"""
-
 from alembic import op
 import sqlalchemy as sa
 
@@ -85,8 +58,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The code leaves the catalogue with this revision, so its rows would name
-    # a permission that no longer exists.
     bind = op.get_bind()
     bind.execute(sa.text("DELETE FROM role_permissions WHERE permission_code = :new"), {"new": NEW})
     bind.execute(sa.text("DELETE FROM user_permission_overrides WHERE permission_code = :new"), {"new": NEW})

@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The one distinction this badge exists to make.
- *
- * "Partially processed" and "Failed" both mean "you did not get everything",
- * and they call for opposite actions. A failed file may work on a retry; a
- * partial one is finished — a scanned PDF has no text layer and never will.
- * Rendering them alike would send people to retry something that cannot
- * improve, or hide that their specification is not searchable.
- */
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -103,8 +94,6 @@ describe("IngestionStatusBadge", () => {
   });
 
   it("falls back rather than crashing on a status it does not know", () => {
-    // Rows outlive code: a status added on the server before a client deploy
-    // must render as something, not blank the page.
     show("SOMETHING_NEW" as IngestionStatus);
     expect(screen.getByTestId("ingestion-status")).toHaveTextContent(
       "ingestion.status.unknown",

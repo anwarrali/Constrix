@@ -11,10 +11,6 @@ from app.services.messaging_policy import (
 
 class MessagingPolicyTests(unittest.TestCase):
     def setUp(self):
-        # Ids only: what a member *is* no longer lives in this module. Group
-        # resolution moved to `messaging_authorization.resolve_group_recipients`,
-        # which reads the project membership and `has_permission`, and is
-        # covered against a real database in test_messaging_authorization.py.
         self.members = [
             {"id": "pm", "active": True},
             {"id": "civil", "active": True},
@@ -40,8 +36,6 @@ class MessagingPolicyTests(unittest.TestCase):
         ))
 
     def test_08_broadcast_is_a_permission_not_a_role_name(self):
-        # Who may address a whole project is `message.broadcast`, resolved per
-        # project like every other permission; the role-name helpers are gone.
         from app.core.permission_catalogue import BY_CODE
         from app.services import messaging_policy as policy
         self.assertIn("message.broadcast", BY_CODE)
@@ -65,13 +59,6 @@ class MessagingPolicyTests(unittest.TestCase):
         ))
 
     def test_13_project_participation_is_what_gates_messaging(self):
-        # Was "worker communication is restricted", which asserted a rule that
-        # only existed to stop a labourer messaging the whole project. With
-        # workers gone the restriction has no subject, and the boundary that
-        # remains is the real one: you may message people on projects you are
-        # on. `can_message_user` enforces it against actual membership, so
-        # there is no pure function left to assert here — only that the retired
-        # one is gone.
         import app.services.messaging_policy as policy
 
         self.assertFalse(hasattr(policy, "worker_can_message"))

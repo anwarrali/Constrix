@@ -1,48 +1,3 @@
-"""Remove the retired role model: the configurable roles are the only source
-
-The contract step of the RBAC redesign. Authorization has resolved from
-`users.org_role_id → roles → role_permissions` for some time; what remained of
-the six-value role enum was written for compatibility and read nowhere that
-decides anything. This removes it:
-
-  * `role_permission_overrides` — the role-keyed override table, superseded by
-    editing a role's own permissions;
-  * `users.role` and `users.engineer_affiliation`;
-  * `project_members.role_on_project`;
-  * `roles.legacy_role` and `roles.legacy_affiliation`;
-  * the `user_role` PostgreSQL type, which only those three columns used. A
-    value cannot be dropped from a PostgreSQL enum, so the type goes whole,
-    after every column that uses it.
-
-and makes `users.org_role_id` NOT NULL, so no account can exist without an
-office role.
-
-## The guard
-
-It refuses to run while any account has no office role. On such a database
-the retired columns are the only record of what those people may do, and
-dropping them would lose it. Run the legacy backfill first, at the previous
-revision:
-
-    alembic upgrade c84d6e2f1a37
-    python -m app.db.rbac_backfill
-    alembic upgrade head
-
-A database created after the redesign never reaches that state: every
-creation path assigns the role before it writes the account.
-
-## Downgrade
-
-Restores the *schema* — nullable columns, the table and the type — and fills
-`users.role` from each account's office role so the retired column is not
-left empty. `engineer_affiliation`, `role_on_project` and any override rows
-are not reconstructed; restore them from a backup taken before upgrading if
-they are needed.
-
-Revision ID: e1a9c3d5f720
-Revises: c84d6e2f1a37
-"""
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -54,8 +9,6 @@ depends_on = None
 
 LEGACY_VALUES = ("ADMIN", "OWNER", "PROJECT_MANAGER", "ENGINEER", "CONSULTANT", "WORKER")
 
-#: Used only by the downgrade, to give `users.role` a value. Written out, not
-#: imported: a migration records what it does regardless of application code.
 OFFICE_ROLE_TO_LEGACY = {
     "org_admin": "ADMIN",
     "office_director": "ADMIN",

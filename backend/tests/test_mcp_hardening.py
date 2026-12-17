@@ -1,28 +1,3 @@
-"""What it takes to expose the MCP surface to something that is not trusted.
-
-The surface itself was already careful about *authorization* — a tool the
-caller may not use is not listed and is refused if called. Two things it was
-not careful about, and this file is about both:
-
-* **the credential.** A session token lives for minutes, so a desktop client
-  either re-authenticates hourly or is handed a refresh token, which is the
-  account. A client token is the third option: one project, one scope set, a
-  fixed life, revocable in one UPDATE. The assertions that matter are the
-  negative ones — that it cannot reach another project, cannot reach another
-  route, cannot mint its replacement, and stops working the instant its owner
-  is suspended or it is revoked.
-
-* **the rate.** A client could call tools as fast as the API would answer.
-  Charging is per credential and per *call*, not per request, because the
-  transport accepts batches and counting requests would leave one POST able to
-  carry hundreds of calls through the limit.
-
-Every test here uses committed rows. `credentials._touch` commits, so the
-flush-and-rollback fixture the older MCP tests use would leak the world into
-the shared development database — the teardown below deletes explicitly
-instead.
-"""
-
 from __future__ import annotations
 
 import json
@@ -72,12 +47,6 @@ def db():
 
 @pytest.fixture()
 def world(db, monkeypatch):
-    """Two projects, four people, committed — and deleted again afterwards.
-
-    Committed rather than flushed because half of this file goes through HTTP
-    (a second connection) and the other half through `from_client_token`,
-    which commits `last_used_at` on its own.
-    """
     monkeypatch.setattr(settings, "MCP_ENABLED", True)
     suffix = uuid4().hex[:10]
 
@@ -159,7 +128,6 @@ def propose_tool_name() -> str:
     raise AssertionError("the tool table has no PROPOSE tool to test with")
 
 
-
 def test_a_token_is_bound_to_one_project_and_expires(db, world):
     row, secret = mint(db, world)
     assert row.project_id == world["a"].id
@@ -168,7 +136,6 @@ def test_a_token_is_bound_to_one_project_and_expires(db, world):
 
 
 def test_the_secret_is_never_stored(db, world):
-    """Only its SHA-256 is kept, so the row cannot reconstruct the credential."""
     row, secret = mint(db, world)
     stored = json.dumps({column.name: str(getattr(row, column.name))
                          for column in row.__table__.columns})
@@ -177,14 +144,10 @@ def test_the_secret_is_never_stored(db, world):
 
 
 def test_read_is_granted_even_when_only_propose_is_asked_for(db, world):
-    """A token that may propose but not read is a credential for nothing."""
     assert token_service.normalise_scopes([SCOPE_PROPOSE]) == f"{SCOPE_READ} {SCOPE_PROPOSE}"
 
 
 def test_an_unknown_scope_is_refused_rather_than_dropped(db, world):
-    """Silently ignoring it would let a client believe it holds something it
-    does not — and the next scope added would be one a stale client thinks it
-    already has."""
     with pytest.raises(TokenError) as error:
         token_service.normalise_scopes(["mcp:read", "mcp:admin"])
     assert error.value.status_code == 400
@@ -211,8 +174,7 @@ def test_a_revoked_token_does_not_count_against_the_cap(db, world, monkeypatch):
     row, _ = mint(db, world)
     token_service.revoke(db, row)
     db.commit()
-    assert mint(db, world)  # no longer refused
-
+    assert mint(db, world)
 
 
 def test_a_client_token_resolves_to_its_owner_and_project(db, world):
@@ -241,8 +203,6 @@ def test_a_revoked_token_stops_working_immediately(db, world):
 
 
 def test_an_expired_token_is_refused_and_says_so(db, world):
-    """Distinct from 'not recognised' on purpose: a client that cannot tell the
-    two apart cannot tell its user what to do about it."""
     row, secret = mint(db, world)
     row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db.commit()
@@ -252,8 +212,6 @@ def test_an_expired_token_is_refused_and_says_so(db, world):
 
 
 def test_suspending_the_owner_kills_the_token(db, world):
-    """The point of resolving authority per call: a month-old credential must
-    die with its owner's account, not with its own clock."""
     row, secret = mint(db, world)
     world["manager"].status = UserStatus.SUSPENDED
     db.commit()
@@ -272,8 +230,6 @@ def test_a_forced_password_change_blocks_the_token(db, world):
 
 
 def test_use_is_recorded_but_not_on_every_request(db, world):
-    """`last_used_at` exists so a person can tell a live token from a forgotten
-    one; a write per call would put an UPDATE in the path of every tool call."""
     row, secret = mint(db, world)
     credentials.from_client_token(db, secret)
     db.refresh(row)
@@ -297,8 +253,6 @@ def test_a_session_token_is_not_mistaken_for_a_client_token(db, world):
     assert credentials.looks_like_client_token(f"{TOKEN_PREFIX}abc")
 
 
-# --- What a credential may reach -------------------------------------------
-
 def read_only(world, project=None) -> Credential:
     return Credential(user=world["manager"], scopes=frozenset({SCOPE_READ}),
                       kind="token", project_id=(project or world["a"]).id,
@@ -320,8 +274,6 @@ def test_a_read_only_credential_is_shown_no_proposal(db, world):
 
 
 def test_the_same_caller_with_a_full_credential_is_shown_proposals(db, world):
-    """Proves the filtering above is the credential's doing and not the
-    permissions', which are identical in both calls."""
     listed = protocol.handle(db, user=world["manager"], project_id=world["a"].id,
                              message=rpc("tools/list"),
                              credential=full(world))["result"]["tools"]
@@ -329,7 +281,6 @@ def test_the_same_caller_with_a_full_credential_is_shown_proposals(db, world):
 
 
 def test_a_hidden_tool_is_also_refused_when_called_anyway(db, world):
-    """Hiding it is a courtesy to the model. The refusal is the boundary."""
     reply = protocol.handle(db, user=world["manager"], project_id=world["a"].id,
                             message=rpc("tools/call", {"name": propose_tool_name(),
                                                        "arguments": {"title": "x",
@@ -347,8 +298,6 @@ def test_a_read_tool_is_unaffected_by_the_narrower_scope(db, world):
 
 
 def test_an_unknown_tool_is_unknown_and_not_out_of_scope(db, world):
-    """Answering 'not in your scope' for a name that does not exist would tell
-    a client which names are real."""
     reply = protocol.handle(db, user=world["manager"], project_id=world["a"].id,
                             message=rpc("tools/call", {"name": "no_such_tool"}),
                             credential=read_only(world))
@@ -356,8 +305,6 @@ def test_an_unknown_tool_is_unknown_and_not_out_of_scope(db, world):
 
 
 def test_omitting_the_credential_changes_nothing(db, world):
-    """The default is 'as much as this user may do' — there is no value of
-    `credential` that grants more than the tool layer already would."""
     without = protocol.handle(db, user=world["manager"], project_id=world["a"].id,
                               message=rpc("tools/list"))["result"]["tools"]
     with_full = protocol.handle(db, user=world["manager"], project_id=world["a"].id,
@@ -374,12 +321,9 @@ def test_a_session_credential_is_not_bound_to_a_project(db, world):
 
 
 def test_a_client_token_reaches_only_its_own_project(db, world):
-    """The owner has access to project B. That is exactly why the token
-    must not."""
     credential = read_only(world, project=world["a"])
     assert credential.allows_project(world["a"].id)
     assert not credential.allows_project(world["b"].id)
-
 
 
 def test_only_tool_calls_are_charged():
@@ -390,8 +334,6 @@ def test_only_tool_calls_are_charged():
 
 
 def test_a_batch_costs_one_unit_per_call_it_carries():
-    """Counting requests instead of calls would leave batching as a way
-    straight through the limit."""
     batch = [rpc("ping", request_id=1),
              rpc("tools/call", {"name": "get_project"}, request_id=2),
              rpc("tools/call", {"name": "get_project"}, request_id=3)]
@@ -399,7 +341,6 @@ def test_a_batch_costs_one_unit_per_call_it_carries():
 
 
 def test_a_tool_call_sent_as_a_notification_still_costs(db):
-    """It produces no response, but it still runs the tool."""
     assert limits.cost({"jsonrpc": "2.0", "method": "tools/call",
                         "params": {"name": "get_project"}}) == 1
 
@@ -421,9 +362,6 @@ def test_the_budget_refuses_once_it_is_spent(db, world, monkeypatch):
 
 
 def test_a_refused_request_spends_nothing(db, world, monkeypatch):
-    """Charging for refusals is right for a login, where an attacker should dig
-    their own hole deeper, and wrong here — the caller is a legitimate client
-    going too fast and needs the window to drain."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 2)
     key = f"user:{world['manager'].id}"
     limits.consume(db, key=key, units=2)
@@ -436,8 +374,6 @@ def test_a_refused_request_spends_nothing(db, world, monkeypatch):
 
 
 def test_a_batch_is_all_or_nothing(db, world, monkeypatch):
-    """A partial result a client cannot distinguish from a complete one is
-    worse than a refusal."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 5)
     key = f"user:{world['manager'].id}"
     limits.consume(db, key=key, units=3)
@@ -450,7 +386,6 @@ def test_a_batch_is_all_or_nothing(db, world, monkeypatch):
 
 
 def test_two_credentials_have_separate_budgets(db, world, monkeypatch):
-    """A runaway desktop client must not throttle the same person's browser."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 1)
     first, second = f"token:{uuid4()}", f"token:{uuid4()}"
     assert limits.consume(db, key=first, units=1).allowed
@@ -460,8 +395,6 @@ def test_two_credentials_have_separate_budgets(db, world, monkeypatch):
 
 
 def test_the_session_key_is_the_user_and_the_token_key_is_the_token(db, world):
-    """Keying a session on its access token would let a client reset its budget
-    by logging in again."""
     session = credentials.session_credential(world["manager"])
     assert session.rate_key == f"user:{world['manager'].id}"
     token = read_only(world)
@@ -476,7 +409,6 @@ def test_limiting_can_be_switched_off(db, world, monkeypatch):
 
 
 def test_retry_after_waits_for_the_oldest_hit_not_the_newest(db, world, monkeypatch):
-    """`seconds_since_last` would tell a throttled caller to retry immediately."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 2)
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_WINDOW_SECONDS", 100)
     key = f"user:{world['manager'].id}"
@@ -488,10 +420,7 @@ def test_retry_after_waits_for_the_oldest_hit_not_the_newest(db, world, monkeypa
 
     refused = limits.consume(db, key=key, units=1, now=now)
     assert not refused.allowed
-    # The oldest of the two leaves the window in ten seconds; the newest would
-    # have suggested a hundred.
     assert 5 <= refused.retry_after <= 15
-
 
 
 @pytest.fixture()
@@ -525,7 +454,6 @@ def test_a_client_token_authenticates_the_mcp_surface(client, db, world):
 
 
 def test_a_client_token_is_refused_on_another_project(client, db, world):
-    """Its owner can reach project B perfectly well. The token cannot."""
     _, secret = mint(db, world, project=world["a"])
     response = client.post(url(world["b"]), headers=bearer(secret), json=rpc("tools/list"))
     assert response.status_code == 403
@@ -533,8 +461,6 @@ def test_a_client_token_is_refused_on_another_project(client, db, world):
 
 
 def test_a_client_token_cannot_authenticate_the_rest_api(client, db, world):
-    """No route outside the MCP endpoint consults that table, so this is a
-    property of the design rather than a check somebody remembered to write."""
     _, secret = mint(db, world)
     assert client.get("/api/v1/auth/me", headers=bearer(secret)).status_code == 401
     assert client.get("/api/v1/mcp/tokens", headers=bearer(secret)).status_code == 401
@@ -584,8 +510,6 @@ def test_too_many_calls_are_refused_with_retry_after(client, db, world, monkeypa
 
 def test_a_notification_that_costs_a_unit_still_reports_the_budget(
         client, db, world, monkeypatch):
-    """202 carries no body, so the headers are the only thing a self-pacing
-    client has to go on."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 5)
     headers = auth(client, world["manager"])
     response = client.post(url(world["a"]), headers=headers, json={
@@ -596,8 +520,6 @@ def test_a_notification_that_costs_a_unit_still_reports_the_budget(
 
 
 def test_cheap_methods_are_never_charged(client, db, world, monkeypatch):
-    """A client that reconnects often should not be throttled for doing the
-    right thing."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 1)
     headers = auth(client, world["manager"])
     for message in (rpc("ping"), rpc("tools/list"), rpc("initialize", {})):
@@ -606,8 +528,6 @@ def test_cheap_methods_are_never_charged(client, db, world, monkeypatch):
 
 
 def test_a_batch_cannot_smuggle_calls_past_the_limit(client, db, world, monkeypatch):
-    """Four units of budget, two batches of three. The second must not fit,
-    which it would if a batch cost one unit like every other request."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 4)
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_WINDOW_SECONDS", 60)
     headers = auth(client, world["manager"])
@@ -619,8 +539,6 @@ def test_a_batch_cannot_smuggle_calls_past_the_limit(client, db, world, monkeypa
 
 
 def test_a_batch_larger_than_the_whole_budget_is_a_client_error(client, db, world, monkeypatch):
-    """Retrying it will never succeed, so 429 would be a promise the server
-    cannot keep."""
     monkeypatch.setattr(settings, "MCP_RATE_LIMIT_CALLS", 2)
     headers = auth(client, world["manager"])
     call = rpc("tools/call", {"name": "get_project"}, request_id=None)
@@ -638,12 +556,9 @@ def test_a_client_token_and_its_owners_session_do_not_share_a_budget(
 
     assert client.post(url(world["a"]), headers=bearer(secret), json=call).status_code == 200
     assert client.post(url(world["a"]), headers=bearer(secret), json=call).status_code == 429
-    # Same person, different credential, untouched budget.
     assert client.post(url(world["a"]), headers=auth(client, world["manager"]),
                        json=call).status_code == 200
 
-
-# --- The token API ----------------------------------------------------------
 
 def test_the_secret_is_returned_once_and_never_listed(client, db, world):
     headers = auth(client, world["manager"])
@@ -682,8 +597,6 @@ def test_a_person_sees_only_their_own_tokens(client, db, world):
 
 
 def test_an_administrator_sees_every_token(client, db, world):
-    """Revoking a compromised credential cannot wait for its owner to be
-    reachable."""
     row, _ = mint(db, world, owner=world["manager"])
     listed = client.get("/api/v1/mcp/tokens", headers=auth(client, world["admin"])).json()
     assert any(item["id"] == str(row.id) for item in listed)
@@ -704,8 +617,6 @@ def test_revoking_takes_effect_on_the_next_request(client, db, world):
 
 
 def test_somebody_elses_token_is_not_found(client, db, world):
-    """The same answer as 'no such token', because to this caller it is the
-    same fact."""
     row, _ = mint(db, world, owner=world["manager"])
     response = client.delete(f"/api/v1/mcp/tokens/{row.id}",
                              headers=auth(client, world["outsider"]))
@@ -713,8 +624,6 @@ def test_somebody_elses_token_is_not_found(client, db, world):
 
 
 def test_revoking_still_works_with_the_surface_switched_off(client, db, world, monkeypatch):
-    """An operator who has just turned MCP off in a hurry must still be able to
-    take the credentials back."""
     row, _ = mint(db, world)
     monkeypatch.setattr(settings, "MCP_ENABLED", False)
     headers = auth(client, world["manager"])
@@ -724,8 +633,6 @@ def test_revoking_still_works_with_the_surface_switched_off(client, db, world, m
 
 
 def test_issuing_and_revoking_are_both_audited(client, db, world):
-    """A long-lived credential appearing or disappearing is worth keeping —
-    unlike a read, which is not."""
     headers = auth(client, world["manager"])
     created = client.post("/api/v1/mcp/tokens", headers=headers, json={
         "name": "Audited", "projectId": str(world["a"].id)}).json()
@@ -739,7 +646,6 @@ def test_issuing_and_revoking_are_both_audited(client, db, world):
         entry = session.query(AuditLog).filter(
             AuditLog.actor_id == world["manager"].id,
             AuditLog.action == "mcp_token_created").first()
-        # The prefix, never the secret and never the hash.
         assert created["record"]["prefix"] in entry.details
         assert created["token"] not in entry.details
     finally:
@@ -747,8 +653,6 @@ def test_issuing_and_revoking_are_both_audited(client, db, world):
 
 
 def test_the_stored_row_carries_no_column_that_could_impersonate(db, world):
-    """A structural assertion, not a behavioural one: a table with no secret
-    column cannot leak one however the service layer changes."""
     columns = {column.name for column in McpClientToken.__table__.columns}
     assert "token" not in columns and "secret" not in columns
     assert "token_hash" in columns

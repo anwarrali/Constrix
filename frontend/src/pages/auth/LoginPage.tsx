@@ -39,9 +39,6 @@ export const LoginPage = () => {
 
   return (
     <div className="animate-rise-in">
-      {/* The brand is the way home. Nobody should feel trapped on a sign-in
-          screen, and a logo that navigates is the expected affordance — so
-          there is no separate back button competing with the form. */}
       <div className="mb-7 flex justify-center">
         <Link
           to={ROUTES.HOME}
@@ -64,9 +61,7 @@ export const LoginPage = () => {
         </p>
       </div>
 
-      {/* The sheet the form sits on. */}
       <div className="panel relative mt-7 p-6 shadow-lift">
-        {/* Corner registration marks — a quiet drafting detail. */}
         <span
           aria-hidden
           className="pointer-events-none absolute -top-px -start-px h-3 w-3 rounded-ss-panel border-s-2 border-t-2 border-accent/70"

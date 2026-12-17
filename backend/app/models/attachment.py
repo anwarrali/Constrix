@@ -9,8 +9,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class Attachment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """A file attached to a project domain event, independent of storage provider."""
-
     __tablename__ = "attachments"
 
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -32,11 +30,4 @@ class Attachment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     @property
     def download_url(self) -> str:
-        """The authenticated route that serves this attachment's bytes.
-
-        Every attachment-backed surface goes through this one route — generic
-        attachments, site-report photos and field evidence are all `Attachment`
-        rows — so there is exactly one place where the read rule is applied and
-        exactly one place it could be got wrong.
-        """
         return f"/api/v1/attachments/{self.id}/download"

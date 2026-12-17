@@ -9,22 +9,6 @@ import api from "../../../services/api";
 import { errorMessage } from "../../../utils/errorMessage";
 import type { IFCVersion } from "../../../types/ifc";
 
-/**
- * The three things a person can do with a processed revision, in the header
- * that already names it.
- *
- * Active and Baseline are separate designations and are deliberately not
- * merged into one control: the active revision is the one the rest of the
- * platform reads — `ifc_knowledge` answers questions from it — while the
- * baseline is the revision comparisons are measured against. A model group
- * holds at most one of each, and the server enforces that by clearing the flag
- * from every sibling revision, which is why `onVersionUpdated` reports which
- * designation moved rather than only handing back the row that changed.
- *
- * Extracted from `IFCWorkspacePage` rather than inlined into it because these
- * are the page's only mutations of a revision, and they are worth being able
- * to exercise without standing up the whole workspace.
- */
 export type RevisionDesignation = "active" | "baseline";
 
 export const IFCRevisionActions = ({
@@ -37,9 +21,6 @@ export const IFCRevisionActions = ({
   onVersionUpdated: (updated: IFCVersion, designation: RevisionDesignation) => void;
 }) => {
   const { t } = useTranslation();
-  /* The action in flight, or "". Keyed rather than boolean so only the pressed
-     button spins while every other one is closed: activating and baselining
-     the same revision at once would race two writes against the same row. */
   const [busy, setBusy] = useState("");
 
   const designate = async (designation: RevisionDesignation) => {
@@ -68,9 +49,6 @@ export const IFCRevisionActions = ({
     setBusy("download");
     try {
       const { blob, filename } = await api.ifc.downloadVersion(projectId, version.id);
-      // The server's own name where the browser exposes the header, and the
-      // revision's stored name otherwise — never a name invented here, so the
-      // file a person opens is the file that was uploaded.
       const name = filename ? decodeURIComponent(filename) : version.originalFilename;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");

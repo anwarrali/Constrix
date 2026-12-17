@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Whether a file's text is searchable, shown only as the server reports it.
- *
- * NOT_INDEXED renders nothing on purpose: most such files can never be indexed
- * (drawings, images, models), and a label on each would read as a fault.
- */
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

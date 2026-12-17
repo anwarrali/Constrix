@@ -1,8 +1,3 @@
-"""IFC geometry artifacts and persistent AI insights.
-
-Revision ID: d31a7c9e4f82
-Revises: c30f4a6b8e71
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

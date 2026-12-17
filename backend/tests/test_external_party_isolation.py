@@ -1,21 +1,3 @@
-"""External participants must not be able to read the office's project.
-
-The redesign lets people from outside the consulting office — a main
-contractor, a subcontractor, the client — onto a project. That is the feature,
-and it is also the largest new risk in the whole change: before it, everybody
-with project access was staff, so document scoping only had to distinguish
-between kinds of staff. Adding outsiders to that model without changing it
-would have handed a contractor every drawing, specification and internal note
-on the job the moment somebody added them to the team.
-
-So the rule is deny-by-default, and these tests are the evidence for it. They
-exercise the property from both ends: an external participant sees nothing they
-were not deliberately given, and giving them one thing gives them exactly that
-one thing.
-
-Everything runs in a transaction against the real database and is rolled back.
-"""
-
 from __future__ import annotations
 
 from uuid import uuid4
@@ -59,13 +41,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """An office project with a contractor, a subcontractor and a client on it.
-
-    Built through the *new* model directly rather than through the backfill:
-    this is what a project set up after the redesign looks like, and the
-    deny-by-default rule has to hold for those without any migration having
-    run.
-    """
     suffix = uuid4().hex[:10]
     rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -186,10 +161,7 @@ def world(db):
     }
 
 
-# Documents: deny by default
-
 def test_a_contractor_added_to_a_project_reads_no_documents(db, world):
-    """The headline property. Membership is not access."""
     readable = readable_document_ids(db, world["contractor_person"], world["project"].id)
     assert readable == []
 
@@ -208,8 +180,6 @@ def test_sharing_one_document_grants_exactly_that_document(db, world):
 
     readable = readable_document_ids(db, world["contractor_person"], world["project"].id)
     assert readable == [world["drawing"].id]
-    # And it does not leak sideways to the subcontractor, who is a different
-    # party even though they answer to this one.
     assert readable_document_ids(db, world["subcontractor_person"], world["project"].id) == []
 
 
@@ -225,7 +195,6 @@ def test_a_share_with_the_subcontractor_does_not_reach_the_main_contractor(db, w
 
 
 def test_an_external_participant_reads_their_own_upload(db, world):
-    """Otherwise submitting a document would mean losing sight of it."""
     theirs = Document(
         project_id=world["project"].id, uploaded_by_id=world["contractor_person"].id,
         title=f"Contractor method statement {world['suffix']}",
@@ -238,7 +207,6 @@ def test_an_external_participant_reads_their_own_upload(db, world):
 
 
 def test_the_client_keeps_the_portal_rule(db, world):
-    """Official files and approved work — the rule the Owner role already had."""
     readable = set(readable_document_ids(db, world["client_person"], world["project"].id))
     assert world["contract"].id in readable
     assert world["approved_evidence"].id in readable
@@ -261,12 +229,6 @@ def test_assert_document_readable_refuses_an_unshared_document(db, world):
 
 
 def test_rag_retrieval_cannot_widen_what_the_contractor_reads(db, world):
-    """Retrieval narrows through the same helper the download endpoint uses.
-
-    Asserted as an identity rather than by running an embedding search: the
-    property that matters is that there is one implementation, because a second
-    one is what would drift.
-    """
     from app.services import document_access
 
     ids = document_access.readable_document_ids(
@@ -279,8 +241,6 @@ def test_rag_retrieval_cannot_widen_what_the_contractor_reads(db, world):
     ]
     assert ids == query_ids == []
 
-
-# Permissions: the office-wide ceiling
 
 def test_no_external_participant_holds_an_office_wide_permission(db, world):
     for key in ("contractor_person", "subcontractor_person", "client_person"):
@@ -311,7 +271,6 @@ def test_an_external_participant_cannot_reach_another_project(db, world):
     assert other.id not in reachable
 
 
-
 def test_external_role_templates_carry_no_office_wide_permission(db, world):
     for code in ("contractor_representative", "subcontractor_representative",
                  "client_representative", "external_reviewer"):
@@ -322,12 +281,6 @@ def test_external_role_templates_carry_no_office_wide_permission(db, world):
 
 
 def test_a_party_is_not_linked_to_a_company_record(db, world):
-    """A project is the boundary; there is no firm-to-firm relationship.
-
-    Asserted structurally because the temptation to add `organization_id` here
-    is real, and doing so would make one office's directory reachable from
-    another's project.
-    """
     assert not hasattr(ProjectParty, "organization_id")
     columns = {column.name for column in ProjectParty.__table__.columns}
     assert "organization_id" not in columns

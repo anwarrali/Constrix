@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
@@ -12,13 +14,6 @@ import type { Document } from "../../../types/document";
 
 type Share = { partyId: string; partyName?: string | null };
 
-/**
- * Which outside parties may read this document — `document.share_external`.
- *
- * External access to documents is deny-by-default on the server; a share is
- * the only thing that opens one to a contractor or the client. Each toggle is
- * a server call whose answer is what the list then shows.
- */
 export const DocumentPartySharing = ({ doc }: { doc: Document }) => {
   const { t } = useTranslation();
   const { hasCapability } = useRole();
@@ -62,7 +57,7 @@ export const DocumentPartySharing = ({ doc }: { doc: Document }) => {
       {open && (
         <Modal isOpen onClose={() => setOpen(false)} title={t("documentSharing.title", { name: doc.title })}>
           <p className="text-sm text-muted-foreground">{t("documentSharing.hint")}</p>
-          {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-destructive">{localizeServerText(error, i18next.language)}</p>}
           <div className="mt-3 space-y-1">
             {parties.map((party) => {
               const on = shared.some((share) => share.partyId === party.id);

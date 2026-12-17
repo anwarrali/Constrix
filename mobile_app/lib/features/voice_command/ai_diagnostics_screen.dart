@@ -5,6 +5,7 @@ import 'package:record/record.dart';
 
 import '../../app/dependency_injection.dart';
 import '../../core/l10n/l10n_labels.dart';
+import '../../core/theme/app_colors.dart';
 
 class AiDiagnosticsScreen extends ConsumerStatefulWidget {
   const AiDiagnosticsScreen({super.key});
@@ -96,7 +97,9 @@ class _AiDiagnosticsScreenState extends ConsumerState<AiDiagnosticsScreen> {
               child: ListTile(
                 leading: Icon(
                   entry.value.passed ? Icons.check_circle : Icons.error,
-                  color: entry.value.passed ? Colors.green : Colors.red,
+                  color: entry.value.passed
+                      ? AppColors.stateVerified
+                      : AppColors.stateOverdue,
                 ),
                 title: Text(entry.key),
                 subtitle: Text(entry.value.detail),

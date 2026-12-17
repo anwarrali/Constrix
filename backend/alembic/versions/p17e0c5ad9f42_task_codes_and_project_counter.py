@@ -1,9 +1,3 @@
-"""Add persistent project-scoped task codes.
-
-Revision ID: p17e0c5ad9f42
-Revises: o16d9b4fc8e31
-"""
-
 from alembic import op
 import sqlalchemy as sa
 

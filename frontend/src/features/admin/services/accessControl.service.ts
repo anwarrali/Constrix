@@ -7,13 +7,9 @@ export type Permission = {
   description: string;
   projectScoped: boolean;
   adminLocked: boolean;
-  /** Stripped from anybody outside the office, whatever their role grants. */
   officeOnly: boolean;
-  /** Never held by an external participant. */
   neverExternal: boolean;
-  /** Another condition the server checks before this permission does anything. */
   prerequisite?: string | null;
-  /** Project-scoped codes apply only on projects the person can open. */
   scopeNote?: string | null;
 };
 
@@ -26,7 +22,6 @@ export type UserPermissionOverride = {
   reason?: string | null;
 };
 
-/** Why the server says a permission is or is not held (`authorization.explain_permissions`). */
 export type PermissionReason =
   | "granted_by_role"
   | "granted_by_project_role"
@@ -42,12 +37,9 @@ export type PermissionReason =
 
 export type PermissionDecision = {
   code: string;
-  /** The effective answer — membership of the server's resolved set. */
   held: boolean;
   reason: PermissionReason;
-  /** Whether the governing role confers it. */
   roleGrants: boolean;
-  /** The explicit decision at this scope; null = inherits from the role. */
   override: boolean | null;
 };
 
@@ -55,10 +47,8 @@ export type UserPermissionSummary = {
   userId: string;
   fullName: string;
   email: string;
-  /** The office role the person holds. */
   roleCode?: string | null;
   roleName?: string | null;
-  /** The role whose permissions apply — the office's copy of an edited template. */
   governingRoleId?: string | null;
   governingRoleName?: string | null;
   governedByOfficeCopy?: boolean;
@@ -78,10 +68,6 @@ export type ConsultantScope = {
   engineerUserIds: string[];
 };
 
-/**
- * The administrator's view of access control. Every one of these endpoints is
- * gated on the server as well; this service only drives the interface.
- */
 export const accessControlService = {
   permissions: () => axios.get<Permission[]>("/access-control/permissions").then((r) => r.data),
   user: (userId: string, projectId?: string) =>

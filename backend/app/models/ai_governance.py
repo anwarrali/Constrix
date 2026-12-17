@@ -10,8 +10,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class AIActionVersion(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Append-only application-level version for an AI-assisted mutation."""
-
     __tablename__ = "ai_action_versions"
     __table_args__ = (
         Index("ix_ai_action_project_created", "project_id", "created_at"),

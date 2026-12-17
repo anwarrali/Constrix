@@ -1,24 +1,3 @@
-"""Every kind of background job, and what running one means.
-
-A handler takes the job's payload and its attempt number. The domain functions
-it calls already open their own sessions and record their own outcome on the
-row they own — a failed parse marks the IFC version FAILED, it does not raise —
-so a handler returning normally means "the work ran", not "the work succeeded".
-The domain row stays the authority on that.
-
-## Retries after a crash
-
-A worker that dies mid-job leaves its domain row wherever it was: an IFC
-version reading PARSING, a file reading INDEXING. The reaper requeues the job,
-but the domain functions refuse to restart work that looks in progress — which
-is what stops two workers running it at once. So a handler on attempt 2+ first
-**recovers** that stranded state: it records why the earlier attempt stopped,
-then lets the domain function start over.
-
-Imports are deferred into each handler: the worker process imports this module
-at start, and the IFC, RAG and agent stacks are heavy and import each other.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -32,7 +11,6 @@ logger = logging.getLogger(__name__)
 
 INTERRUPTED = "Processing was interrupted (the worker stopped) and has been restarted."
 
-#: IFC states that mean "a worker was in the middle of this".
 _IFC_IN_PROGRESS = frozenset({
     "QUEUED", "PARSING", "BUILDING_HIERARCHY", "EXTRACTING_ELEMENTS",
     "EXTRACTING_PROPERTIES", "QUALITY_CHECKS", "ANALYZING",
@@ -48,7 +26,6 @@ class JobKind:
 
 def _uuid(payload: dict, key: str) -> uuid.UUID:
     return uuid.UUID(str(payload[key]))
-
 
 
 def run_ifc_processing(payload: dict, attempt: int) -> None:
@@ -90,15 +67,10 @@ def run_ifc_geometry(payload: dict, attempt: int) -> None:
     version_id = _uuid(payload, "version_id")
     db = SessionLocal()
     try:
-        # Restartable as it stands: it sets GEOMETRY_PROCESSING itself and
-        # rewrites the geometry from scratch.
         generate_geometry(db, version_id)
-        # Fresh element extents mean the interference findings derived from
-        # them are rebuilt to match; reviewed pairs keep their decision.
         run_interference_analysis(db, version_id)
     finally:
         db.close()
-
 
 
 def run_ingestion(payload: dict, attempt: int) -> None:
@@ -110,15 +82,12 @@ def run_ingestion(payload: dict, attempt: int) -> None:
 def run_rag_file_index(payload: dict, attempt: int) -> None:
     from app.services.rag.ingestion import index_ingested_file_job
 
-    # A retry finds the row still INDEXING from the attempt that died, which
-    # is exactly the state `force` exists to take back.
     index_ingested_file_job(_uuid(payload, "file_id"), force=bool(payload.get("force")) or attempt > 1)
 
 
 def run_rag_document_index(payload: dict, attempt: int) -> None:
     from app.services.rag.ingestion import index_document_job
 
-    # As for a file: a retry finds the row INDEXING from the attempt that died.
     index_document_job(_uuid(payload, "document_id"), force=bool(payload.get("force")) or attempt > 1)
 
 
@@ -128,15 +97,7 @@ def run_rag_project_reindex(payload: dict, attempt: int) -> None:
     run_project_reindex(_uuid(payload, "job_id"))
 
 
-
 def run_agent_event(payload: dict, attempt: int) -> None:
-    """Automatic analysis of one domain event, in a transaction of its own.
-
-    It used to run inside the transaction that emitted the event, so a slow
-    analysis held the user's write open. `handle_event` re-checks
-    AGENT_AUTO_ANALYSIS_ENABLED, so switching the feature off also stops
-    analysis already queued.
-    """
     from app.models.ai_governance import DomainEvent
     from app.services.agents.event_subscriber import handle_event
 

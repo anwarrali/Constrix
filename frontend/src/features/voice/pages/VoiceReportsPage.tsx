@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDateTime } from "../../../utils/dates";
@@ -171,7 +172,7 @@ export const VoiceReportsPage = () => {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-lg border p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("voiceReports.field_report_label")}</p>
-            <p className="mt-2 whitespace-pre-wrap text-sm">{submission.description || "No written summary."}</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm">{submission.description || i18next.t("voiceReports.noSummary")}</p>
             {voice?.rawTranscript && <>
               <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("voiceReports.original_transcript")}</p>
               <p dir="auto" className="mt-2 whitespace-pre-wrap rounded bg-muted/30 p-3 text-sm">{voice.rawTranscript}</p>
@@ -213,7 +214,7 @@ export const VoiceReportsPage = () => {
 
         {isReviewing && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
           <h2 className="font-semibold">{t("voiceReports.second_confirmation_verify_and_apply")}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">The same task permissions, dependency rules, workflow locks, and stale-data check will run again.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{i18next.t("voiceReports.rerunHint")}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Input label={t("voiceReports.official_progress")} type="number" min="0" max="100"
               value={suggested}

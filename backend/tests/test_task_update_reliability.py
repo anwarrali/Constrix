@@ -1,21 +1,3 @@
-"""Task disciplines, multiple assignees and the task 24 update failure.
-
-Reproduced from the live project on 2026-10-14:
-
-* **Task 24 ("Snagging and Final Handover")** could not be saved. Its Project
-  Manager is also one of its assignees, and `update_task` classified anyone on
-  the assignee list as an executing engineer — so every edit beyond status and
-  progress was refused with 403 "Engineers can update execution status and
-  progress only". Thirteen consecutive PUTs in the log, all 403.
-* **The discipline dropdown offered four options** from a list hard-coded in
-  the task form, while the office catalogue holds fifteen (and QA/QC was
-  missing altogether). The API accepted any string at all.
-* **Multiple assignees** were already stored correctly (seven live tasks have
-  two); what is tested here is that they survive create, edit, replace and an
-  unrelated update, and that the discipline rule reads a person's catalogue
-  disciplines, not only the legacy four-value profile.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -65,7 +47,6 @@ def client():
 
 @pytest.fixture()
 def site(db):
-    """One project, its manager, and the people a handover task involves."""
     suffix = uuid.uuid4().hex[:10]
     disciplines = rbac.seed_disciplines(db)
     roles = rbac.seed_roles(db)
@@ -140,8 +121,6 @@ def _create(client, headers, project_id, **fields):
     return client.post("/api/v1/tasks", headers=headers, json=body)
 
 
-
-
 @pytest.mark.parametrize("code", ["architectural", "civil", "structural", "mechanical", "electrical", "bim", "qa_qc",
                                   "plumbing", "hvac", "fire_protection", "mep", "geotechnical", "survey",
                                   "quantity_surveying", "landscape", "infrastructure"])
@@ -180,8 +159,6 @@ def test_a_task_under_a_retired_discipline_can_still_be_edited(client, site, db)
     assert response.json()["discipline"] == "legacy_trade"
 
 
-
-
 def test_several_assignees_persist_through_create_edit_and_an_unrelated_update(client, site):
     headers = _auth(client, site["manager"])
     created = _create(client, headers, site["project"].id, discipline="civil",
@@ -190,17 +167,14 @@ def test_several_assignees_persist_through_create_edit_and_an_unrelated_update(c
     task_id = created.json()["id"]
     assert set(created.json()["assigneeIds"]) == {str(site["civil"].id), str(site["contractor"].id)}
 
-    # An edit that does not mention assignees keeps them.
     kept = client.put(f"/api/v1/tasks/{task_id}", headers=headers, json={"name": "Handover walk-through"})
     assert set(kept.json()["assigneeIds"]) == {str(site["civil"].id), str(site["contractor"].id)}
 
-    # Replace: add the BIM engineer on a BIM task, drop the contractor.
     replaced = client.put(f"/api/v1/tasks/{task_id}", headers=headers,
                           json={"discipline": "bim", "assigneeIds": [str(site["bim"].id)]})
     assert replaced.status_code == 200, replaced.text
     assert replaced.json()["assigneeIds"] == [str(site["bim"].id)]
 
-    # Clear.
     cleared = client.put(f"/api/v1/tasks/{task_id}", headers=headers, json={"assigneeIds": []})
     assert cleared.json()["assigneeIds"] == []
 
@@ -227,23 +201,16 @@ def test_an_assignee_cannot_reassign_the_task(client, site):
 
 def test_the_discipline_rule_reads_catalogue_disciplines_and_keeps_old_matches(client, site):
     headers = _auth(client, site["manager"])
-    # A civil engineer still covers a structural task, as before.
     assert _create(client, headers, site["project"].id, discipline="structural",
                    assigneeIds=[str(site["civil"].id)]).status_code == 200
-    # An engineer whose catalogue disciplines include BIM can take a BIM task…
     assert _create(client, headers, site["project"].id, discipline="bim",
                    assigneeIds=[str(site["bim"].id)]).status_code == 200
-    # …and one who practises neither is refused, with the field named.
     refused = _create(client, headers, site["project"].id, discipline="bim", assigneeIds=[str(site["civil"].id)])
     assert refused.status_code == 400
     assert refused.json()["detail"]["field"] == "assignee_ids"
 
 
-# --- task 24: a Project Manager on the assignee list --------------------------------
-
-
 def _handover_task(client, site, *, review_required):
-    """TSK-024's shape: the PM and an engineer assigned, a predecessor, review on or off."""
     headers = _auth(client, site["manager"])
     predecessor = _create(client, headers, site["project"].id, name="Commissioning",
                           plannedStartDate="2027-03-21", plannedEndDate="2027-03-27").json()["id"]
@@ -256,8 +223,6 @@ def _handover_task(client, site, *, review_required):
 @pytest.mark.parametrize("review_required", [True, False])
 def test_the_pm_can_schedule_a_task_they_are_also_assigned_to(client, site, db, review_required):
     headers, task_id, predecessor = _handover_task(client, site, review_required=review_required)
-    # Exactly what the edit form sends on save: every field, assignees and
-    # dependencies unchanged, the dates newly set.
     response = client.put(f"/api/v1/tasks/{task_id}", headers=headers, json={
         "projectId": str(site["project"].id), "name": "Snagging and Final Handover", "status": "backlog",
         "priority": "medium", "plannedStartDate": "2027-03-28", "plannedEndDate": "2027-04-05",
@@ -269,7 +234,6 @@ def test_the_pm_can_schedule_a_task_they_are_also_assigned_to(client, site, db, 
     assert body["plannedStartDate"] == "2027-03-28" and body["plannedEndDate"] == "2027-04-05"
     assert body["durationDays"] == 9
     assert body["reviewRequired"] is review_required
-    # Scheduling does not touch execution status.
     assert body["status"] == "backlog"
     db.expire_all()
     assert db.query(AuditLog).filter(AuditLog.entity_id == uuid.UUID(task_id), AuditLog.action == "updated").count() == 1
@@ -324,7 +288,6 @@ def test_a_member_who_is_neither_pm_nor_assignee_cannot_edit(client, site):
 
 
 def test_the_live_task_24_shape_no_longer_returns_403(client, site):
-    """The sequence from the log, end to end: PM-and-assignee saves the form twice."""
     headers, task_id, predecessor = _handover_task(client, site, review_required=True)
     payload = {"name": "Snagging and Final Handover", "status": "backlog", "priority": "medium",
                "plannedStartDate": str(date(2027, 3, 28)), "plannedEndDate": str(date(2027, 4, 5)),

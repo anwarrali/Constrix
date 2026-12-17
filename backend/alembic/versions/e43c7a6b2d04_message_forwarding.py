@@ -1,8 +1,3 @@
-"""message forwarding chain
-
-Revision ID: e43c7a6b2d04
-Revises: d32b6f5a1c93
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

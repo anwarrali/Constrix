@@ -1,9 +1,3 @@
-"""Dependency-driven Critical Path Method calculations.
-
-The primary path returned by this module is always a connected, ordered chain of
-task dependency edges.  Isolated tasks are deliberately excluded: an isolated
-long task is not a dependency path and must never be presented as one.
-"""
 from __future__ import annotations
 
 from collections import deque
@@ -26,7 +20,6 @@ def _dependency_type(dependency: Any) -> str:
 
 
 def _start_offset(dependency: Any, predecessor: Any, successor: Any) -> int:
-    """Convert a precedence relationship into a successor-start constraint."""
     lag = int(dependency.lag_days or 0)
     relation = _dependency_type(dependency)
     predecessor_duration = _duration(predecessor)
@@ -37,16 +30,10 @@ def _start_offset(dependency: Any, predecessor: Any, successor: Any) -> int:
         return predecessor_duration + lag - successor_duration
     if relation == "start_to_finish":
         return lag - successor_duration
-    # FINISH_TO_START is the construction scheduling default.
     return predecessor_duration + lag
 
 
 def calculate_dependency_cpm(tasks: Sequence[Any], dependencies: Sequence[Any]) -> dict[str, Any]:
-    """Run CPM and reconstruct one deterministic, connected primary path.
-
-    Multiple zero-float branches may exist.  ``critical_task_ids`` represents a
-    single primary driving path, selected deterministically when branches tie.
-    """
     by_id = {task.id: task for task in tasks}
     valid_dependencies = [
         dependency for dependency in dependencies
@@ -117,8 +104,6 @@ def calculate_dependency_cpm(tasks: Sequence[Any], dependencies: Sequence[Any]) 
         for task_id in participants
     }
 
-    # Start at a zero-float activity that drives project completion, then follow
-    # only tight (driving) predecessor constraints.  This guarantees adjacency.
     finish_candidates = [
         task_id for task_id in participants
         if earliest_finish[task_id] == project_duration and total_float[task_id] == 0
@@ -142,8 +127,6 @@ def calculate_dependency_cpm(tasks: Sequence[Any], dependencies: Sequence[Any]) 
         current = predecessor_id
 
     critical_path = list(reversed(reverse_path))
-    # A lone activity is not a dependency path.  This prevents the exact
-    # longest-task fallback that CPM users find misleading.
     if len(critical_path) < 2:
         critical_path = []
         reason = "Dependencies exist, but no connected dependency chain drives the project finish."

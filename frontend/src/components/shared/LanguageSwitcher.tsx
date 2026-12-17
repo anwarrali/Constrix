@@ -3,11 +3,6 @@ import { Languages } from "lucide-react";
 
 import { SUPPORTED_LANGUAGES } from "../../i18n";
 
-/**
- * Language toggle. Deliberately reuses the Topbar's existing icon-button
- * classes so it sits in the header as a native control rather than introducing
- * a new visual style.
- */
 export const LanguageSwitcher = ({ className = "" }: { className?: string }) => {
   const { t, i18n } = useTranslation();
   const current = i18n.resolvedLanguage || i18n.language || "en";

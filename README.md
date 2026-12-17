@@ -72,7 +72,7 @@ The application already reads `API_BASE_URL` through `--dart-define`. Choose a U
 - Physical device: use the computer's LAN address; `localhost` refers to the phone itself.
 - Staging and production: use a publicly reachable HTTPS API URL.
 
-The Compose hostname `backend` works only between containers on the Compose network. An installed mobile application cannot use it. See [mobile_app/README.md](mobile_app/README.md) for physical-device networking notes.
+The Compose hostname `backend` works only between containers on the Compose network. An installed mobile application cannot use it. See [docs/MOBILE_APP.md](docs/MOBILE_APP.md) for physical-device networking notes.
 
 ### Android signing
 

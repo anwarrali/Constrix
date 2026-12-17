@@ -62,11 +62,6 @@ def execute_confirmed_actions(
     }
     seen: set[int] = set()
     results: list[ActionExecutionResult] = []
-    # Targets on which an earlier step in this same confirmation did not apply.
-    # Steps spoken together about one record depend on each other — "start TSK-001
-    # and set it to 30%" — and applying the later one after the earlier was
-    # refused left a task at 30% that nobody had started (seen live: START_TASK
-    # rejected for the manager, UPDATE_TASK_PROGRESS then committed).
     failed_targets: set[str] = set()
     for request in requested:
         if request.action_index in seen:
@@ -153,15 +148,6 @@ def execute_confirmed_actions(
 
 
 def permission_for_action(action_type: SuggestedActionType) -> str | None:
-    """The catalogue permission that governs a spoken action.
-
-    Replaces `action_allowed_for_role`, which asked whether one of four coarse
-    role names could ever perform an action. That question no longer has an
-    answer: roles are configurable, so what somebody may do is a property of
-    their role's permissions and the project they are on, not of a name. The
-    honest thing to expose is the permission itself, and let the caller resolve
-    it against a real person on a real project.
-    """
     from app.services.voice_capabilities import capability_for
 
     capability = capability_for(action_type)
@@ -212,8 +198,6 @@ def _execute_one(
         )
         return _success(action_index, action.type, "Project created", created.id)
     if action.type == SuggestedActionType.CREATE_TASK:
-        # `task.create` is what the tasks endpoint checks, so Voice cannot
-        # route anybody past it — nor refuse somebody the office granted it.
         require(db, current_user, "task.create", analysis.project_id)
         from app.api.tasks import create_task
         from app.schemas.task import TaskCreate
@@ -223,9 +207,6 @@ def _execute_one(
                 name=str(payload["title"]).strip(),
                 description=str(payload.get("description") or "").strip() or None,
                 discipline=str(payload.get("sourceDiscipline") or "").strip() or None,
-                # The same fields the create form carries. Voice used to drop
-                # them, so "أنشئ مهمة … وخلي موعدها الأحد" created a task with
-                # no date and no owner and said nothing about it.
                 assignee_ids=[
                     UUID(str(value)) for value in payload.get("assigneeIds") or []
                 ],
@@ -267,11 +248,6 @@ def _execute_one(
         SuggestedActionType.UPDATE_TASK_PRIORITY,
         SuggestedActionType.UPDATE_TASK_DETAILS,
     }:
-        # One endpoint, four capabilities. `update_task` is the same function
-        # the web UI posts to, so every rule it enforces — who may reassign,
-        # what an engineer may touch, which statuses accept which change —
-        # applies to voice without being restated here. Voice's only job is to
-        # turn words into the fields that endpoint already accepts.
         task = _task(db, analysis.project_id, action.target_id)
         from app.api.tasks import update_task
         from app.schemas.task import TaskUpdate
@@ -318,9 +294,6 @@ def _execute_one(
             action_index, action.type, "Task updated", updated.id,
         )
     if action.type == SuggestedActionType.DELETE_TASK:
-        # Destructive, so it carries its own gate on top of the endpoint's:
-        # the engineer must have acknowledged the deletion explicitly on the
-        # confirmation card. A misheard sentence cannot reach this line.
         if not payload.get("confirmDeletion"):
             raise HTTPException(
                 status_code=409,
@@ -685,29 +658,10 @@ def _execute_one(
 
 
 def _require_contractor_engineer(user: User) -> None:
-    """Retained as a no-op seam.
-
-    This asserted that the speaker was a contractor-side Engineer, on top of
-    the capability check `_execute_one` already performs through
-    `voice_capabilities.is_available`. That check resolves the operation's own
-    permission against the project, which is both stricter and configurable, so
-    an affiliation test on the same call adds nothing but a role name.
-
-    Kept as a named function rather than deleted at each call site so the
-    execution branches still read as having an authorization step, and so a
-    future per-operation rule has an obvious home.
-    """
     return
 
 
 def _as_date(value, field: str) -> date:
-    """A payload date, already resolved to a real day by the voice layer.
-
-    Spoken wording ("الأسبوع الجاي") is turned into a date by
-    `app.services.voice_dates` while the draft is being built, so by the time
-    execution runs there is nothing left to interpret. Anything still unparsed
-    here is a bug upstream, and it fails loudly rather than guessing a day.
-    """
     if isinstance(value, date):
         return value
     try:

@@ -26,19 +26,6 @@ const KIND_ORDER: PartyKind[] = [
   "OTHER",
 ];
 
-/**
- * The external parties on one project: the client, the contractors, anybody
- * else the office deals with on this job.
- *
- * A party belongs to a *project*, not to the office. A contractor works with
- * many consulting offices and an office with many contractors, so there is no
- * standing firm-to-firm relationship to show here — the project is where they
- * meet, and this page is that record.
- *
- * A subcontractor names the contractor it works under, which is the whole of
- * the contractor/subcontractor distinction; the platform does not model them
- * as different kinds of thing.
- */
 export const ProjectPartiesPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();

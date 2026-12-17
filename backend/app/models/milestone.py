@@ -1,5 +1,3 @@
-"""Project milestones and their task links."""
-
 import uuid
 from datetime import date
 

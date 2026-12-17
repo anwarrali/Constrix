@@ -57,9 +57,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.removeItem("scp_access_token");
     localStorage.removeItem("scp_refresh_token");
     set({ user: null, tokens: null, isAuthenticated: false, isLoading: false });
-    // Explicit, not just left to a mounted component's effect: the cached
-    // effective-permission list must not survive into whatever session (or
-    // whatever user, on a shared machine) logs in next.
     usePermissionStore.getState().clear();
   },
 }));

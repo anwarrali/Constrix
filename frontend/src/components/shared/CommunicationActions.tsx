@@ -13,30 +13,12 @@ import api from "../../services/api";
 import type { RecipientOptions, SharedEntityType } from "../../types/message";
 import { orgRoleName } from "../../utils/vocabulary";
 
-/**
- * The single Forward / Ask-for-Opinion control used by every entity that
- * supports consultation (Issues, Tasks, Site Reports, Design Changes,
- * Documents).
- *
- * It takes the entity's identity rather than duplicating any per-entity UI or
- * request logic: the backend's `/messages/share` builds the context summary
- * from the entity itself, so adding another entity later means allowing it
- * server-side and passing a new `entityType` here — not writing another modal.
- *
- * The recipient list comes from `recipientOptions`, the same source the
- * compose and forward modals use, so the picker can only ever offer people
- * the project's own messaging rules already allow. The backend independently
- * re-validates both the sender's and every recipient's access to the entity,
- * so this list is a convenience, never the protection.
- */
-
 type Intent = "forward" | "opinion";
 
 interface Props {
   entityType: SharedEntityType;
   entityId: string;
   projectId: string;
-  /** Hide "Ask for Opinion" where only plain sharing makes sense. */
   intents?: Intent[];
   size?: "sm" | "md";
   className?: string;
@@ -63,8 +45,6 @@ export const CommunicationActions = ({
     setIntent(value);
     setMode("individual");
     setRecipientIds([]);
-    // "Ask for Opinion" is a question by definition, so it starts with the
-    // request already written — the user only has to pick who to ask.
     setNote(value === "opinion" ? t("communication.opinionDefaultNote") : "");
   }, [t]);
 
@@ -86,8 +66,6 @@ export const CommunicationActions = ({
       toast.success(
         intent === "opinion" ? t("communication.opinionSent") : t("communication.shared"),
         {
-          // Sharing happens away from Messages, so the confirmation carries the
-          // way back to the thread it created rather than stranding the user.
           duration: 6000,
         },
       );

@@ -1,17 +1,3 @@
-"""The process that takes jobs off the queue and runs them.
-
-`JobRunner` is a set of threads, each claiming one job at a time, plus one
-maintenance thread that keeps this process's running jobs heartbeating and
-hands back jobs other processes abandoned. It runs either inside the API
-process (`JOB_RUNNER_EMBEDDED`, the single-container default) or as its own
-process (`python -m app.worker`), and the two can coexist: the queue, not the
-process, enforces the concurrency ceiling.
-
-Threads rather than asyncio, because every job is blocking work — a parse in a
-child process, an embedding call, a database walk — and the domain functions
-are synchronous.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -48,11 +34,6 @@ def _child_handler(handler, job, connection):
 
 
 def _run_isolated(handler, job):
-    """Spawn avoids inheriting SQLAlchemy connections/locks from worker threads.
-
-    The publication guard also enforces the DB deadline. This parent bounds CPU
-    execution and terminates a paused/stuck child after deadline or lease loss.
-    """
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     process = context.Process(target=_child_handler, args=(handler, job, sender))
@@ -88,7 +69,6 @@ def _run_isolated(handler, job):
 
 
 def execute(job: job_queue.ClaimedJob, *, isolated: bool = False) -> str:
-    """Run one claimed job and record its outcome. Returns the final status."""
     kind = KINDS.get(job.kind)
     if kind is None:
         _record(job_queue.reject, job, f"Unknown job kind {job.kind!r} on this deployment.")
@@ -128,12 +108,6 @@ def _record(operation, *args):
 
 
 def run_pending(*, queue: str | None = None, limit: int = 100) -> list[tuple[str, str]]:
-    """Run due jobs in the calling thread until none are left. Returns (kind, status) pairs.
-
-    The same claim and execute path the runner uses, without threads — for the
-    test suite and for an operator draining a queue by hand. The ceiling is not
-    applied: whoever calls this has chosen to do the work now.
-    """
     results = []
     for _ in range(limit):
         db = SessionLocal()
@@ -173,12 +147,6 @@ class JobRunner:
                     self.queue, self.concurrency, settings.IFC_MAX_CONCURRENT_PROCESSING)
 
     def stop(self, timeout: float = 30) -> None:
-        """Stop claiming, and wait up to `timeout` for running jobs to finish.
-
-        A job still running at the deadline is left RUNNING; its heartbeat
-        stops with this process, and the reaper on a surviving runner hands it
-        back once it goes stale.
-        """
         self._stop.set()
         deadline = time.monotonic() + timeout
         for thread in self._threads:
@@ -230,7 +198,7 @@ class JobRunner:
 
     def _maintain(self) -> None:
         reap_every = max(settings.JOB_HEARTBEAT_SECONDS, settings.JOB_STALE_SECONDS // 2)
-        since_reap = reap_every  # reap once at start: a restart is when strays exist
+        since_reap = reap_every
         while not self._stop.wait(0 if since_reap >= reap_every else settings.JOB_HEARTBEAT_SECONDS):
             db = SessionLocal()
             try:
@@ -263,7 +231,6 @@ _embedded: JobRunner | None = None
 
 
 def start_embedded() -> JobRunner | None:
-    """The API process's runner, when this deployment has no separate worker."""
     global _embedded
     if not settings.JOB_RUNNER_EMBEDDED:
         logger.info("embedded job runner disabled; jobs run on a dedicated worker")

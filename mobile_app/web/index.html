@@ -1,38 +1,65 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Constrix field application — tasks, site reports and reviews on site.">
 
-  <!-- iOS meta tags & icons -->
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Constrix">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="mobile_app">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <meta name="theme-color" content="#10233F">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>Constrix</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /*
+      The boot screen. Flutter paints nothing until its engine is up, which on
+      a phone over site Wi-Fi is a second or two of blank white — the single
+      worst moment in a demo. This holds the brand on screen instead, in the
+      same navy as the icon, and removes itself on the first frame.
+    */
+    html, body { margin: 0; padding: 0; height: 100%; background: #10233F; }
+    #boot {
+      position: fixed; inset: 0; display: flex; align-items: center;
+      justify-content: center; background: #10233F;
+      transition: opacity .25s ease; z-index: 9999;
+    }
+    #boot.done { opacity: 0; pointer-events: none; }
+  </style>
 </head>
 <body>
+  <div id="boot">
+    <svg width="96" height="96" viewBox="0 0 32 32" fill="none" role="img" aria-label="Constrix">
+      <path d="M10.5 2.6 H17.5 L24.4 9.5 V16.5 L17.5 23.4 H10.5 L3.6 16.5 V9.5 Z"
+            stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+      <g stroke="#4E8B5C" stroke-linecap="round">
+        <path d="M21.7 20.7 L23.1 22.1" stroke-width="3"/>
+        <circle cx="25.1" cy="24.1" r="1.85" stroke-width="1.6"/>
+        <path d="M27.1 26.1 L27.9 26.9" stroke-width="3"/>
+        <circle cx="29" cy="28" r="2.6" fill="#4E8B5C" stroke="none"/>
+      </g>
+    </svg>
+  </div>
+  <script>
+    // Flutter dispatches this on window once it has painted something real.
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+      boot.classList.add('done');
+      setTimeout(function () { boot.remove(); }, 300);
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

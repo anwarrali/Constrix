@@ -1,22 +1,3 @@
-"""Ingestion that fails honestly, and library documents indexed off the request.
-
-Three changes, each pinned here:
-
-  * **A broken run is a failed job.** When a processing run itself breaks —
-    the database, a commit, a defect — the file is marked FAILED with
-    PROCESSING_FAILED and the error is raised to the job runner, which retries
-    it. A *bad file* stays what it was: recorded FAILED, not retried.
-  * **Library PDFs are indexed in the background.** A Documents-library upload
-    whose bytes are a PDF queues `rag.index_document` in its own transaction;
-    the worker runs the same `index_document` the manual endpoint does.
-  * **The file API reports indexing.** `indexStatus`, `indexedAt` and
-    `indexError` sit beside the processing `status`.
-
-Fixtures come from `test_rag_ingested_files.py`; embeddings are stubbed and no
-test makes a network call. `run_pending` is the worker, in this thread, on the
-session's private queue.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -53,12 +34,6 @@ pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 @pytest.fixture(autouse=True)
 def isolated(world, monkeypatch):
-    """An empty queue per test, the switches on, and the upload side effects removed.
-
-    `world` cleans up projects and files; a library upload also writes a
-    notification and a domain event, which have to go first or the project
-    cannot be deleted.
-    """
     def clear_queue():
         with SessionLocal() as session:
             session.execute(text("DELETE FROM background_jobs WHERE queue = :q"), {"q": settings.JOB_QUEUE})
@@ -110,7 +85,6 @@ def due_now(db, job) -> None:
 
 
 def upload_queued(db, world, filename, payload, monkeypatch) -> IngestedFile:
-    """What the upload endpoint does with background processing on."""
     monkeypatch.setattr(settings, "INGESTION_BACKGROUND_PROCESSING_ENABLED", True)
     file = pipeline.register_bytes(
         db, project_id=world["project"].id, uploader_id=world["manager"].id,
@@ -120,7 +94,6 @@ def upload_queued(db, world, filename, payload, monkeypatch) -> IngestedFile:
     pipeline.submit(db, file)
     db.commit()
     return file
-
 
 
 def test_a_run_that_breaks_marks_the_file_failed_and_is_retried(db, world, monkeypatch, embeddings):
@@ -147,7 +120,6 @@ def test_a_run_that_breaks_marks_the_file_failed_and_is_retried(db, world, monke
                      .order_by(IngestionJob.created_at.desc()).first())
     assert ingestion_row.status == "FAILED"
 
-    # The retry, once due and with the fault gone, finishes the file.
     monkeypatch.setattr(pipeline, "run", real_run)
     due_now(db, job)
     assert run_pending() == [("ingestion.process_file", "SUCCEEDED"), ("rag.index_file", "SUCCEEDED")]
@@ -169,7 +141,6 @@ def test_a_run_that_keeps_breaking_ends_failed_not_succeeded(db, world, monkeypa
 
 
 def test_a_bad_file_is_recorded_failed_and_not_retried(db, world, monkeypatch):
-    """Corruption is data: retrying cannot change it, so the job ran and succeeded."""
     file = upload_queued(db, world, "broken.pdf", b"%PDF-1.7\nnot a readable document\n", monkeypatch)
     assert run_pending() == [("ingestion.process_file", "SUCCEEDED")]
     db.expire_all()
@@ -186,7 +157,6 @@ def test_a_successful_run_queues_indexing_in_the_same_commit(db, world, monkeypa
     db.expire_all()
     refreshed = db.get(IngestedFile, file.id)
     assert refreshed.status == "READY" and refreshed.index_status == "READY"
-
 
 
 def test_the_file_api_reports_index_state_beside_processing(db, world, monkeypatch, embeddings):
@@ -212,7 +182,6 @@ def test_a_failed_index_is_visible_on_the_file(db, world, monkeypatch, embedding
     out = ingestion_api._serialize(db.get(IngestedFile, file.id)).model_dump(by_alias=True)
     assert out["status"] == "READY", "processing succeeded; only indexing failed"
     assert out["indexStatus"] == "FAILED" and out["indexError"]
-
 
 
 def upload_document(db, world, filename, payload, *, project=None, user=None):
@@ -242,7 +211,6 @@ def test_a_library_pdf_upload_queues_exactly_one_index_job(db, world):
 
 
 def test_a_library_file_that_is_not_a_pdf_queues_nothing(db, world):
-    """Eligibility is decided by the bytes: an image is stored, not indexed."""
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
     document = upload_document(db, world, "site-photo.png", png)
     assert document.detected_format != "PDF"
@@ -250,7 +218,6 @@ def test_a_library_file_that_is_not_a_pdf_queues_nothing(db, world):
 
 
 def test_a_file_disguised_as_a_pdf_is_refused_before_anything_is_queued(db, world):
-    """The existing upload check: bytes that do not match the extension never land."""
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as refusal:
@@ -309,7 +276,7 @@ def test_indexing_a_library_document_twice_leaves_one_set_of_chunks(db, world, e
     first = sorted((c.page_number, c.chunk_index, c.content) for c in document_chunks(db, document.id))
     ingestion.submit_document_index(db, db.get(Document, document.id), force=True)
     db.commit()
-    ingestion.submit_document_index(db, db.get(Document, document.id), force=True)  # joins the first
+    ingestion.submit_document_index(db, db.get(Document, document.id), force=True)
     db.commit()
     assert len(jobs(db, "rag.index_document", "document_id", document.id)) == 2, "one done, one live"
     run_pending()
@@ -318,7 +285,6 @@ def test_indexing_a_library_document_twice_leaves_one_set_of_chunks(db, world, e
 
 
 def test_the_manual_document_endpoint_still_indexes_synchronously(db, world, monkeypatch):
-    """The Document Assistant reads page and chunk counts from this response."""
     from app.api import rag as rag_api
 
     monkeypatch.setattr(ingestion, "EmbeddingService", lambda: _embeddings())
@@ -330,7 +296,6 @@ def test_the_manual_document_endpoint_still_indexes_synchronously(db, world, mon
 
 
 def test_a_rolled_back_library_upload_leaves_no_index_job(db, world):
-    """The job is part of the upload's transaction, so it cannot outlive it."""
     session = SessionLocal()
     try:
         document = Document(project_id=world["project"].id, uploaded_by_id=world["manager"].id,
@@ -349,7 +314,6 @@ def test_a_rolled_back_library_upload_leaves_no_index_job(db, world):
 
 
 def test_a_stranger_cannot_upload_to_trigger_indexing(db, world):
-    """Indexing is reached only through an authorized upload."""
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as refusal:

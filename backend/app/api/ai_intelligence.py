@@ -1,4 +1,3 @@
-"""Persistent, reviewable IFC ↔ project intelligence APIs."""
 from __future__ import annotations
 
 import uuid
@@ -37,11 +36,6 @@ router = APIRouter(prefix="/projects/{project_id}/ai-intelligence", tags=["AI In
 def _require(db: Session, user: User, project_id: uuid.UUID, permission: str = "VIEW") -> None:
     if not can_ifc(db, user, project_id, permission):
         raise HTTPException(status_code=403, detail="Project intelligence permission required")
-    # can_ifc's "VIEW" verb covers general IFC-model visibility (it also gates
-    # the model workspace, so it deliberately includes Worker). Reading AI
-    # insights specifically is its own configurable capability on top of that —
-    # an administrator can narrow who sees automated findings without touching
-    # who can open the model itself.
     if permission == "VIEW":
         require(db, user, "ai.view_insights", project_id)
 
@@ -55,7 +49,6 @@ def _insight(db: Session, project_id, insight_id, *, lock=False, user=None) -> A
 
 
 def _current_version(db: Session, project_id: uuid.UUID) -> IFCModelVersion | None:
-    """The revision the review queue is about: the active one, else the newest processed one."""
     return db.query(IFCModelVersion).filter(
         IFCModelVersion.project_id == project_id,
         IFCModelVersion.processing_status.in_(["READY", "READY_WITH_WARNINGS"]),
@@ -63,21 +56,6 @@ def _current_version(db: Session, project_id: uuid.UUID) -> IFCModelVersion | No
 
 
 def _scope_to_current_revision(db: Session, project_id: uuid.UUID, query):
-    """Hide findings that belong to a superseded IFC revision.
-
-    Both insight engines fingerprint a finding per model revision, so uploading a
-    new revision re-detects the same condition and stores it again against the
-    new revision id. The rows are distinct records of distinct revisions, but the
-    review queue showed all of them at once: several cards with an identical
-    title, of which only one changed state when it was reviewed. Resolving one
-    left an identical card behind and put another copy in the resolved view,
-    which read as a duplicate being created by the action.
-
-    Only the current revision is actionable, so that is what the queue shows.
-    Insights that are not tied to a revision at all remain visible, and the
-    superseded rows are preserved and still reachable with an explicit
-    `model_revision_id` or `include_superseded`.
-    """
     version = _current_version(db, project_id)
     if version is None:
         return query
@@ -88,14 +66,6 @@ def _scope_to_current_revision(db: Session, project_id: uuid.UUID, query):
 
 
 def _notify_issue_owners(db: Session, issue: Issue, *, actor_id: uuid.UUID, discipline: str | None) -> None:
-    """Tell the people who have to act on a newly raised issue.
-
-    An issue promoted out of an AI insight was previously written to the
-    database silently: it appeared in the Issues list, but nobody was told it
-    existed. Routing reuses the same discipline rule the owner-request workflow
-    uses, so the engineer responsible for that discipline is notified, together
-    with the project manager who is accountable for it — and nobody else.
-    """
     project = db.get(Project, issue.project_id)
     memberships = db.query(ProjectMember).filter(
         ProjectMember.project_id == issue.project_id, ProjectMember.is_active == True,  # noqa: E712
@@ -126,8 +96,6 @@ def list_insights(project_id:uuid.UUID,status:str|None=None,severity:str|None=No
                   include_superseded:bool=False,
                   page:int=Query(1,ge=1),page_size:int=Query(100,ge=1,le=200),db:Session=Depends(get_db),current_user:User=Depends(get_current_user)):
     _require(db,current_user,project_id);q=db.query(AIInsight).filter(AIInsight.project_id==project_id)
-    # The two engines label an untouched finding "OPEN" and "NEW" respectively.
-    # They mean the same thing to a reviewer, so the one filter option matches both.
     if status:q=q.filter(AIInsight.status.in_(["OPEN","NEW"] if status.upper() in {"OPEN","NEW"} else [status.upper()]))
     if severity:
         from app.services.insight_contract import SEVERITY_ALIASES
@@ -144,8 +112,6 @@ def list_insights(project_id:uuid.UUID,status:str|None=None,severity:str|None=No
 @router.get("/overview")
 def intelligence_overview(project_id:uuid.UUID,db:Session=Depends(get_db),current_user:User=Depends(get_current_user)):
     _require(db,current_user,project_id)
-    # The headline counts have to describe the same rows the review queue lists,
-    # otherwise "3 open insights" sits above a list showing one.
     items=_scope_to_current_revision(db,project_id,db.query(AIInsight).filter(AIInsight.project_id==project_id)).all()
     items=[i for i in items if can_read_insight(db,current_user,i)]
     version=_current_version(db,project_id)
@@ -180,10 +146,6 @@ def review_insight(project_id:uuid.UUID,insight_id:uuid.UUID,payload:AIInsightRe
     aliases={"UNDER_REVIEW":"ACKNOWLEDGED","CONFIRMED":"ACKNOWLEDGED","DISMISSED":"FALSE_POSITIVE"}
     status=aliases.get(status,status)
     if status not in {"OPEN","ACKNOWLEDGED","RESOLVED","FALSE_POSITIVE"}:raise HTTPException(status_code=400,detail="Unsupported review status")
-    # Repeating a review is a no-op, not a second event. Without this a second
-    # Resolve on the same finding wrote another audit record and moved
-    # resolved_at, so the activity trail showed the same insight being resolved
-    # over and over.
     if item.status==status and item.review_note==payload.note:return item
     item.status=status;item.review_note=payload.note;item.reviewed_by_id=current_user.id;item.reviewed_at=datetime.now(timezone.utc)
     if status=="RESOLVED":item.resolved_at=datetime.now(timezone.utc)
@@ -211,7 +173,6 @@ def insight_to_issue(project_id:uuid.UUID,insight_id:uuid.UUID,db:Session=Depend
 @router.post("/insights/{insight_id}/create-task",status_code=201)
 def insight_to_task(project_id:uuid.UUID,insight_id:uuid.UUID,payload:AIInsightCreateTask,db:Session=Depends(get_db),current_user:User=Depends(get_current_user)):
     _require(db,current_user,project_id,"REVIEW_SUGGESTION")
-    # Creates a task: `task.create`, as the task endpoint asks (was the assigned-manager id).
     require(db,current_user,"task.create",project_id)
     require(db,current_user,"ai.promote_insight",project_id)
     item=_insight(db,project_id,insight_id,lock=True,user=current_user)

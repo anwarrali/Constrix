@@ -192,5 +192,3 @@ class _VisitList extends StatelessWidget {
     return ListView.builder(padding: const EdgeInsets.fromLTRB(12, 12, 12, 100), itemCount: items.length, itemBuilder: (_, index) { final item = items[index] as Map<String, dynamic>; return Card(child: ListTile(leading: const Icon(Icons.engineering_outlined), title: Text('${item['title']}'), subtitle: Text('${context.formatDateTime(DateTime.parse('${item['scheduledStart']}'))}\n${context.l10n.visitTypeLabel('${item['visitType']}')} · ${item['location'] ?? context.l10n.collabProjectSite}'), isThreeLine: true, trailing: Text(context.l10n.statusLabel('${item['status']}')))); });
   });
 }
-
-

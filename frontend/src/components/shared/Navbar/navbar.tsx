@@ -9,7 +9,6 @@ import { ThemeSwitcher } from "../ThemeSwitcher";
 import { ROUTES } from "../../../utils/constants";
 import { ConstrixLogo } from "../../brand/ConstrixLogo";
 
-/** Anchors into the landing page; the labels come from the catalogue. */
 const NAV_LINKS = [
   { to: ROUTES.HOME, labelKey: "landing.nav.home" },
   { to: "#architecture", labelKey: "landing.nav.architecture" },
@@ -51,7 +50,6 @@ export const Navbar = () => {
 
         <div className="flex items-center gap-2 sm:gap-3">
           <LanguageSwitcher />
-          {/* The same Light / Dark / System control the application uses. */}
           <ThemeSwitcher compact />
 
           <div className="hidden items-center gap-2 md:flex">

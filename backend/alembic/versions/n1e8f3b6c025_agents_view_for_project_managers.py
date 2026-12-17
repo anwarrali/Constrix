@@ -1,18 +1,3 @@
-"""Grant `agents.view` to Project Manager roles
-
-Agent findings are addressed to the project manager and automatic analysis
-runs on that person's authority, yet only the office administrator could open
-the Agents page. The template now includes the code; this grants it on
-existing databases, where the resolver reads `role_permissions` rows.
-
-Every role whose code is `project_manager` receives it, the seeded template
-and an office's own copy alike, only where absent, so re-running is a no-op.
-An office that does not want it revokes it on the Roles page.
-
-Revision ID: n1e8f3b6c025
-Revises: m0d7e2a5b914
-"""
-
 from alembic import op
 import sqlalchemy as sa
 

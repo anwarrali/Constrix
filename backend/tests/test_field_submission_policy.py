@@ -23,10 +23,6 @@ from app.services.field_submission_policy import (
 
 
 class FieldSubmissionPolicyTests(unittest.TestCase):
-    # The submitter is now whoever holds `field_evidence.submit` — normally a
-    # Site Engineer — and the reviewer whoever holds `field_evidence.verify`.
-    # The rules did not change shape; they stopped naming job titles, so the
-    # caller passes the resolved permission in.
     def submitter_allowed(self, **changes):
         values = dict(
             holds_permission=True, active=True, member_active=True,
@@ -88,9 +84,6 @@ class FieldSubmissionPolicyTests(unittest.TestCase):
         self.assertFalse(self.reviewer_allowed(reviewer_id="site-engineer-a"))
 
     def test_11_someone_without_the_verify_permission_cannot_review(self):
-        # Was "a consultant cannot modify worker evidence", asserted by passing
-        # an affiliation string. The rule it was reaching for is that reviewing
-        # evidence takes `field_evidence.verify`, whoever you are.
         self.assertFalse(self.reviewer_allowed(holds_permission=False))
 
     def test_12_verification_does_not_approve_official_task(self):

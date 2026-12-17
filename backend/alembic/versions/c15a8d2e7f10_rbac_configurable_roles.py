@@ -1,18 +1,3 @@
-"""RBAC v2 expand: configurable roles, disciplines and external project parties
-
-Expand step only. Everything added here is either a new table or a nullable
-column, and nothing existing is dropped or narrowed, so this migration changes
-no behaviour on its own: the legacy `user_role` enum columns keep working
-exactly as before and remain the authority until the switch migration.
-
-The one column that changes shape is `field_submissions.worker_id`, which is
-*renamed* to `submitted_by_id`. A rename preserves every row and the foreign
-key, so historical evidence stays attributable to the account that filed it —
-which matters because those accounts are the worker accounts being retired.
-
-Revision ID: c15a8d2e7f10
-Revises: b14f7a2c9e63
-"""
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -26,7 +11,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # --- the organization becomes a consulting office -----------------------
     op.add_column(
         "companies",
         sa.Column("kind", sa.String(length=30), nullable=False, server_default="OTHER"),
@@ -45,7 +29,6 @@ def upgrade() -> None:
     op.create_index("ix_companies_kind", "companies", ["kind"])
     op.create_index("ix_companies_is_tenant", "companies", ["is_tenant"])
 
-    # --- roles --------------------------------------------------------------
     op.create_table(
         "roles",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -69,8 +52,6 @@ def upgrade() -> None:
     op.create_index("ix_roles_organization_id", "roles", ["organization_id"])
     op.create_index("ix_roles_code", "roles", ["code"])
     op.create_index("ix_roles_is_internal_only", "roles", ["is_internal_only"])
-    # Partial uniques: a global template is unique by code on its own, an
-    # office's own role is unique by code within that office.
     op.create_index(
         "uq_roles_global_code", "roles", ["code"], unique=True,
         postgresql_where=sa.text("organization_id IS NULL"),
@@ -96,7 +77,6 @@ def upgrade() -> None:
     op.create_index("ix_role_permissions_permission_code", "role_permissions", ["permission_code"])
     op.create_index("ix_role_permission_lookup", "role_permissions", ["role_id", "allowed"])
 
-    # --- disciplines --------------------------------------------------------
     op.create_table(
         "disciplines",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -144,7 +124,6 @@ def upgrade() -> None:
     op.create_index("ix_user_disciplines_user_id", "user_disciplines", ["user_id"])
     op.create_index("ix_user_disciplines_discipline_id", "user_disciplines", ["discipline_id"])
 
-    # --- organization membership -------------------------------------------
     op.create_table(
         "organization_memberships",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -167,7 +146,6 @@ def upgrade() -> None:
     op.create_index("ix_organization_memberships_role_id", "organization_memberships", ["role_id"])
     op.create_index("ix_org_membership_lookup", "organization_memberships", ["user_id", "is_active"])
 
-    # --- external parties on a project --------------------------------------
     op.create_table(
         "project_parties",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -221,7 +199,6 @@ def upgrade() -> None:
         "ix_project_member_disciplines_discipline", "project_member_disciplines", ["discipline_id"],
     )
 
-    # --- explicit external document sharing ---------------------------------
     op.create_table(
         "document_party_shares",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -241,7 +218,6 @@ def upgrade() -> None:
     op.create_index("ix_document_party_shares_party_id", "document_party_shares", ["party_id"])
     op.create_index("ix_document_party_share_party", "document_party_shares", ["party_id", "document_id"])
 
-    # --- columns on existing tables -----------------------------------------
     op.add_column("users", sa.Column("org_role_id", postgresql.UUID(as_uuid=True), nullable=True))
     op.add_column(
         "users",
@@ -287,9 +263,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_site_reports_discipline_id", "site_reports", ["discipline_id"])
 
-    # --- field evidence author rename ---------------------------------------
-    # A rename, not a new column: every existing row keeps its author, and the
-    # foreign key (ON DELETE RESTRICT) travels with it.
     op.drop_index("ix_field_submissions_worker_created", table_name="field_submissions")
     op.alter_column("field_submissions", "worker_id", new_column_name="submitted_by_id")
     op.create_index(

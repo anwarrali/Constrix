@@ -28,26 +28,7 @@ type Person = { id: string; fullName: string; email: string; status: string; org
 type ProjectRow = { id: string; name: string };
 type MemberRow = { userId: string; isActive?: boolean; user?: { id: string; fullName: string; status?: string } };
 
-/**
- * Access control for administrators.
- *
- * The page is deliberately written in the language of the business rather than
- * of the code: an administrator sees "Approve design changes", not
- * `design_change.approve`. Three questions are separated because they are
- * genuinely different decisions:
- *
- *   Roles       — what a kind of person can do; edited on the Office roles
- *                 page, where every role the office has — seeded or its own —
- *                 is listed. This tab points there.
- *   People      — an exception for one person, optionally on one project.
- *   Consultants — which engineers and disciplines a consultant reviews.
- *
- * Every control here changes server-side state. Nothing on this page is the
- * only thing standing between a user and a protected operation.
- */
 export const AccessControlPage = () => {
-  // Sensitive operations may answer with a step-up challenge; `run` shows the
-  // shared verification dialog and replays the call once it is satisfied.
   const { run, dialog } = useStepUp();
   const { t } = useTranslation();
   const { refreshPermissions } = useRole();
@@ -77,8 +58,6 @@ export const AccessControlPage = () => {
         api.users.list({ limit: 200 }).catch(() => []),
         api.projects.list({ limit: 100 }).catch(() => []),
       ]);
-      // `/users` answers with a bare array while `/projects` wraps its rows in
-      // `data`; accept either rather than depending on one of them.
       const rows = <T,>(value: unknown): T[] =>
         Array.isArray(value) ? (value as T[]) : ((value as { data?: T[] })?.data ?? []);
       setPeople(rows<Person>(userList));
@@ -118,8 +97,6 @@ export const AccessControlPage = () => {
       setSummary(await run(() => accessControlService.setUserPermission(
         summary.userId, permission.code, next, personProjectId || null)));
       toast.success(t("accessControl.personUpdated"));
-      // An administrator can grant or revoke a permission on their own
-      // account; their cached permissions must not stay stale.
       if (summary.userId === ownUserId) void refreshPermissions();
     } catch (error) {
       toast.error(errorMessage(error, t("accessControl.updateFailed")));
@@ -144,8 +121,6 @@ export const AccessControlPage = () => {
 
   useEffect(() => { void loadConsultants(scopeProjectId); }, [scopeProjectId, loadConsultants]);
 
-  /* Whose work a reviewer can be limited to: the members who can hold tasks
-     on this project, by the server's own assignment rule. */
   const reviewableEngineers = useMemo(
     () => members.filter((item) => assigneeIds.includes(item.user?.id || item.userId)),
     [members, assigneeIds],

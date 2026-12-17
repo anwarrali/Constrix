@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -50,6 +51,7 @@ from app.services.voice_analysis_authorization import (
     can_view_voice_analysis,
 )
 from app.services.voice_command_service import interpret_command, transition
+from app.services.voice_dialogue import report_requested
 from app.services.voice_context_builder import VoiceContextBuilder
 from app.services.voice_conversation_service import find_open_request
 from app.services import voice_metrics
@@ -303,16 +305,25 @@ async def _process_analysis(
     filename: str,
     content_type: str,
     content: bytes,
+    *,
+    typed_text: str | None = None,
 ) -> None:
     latency = VoiceLatency()
     try:
         transition(analysis, VoiceAnalysisStatus.TRANSCRIBING)
         db.commit()
         with latency.stage(voice_metrics.TRANSCRIPTION):
-            transcription = await run_in_threadpool(
-                TranscriptionService().transcribe,
-                filename=filename, content_type=content_type, content=content,
-            )
+            if typed_text is not None:
+                from types import SimpleNamespace
+                arabic = any("\u0600" <= ch <= "\u06FF" for ch in typed_text)
+                transcription = SimpleNamespace(
+                    transcript=typed_text, language="ar" if arabic else "en", model="typed",
+                )
+            else:
+                transcription = await run_in_threadpool(
+                    TranscriptionService().transcribe,
+                    filename=filename, content_type=content_type, content=content,
+                )
         analysis = db.get(VoiceAnalysis, analysis.id)
         analysis.raw_transcript = transcription.transcript
         analysis.detected_language = transcription.language
@@ -339,9 +350,6 @@ async def _process_analysis(
         transition(analysis, VoiceAnalysisStatus.ANALYZING)
         db.commit()
         with latency.stage(voice_metrics.CONTEXT):
-            # The engineer's own unfinished request, if the assistant asked them
-            # something a moment ago. Supplying it is what lets a two-word reply
-            # be interpreted as the answer it is.
             pending = None if (analysis.provider_metadata or {}).get("explicitConversation") else find_open_request(
                 db, user=current_user, project_id=analysis.project_id,
                 exclude_id=analysis.id,
@@ -351,18 +359,28 @@ async def _process_analysis(
                 task_id=analysis.task_id, pending=pending,
             )
         task_context = context["tasks"]
+        report_task = None
+        metadata = analysis.provider_metadata or {}
+        if (
+            metadata.get("explicitConversation")
+            and metadata.get("reportPreviewEnabled", True)
+            and report_requested(transcription.transcript or "")
+        ):
+            report_language = metadata.get("outputLanguage", "en")
+            report_task = asyncio.create_task(
+                _prefetch_report(transcription.transcript, report_language)
+            )
         with latency.stage(voice_metrics.ANALYSIS):
             result = await run_in_threadpool(
                 ConstructionVoiceAnalysisService().analyze,
                 transcript=transcription.transcript,
-                # The speaker's role, as the office named it. Was a
-                # four-way mapping onto the retired coarse vocabulary; the
-                # model is better served by the office's own role name, which
-                # is also what the person calls themselves.
                 user_role=rbac.role_label_for(db, current_user),
                 authorized_tasks=task_context,
                 application_context=context,
             )
+        prefetched_report = None
+        if report_task is not None:
+            prefetched_report = await report_task
         analysis = db.get(VoiceAnalysis, analysis.id)
         analysis.structured_result = result.model_dump(
             mode="json", by_alias=True, exclude_none=True
@@ -370,6 +388,7 @@ async def _process_analysis(
         with latency.stage(voice_metrics.DRAFTING):
             interpret_command(
                 db, command=analysis, result=result, user=current_user,
+                prefetched_report=prefetched_report,
             )
         analysis.provider_metadata = {
             **(analysis.provider_metadata or {}),
@@ -377,8 +396,6 @@ async def _process_analysis(
             "transcriptionModel": transcription.model,
             "analysisProvider": "openai",
             "analysisModel": settings.OPENAI_ANALYSIS_MODEL,
-            # Durations only — see services/voice_metrics.py for why nothing
-            # from the transcript may ever join them here.
             "latencyMs": voice_metrics.record(
                 latency,
                 command_id=analysis.id,
@@ -411,11 +428,6 @@ async def _process_analysis(
             analysis.error_code = "VOICE_TIMEOUT"
         else:
             analysis.error_code = "VOICE_PROCESSING_FAILED"
-        # The support ID the user sees must lead somewhere. Six failures on
-        # 2026-10-17 were recorded only as "AIProviderError" — unreachable
-        # provider, rejected audio and "no speech" all look the same that way.
-        # Exception class, the cause's class and the provider's own message:
-        # never the audio, the transcript or a credential.
         cause = exc.__cause__
         logger.warning(
             "voice processing failed support_id=%s analysis=%s project=%s code=%s error=%s: %s cause=%s",
@@ -442,6 +454,17 @@ async def _process_analysis(
             },
         )
         db.commit()
+
+
+async def _prefetch_report(transcript: str, language: str):
+    from app.services.adaptive_report_planner import plan_report
+
+    try:
+        document = await run_in_threadpool(plan_report, transcript, language)
+    except Exception as exc:  # noqa: BLE001 — the serial path will retry it
+        logger.info("parallel report planning failed, will plan serially: %s", type(exc).__name__)
+        document = None
+    return (transcript, language, document)
 
 
 def _analysis_or_404(db: Session, user: User, analysis_id: UUID) -> VoiceAnalysis:

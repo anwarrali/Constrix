@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { localizeServerText } from "../../../i18n/serverText";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,7 +72,7 @@ export const NotificationsPage = () => {
       </Card>
 
       <Card>
-        {error && <p className="mb-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        {error && <p className="mb-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{localizeServerText(error, i18next.language)}</p>}
         <NotificationList notifications={notifications} isLoading={isLoading} onMarkRead={markAsRead} onMarkAllRead={handleMarkAllRead} />
       </Card>
 

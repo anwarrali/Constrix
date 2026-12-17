@@ -1,35 +1,9 @@
-"""Why an action did not happen, said in a way the speaker can act on.
-
-Execution failures used to reach the engineer as whatever string the backend
-happened to raise: *"Only the assigned Project Manager can delete tasks"*,
-*"At least one authorized recipient is required"*, *"422"*. The Flutter client,
-correctly refusing to print developer English, collapsed all of them into one
-sentence — "something went wrong" — so a permission problem, a missing
-recipient and a genuine outage were indistinguishable. The engineer could not
-tell which of the three they were looking at, and two of them are things they
-could have fixed in five seconds.
-
-This module is the translation layer, and it has exactly two jobs:
-
-  * **Classify.** Turn an `HTTPException` from any existing service into a
-    stable `error_code`. The classification is deliberately conservative: an
-    unrecognised failure is `ACTION_FAILED`, never a guess.
-  * **Explain.** Give that code a sentence in the speaker's language, phrased
-    as something a person says — "ما عندك صلاحية لتعديل هاي المهمة" — with the
-    technical detail kept for the logs and the audit trail.
-
-What it must never do is invent a reason. If the backend did not say why, the
-reply says that plainly rather than offering a plausible-sounding cause.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
-#: Stable machine codes. The client never shows these; they exist so support,
-#: metrics and tests can talk about one failure without matching on prose.
 PERMISSION_DENIED = "PERMISSION_DENIED"
 NOT_FOUND = "NOT_FOUND"
 RECIPIENT_REQUIRED = "RECIPIENT_REQUIRED"
@@ -41,10 +15,6 @@ EVIDENCE_REQUIRED = "EVIDENCE_REQUIRED"
 CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
 SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
 ACTION_FAILED = "ACTION_FAILED"
-#: Codes added after acceptance testing, where every one of the failures below
-#: reached the engineer as "something is missing" or "action failed" even
-#: though the backend knew exactly what was wrong. Each one names the thing
-#: that is actually missing, or actually refused.
 TARGET_TASK_REQUIRED = "TARGET_TASK_REQUIRED"
 TARGET_TASK_NOT_FOUND = "TARGET_TASK_NOT_FOUND"
 TARGET_ISSUE_REQUIRED = "TARGET_ISSUE_REQUIRED"
@@ -64,12 +34,9 @@ DELETION_NOT_CONFIRMED = "DELETION_NOT_CONFIRMED"
 
 @dataclass(frozen=True)
 class ActionFailure:
-    """One failure, classified and explained."""
-
     error_code: str
     text_ar: str
     text_en: str
-    #: The backend's own words. Logged and stored, never shown.
     detail: str = ""
     status_code: int | None = None
     details: dict = field(default_factory=dict)
@@ -87,9 +54,6 @@ class ActionFailure:
         }
 
 
-#: code → (Arabic, English). Written as speech, not as documentation: these are
-#: read aloud on a site, so they say what happened and, where there is one,
-#: what to do instead.
 _MESSAGES: dict[str, tuple[str, str]] = {
     PERMISSION_DENIED: (
         "ما عندك صلاحية تعمل هذا التعديل.",
@@ -209,18 +173,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
 
 
 class VoiceActionError(HTTPException):
-    """A failure the backend already knows the reason for.
-
-    Raised where the voice layer itself refuses — a task it could not resolve,
-    a person who cannot hold work, a field still unanswered — so the reason
-    survives all the way to the engineer instead of being guessed back out of
-    an English sentence a moment later. `classify` returns it unchanged.
-
-    `detail` stays developer English for the logs and the execution record;
-    `text_ar` and `text_en` are what the engineer hears, and either may be
-    overridden to name the specific thing that was missing.
-    """
-
     def __init__(
         self,
         code: str,
@@ -251,13 +203,6 @@ class VoiceActionError(HTTPException):
 
 
 def missing_field_failure(paths: list[str]) -> VoiceActionError:
-    """The "still waiting on something" refusal, naming what it is waiting on.
-
-    "لسه في معلومة ناقصة" told the engineer nothing they could act on. The
-    outstanding field already has a question written for it in their own
-    language — see `app.services.voice_action_requirements` — so the refusal
-    says the same words the assistant would have used to ask.
-    """
     from app.services.voice_action_requirements import prompt_for
 
     questions_ar: list[str] = []
@@ -285,13 +230,6 @@ def missing_field_failure(paths: list[str]) -> VoiceActionError:
         details={"missingFields": list(paths)},
     )
 
-#: Phrases from existing services that identify a failure more precisely than
-#: its status code can. Matched case-insensitively against the raised detail.
-#:
-#: This is a *reading* of the existing backend, not a new contract imposed on
-#: it: rewriting every service to return codes would touch dozens of endpoints
-#: that the UI depends on. Anything unmatched still classifies by status code,
-#: so a reworded message degrades to "permission denied" rather than to a lie.
 _DETAIL_PATTERNS: tuple[tuple[str, str], ...] = (
     ("authorized recipient is required", RECIPIENT_REQUIRED),
     ("select one responsible person", RECIPIENT_REQUIRED),
@@ -303,9 +241,6 @@ _DETAIL_PATTERNS: tuple[tuple[str, str], ...] = (
     ("required photos", EVIDENCE_REQUIRED),
     ("changed after review", STALE_TARGET),
     ("refresh the voice command", STALE_TARGET),
-    # Sentences the existing task, issue and assignment services already
-    # raise. Each is a reason the engineer can act on, and each used to reach
-    # them as the same generic "something is missing or does not fit".
     ("a target task is required", TARGET_TASK_REQUIRED),
     ("target task is unavailable", TARGET_TASK_NOT_FOUND),
     ("a target issue is required", TARGET_ISSUE_REQUIRED),
@@ -329,12 +264,6 @@ _DETAIL_PATTERNS: tuple[tuple[str, str], ...] = (
 
 
 def classify(exc: HTTPException) -> ActionFailure:
-    """Turn one raised failure into a code and a sentence.
-
-    A `VoiceActionError` already carries both, chosen where the reason was
-    known. Re-deriving them from its English sentence would be the one place
-    this module could turn a precise reason back into a vague one.
-    """
     if isinstance(exc, VoiceActionError):
         return exc.failure
     status = int(getattr(exc, "status_code", 0) or 0)
@@ -360,7 +289,6 @@ def classify(exc: HTTPException) -> ActionFailure:
 
 def failure(code: str, *, detail: str = "", status_code: int | None = None,
             details: dict | None = None) -> ActionFailure:
-    """Build a failure from a code this module knows."""
     arabic, english = _MESSAGES.get(code, _MESSAGES[ACTION_FAILED])
     return ActionFailure(
         error_code=code,
@@ -372,10 +300,6 @@ def failure(code: str, *, detail: str = "", status_code: int | None = None,
     )
 
 
-#: action type → (Arabic, English) description of what succeeded, in the same
-#: voice as everything else the assistant says. Used to narrate a result
-#: without another provider call: the sentence is short, factual, and the same
-#: every time, which is what a confirmation of something already done should be.
 _SUCCESS: dict[str, tuple[str, str]] = {
     "CREATE_TASK": ("تم إنشاء المهمة.", "The task was created."),
     "START_TASK": ("تم بدء المهمة.", "The task was started."),
@@ -402,12 +326,6 @@ _SUCCESS: dict[str, tuple[str, str]] = {
 
 
 def success_message(action_type: str, language: str | None) -> str:
-    """What to say once the backend has confirmed the change.
-
-    Only ever called on a result the backend reported as successful — saying
-    "تم" for something that did not happen is the single most damaging thing
-    this assistant could do.
-    """
     arabic, english = _SUCCESS.get(
         str(action_type), ("تمام، تم تنفيذ الطلب.", "Done.")
     )

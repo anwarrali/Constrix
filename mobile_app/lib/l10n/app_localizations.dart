@@ -3903,6 +3903,180 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This action could not be carried out.'**
   String get voiceOutcomeGenericFailure;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'owner request'**
+  String get reminderTargetOwnerRequest;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'message'**
+  String get reminderTargetMessage;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'site report'**
+  String get reminderTargetSiteReport;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'consultation'**
+  String get reminderTargetConsultation;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'issue'**
+  String get reminderTargetIssue;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'task'**
+  String get reminderTargetTask;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'design change'**
+  String get reminderTargetDesignChange;
+
+  /// Name of a waiting item in reminder notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'document'**
+  String get reminderTargetDocument;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Change your password'**
+  String get stepUpPurposeSecurityChangePassword;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Change a user\'s role'**
+  String get stepUpPurposeAdminChangeUserRole;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivate a user'**
+  String get stepUpPurposeAdminDeactivateUser;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete a user'**
+  String get stepUpPurposeAdminDeleteUser;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset another user\'s password'**
+  String get stepUpPurposeAdminResetUserPassword;
+
+  /// Sensitive action protected by a verification code.
+  ///
+  /// In en, this message translates to:
+  /// **'Change roles and permissions'**
+  String get stepUpPurposeAdminChangePermissions;
+
+  /// Reminder label for a site report.
+  ///
+  /// In en, this message translates to:
+  /// **'Site report {date}'**
+  String reminderLabelSiteReport(String date);
+
+  /// Reminder label for an item shared in a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'{item} shared with you'**
+  String reminderLabelShared(String item);
+
+  /// Heading of the AI site report draft card in the assistant chat
+  ///
+  /// In en, this message translates to:
+  /// **'Site report draft'**
+  String get voiceReportDraftTitle;
+
+  /// Button: save the AI report draft as a site report
+  ///
+  /// In en, this message translates to:
+  /// **'Save as site report'**
+  String get voiceReportSave;
+
+  /// Button: download a site report as a Word file
+  ///
+  /// In en, this message translates to:
+  /// **'Download as Word'**
+  String get voiceReportDownloadWord;
+
+  /// Confirmation after the Word file was saved
+  ///
+  /// In en, this message translates to:
+  /// **'Word file saved.'**
+  String get voiceReportWordSaved;
+
+  /// Shown after the draft was saved to Site Reports
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Site Reports as a draft. Download it as Word to edit, or submit it from Site Reports.'**
+  String get voiceReportSavedHint;
+
+  /// Hint under an unsaved report draft
+  ///
+  /// In en, this message translates to:
+  /// **'Record again to add or correct details before saving.'**
+  String get voiceReportAddMoreHint;
+
+  /// Button: start a new conversation after saving a report
+  ///
+  /// In en, this message translates to:
+  /// **'New update'**
+  String get voiceReportNewUpdate;
+
+  /// Button: discard the report draft
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get voiceReportDiscard;
+
+  /// First assistant message in the field assistant chat
+  ///
+  /// In en, this message translates to:
+  /// **'Hi! Tell me what happened on site today — send a voice note or type it. I can log updates, raise issues, or write your site report.'**
+  String get chatWelcome;
+
+  /// Placeholder of the chat text box
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message…'**
+  String get chatTypeHint;
+
+  /// Shown while the assistant is preparing its reply, like a person typing
+  ///
+  /// In en, this message translates to:
+  /// **'typing…'**
+  String get chatTyping;
+
+  /// Shown in the composer while a voice note is recording
+  ///
+  /// In en, this message translates to:
+  /// **'Recording… tap send when you\'re done'**
+  String get chatRecording;
+
+  /// Tooltip: start a new conversation
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get chatNewConversation;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

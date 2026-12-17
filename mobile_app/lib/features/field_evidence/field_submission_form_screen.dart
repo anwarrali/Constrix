@@ -10,6 +10,7 @@ import '../../app/dependency_injection.dart';
 import '../../core/network/network_exceptions.dart';
 import '../../models/field_submission.dart';
 import '../projects/project_context_view_model.dart';
+import '../../core/theme/app_colors.dart';
 
 const _directions = <String>[
   'FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'DETAIL', 'OTHER',
@@ -138,7 +139,7 @@ class _FieldSubmissionFormScreenState
             const SizedBox(height: 12),
             Text(
               context.l10n.describeError(_error),
-              style: const TextStyle(color: Colors.red),
+              style: const TextStyle(color: AppColors.destructive),
             ),
           ],
           const SizedBox(height: 18),
@@ -229,7 +230,6 @@ class _FieldSubmissionFormScreenState
                       decoration: InputDecoration(
                         labelText: context.l10n.evidenceViewOptional,
                       ),
-                      // The stored value stays the upper-case code.
                       items: _directions.map((value) => DropdownMenuItem(
                         value: value,
                         child: Text(context.l10n.photoViewLabel(value)),

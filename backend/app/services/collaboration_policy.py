@@ -1,5 +1,3 @@
-"""Deterministic workflow policy. AI is never an approving actor."""
-
 from datetime import datetime, time, timedelta
 
 
@@ -20,7 +18,6 @@ def can_transition_owner_request(current: str, target: str) -> bool:
 
 
 def choose_discipline_assignee(discipline: str | None, candidates: list[dict]):
-    """Prefer an active exact project-discipline engineer; deterministic by id."""
     wanted = (discipline or "").strip().casefold()
     matches = [item for item in candidates if item.get("active", True) and item.get("role") == "engineer"
                and (item.get("discipline") or "").strip().casefold() == wanted]
@@ -48,6 +45,4 @@ def reminder_is_due(*, now: datetime, waiting_since: datetime, last_sent_at: dat
 
 
 def assert_human_authority(actor_type: str) -> bool:
-    """Backend guard used by official-state workflows and voice execution."""
     return actor_type.upper() not in {"AI", "AI_ASSISTANT", "SYSTEM_AI", "LLM"}
-

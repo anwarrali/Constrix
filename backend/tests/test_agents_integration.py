@@ -1,11 +1,3 @@
-"""The five agents against a real project, with real roles and real records.
-
-The contract suite proves the shapes. This proves the wiring: that an agent
-reaches real data through the tool layer, that what it reports is backed by
-records that exist, that a caller who may not see something gets an agent that
-cannot see it either, and that nothing an agent concludes changes the project.
-"""
-
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -46,7 +38,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """A project carrying exactly the conditions the agents look for."""
     suffix = uuid4().hex[:10]
     today = date.today()
 
@@ -79,7 +70,6 @@ def world(db):
     db.add_all([overdue, blocked])
     db.flush()
 
-    # Three reports naming a delay, one of them claiming progress the task denies.
     reports = []
     for index in range(3):
         reports.append(SiteReport(
@@ -107,7 +97,6 @@ def world(db):
     db.flush()
     db.add(DesignChangeAffectedDiscipline(design_change_id=change.id, discipline="MECHANICAL"))
     db.commit()
-    # Age it past the overdue threshold without relying on wall-clock time.
     db.execute(text("UPDATE design_changes SET created_at = now() - interval '20 days' WHERE id = :id"),
                {"id": change.id})
     db.commit()
@@ -136,10 +125,6 @@ def _purge(db, project_id, user_ids):
         "DELETE FROM projects WHERE id = ANY(:projects)",
         "DELETE FROM users WHERE id = ANY(:users)",
     ):
-        # Committed one at a time on purpose. Sharing a transaction means a
-        # single failing statement rolls back every delete before it, silently
-        # — which is how a fixture leaves eleven projects behind while
-        # appearing to clean up.
         try:
             db.execute(text(statement), params)
             db.commit()
@@ -155,7 +140,6 @@ def run(db, world, agent, actor="manager", persist=True):
 
 def codes(result):
     return {finding.code for finding in result.findings}
-
 
 
 @pytest.mark.parametrize("agent", sorted(BY_NAME))
@@ -178,7 +162,6 @@ def test_every_finding_carries_evidence_or_declares_uncertainty(db, world, agent
         if finding.certainty is Certainty.UNCERTAIN:
             continue
         assert finding.evidence, f"{agent}/{finding.code} asserts without evidence"
-
 
 
 def test_the_site_report_agent_finds_the_reported_delays(db, world):
@@ -219,7 +202,6 @@ def test_the_rfi_agent_finds_the_overdue_request(db, world):
     assert "RFI_OVERDUE" in codes(result)
     overdue = next(f for f in result.findings if f.code == "RFI_OVERDUE")
     assert overdue.evidence[0].source_type == "DESIGN_CHANGE"
-    # The agent must be explicit that it is reading design changes.
     assert "design change" in overdue.description.casefold()
 
 
@@ -247,13 +229,10 @@ def test_the_document_agent_reports_uncertainty_when_there_are_no_documents(db, 
 
 
 def test_missing_evidence_produces_uncertainty_rather_than_silence(db, world):
-    """"Nothing found" and "could not look" must not be the same answer."""
     uncertain = next(f for f in run(db, world, "document_consistency_agent", persist=False).findings)
     assert uncertain.certainty is Certainty.UNCERTAIN
     assert uncertain.confidence <= 0.3
 
-
-# --- RBAC cannot be bypassed ------------------------------------------------
 
 @pytest.mark.parametrize("agent", sorted(BY_NAME))
 def test_an_outsider_cannot_run_any_agent(db, world, agent):
@@ -282,7 +261,6 @@ def test_an_outsider_is_offered_no_agents(db, world):
 
 
 def test_an_agent_cannot_call_a_tool_it_was_not_granted(db, world):
-    """The containment a prompt cannot argue its way past."""
     from app.services.agents.context import AgentContext
 
     context = AgentContext(db=db, user=world["manager"], project_id=world["project"].id,
@@ -293,7 +271,6 @@ def test_an_agent_cannot_call_a_tool_it_was_not_granted(db, world):
 
 
 def test_a_granted_tool_still_obeys_the_callers_own_permissions(db, world):
-    """Two gates: the grant, and then the caller's own rights."""
     from app.services.agents.context import AgentContext
 
     context = AgentContext(db=db, user=world["outsider"], project_id=world["project"].id,
@@ -302,8 +279,6 @@ def test_a_granted_tool_still_obeys_the_callers_own_permissions(db, world):
     assert result.ok is False
     assert result.error_code == "FORBIDDEN"
 
-
-# --- Nothing is written to the project --------------------------------------
 
 @pytest.mark.parametrize("agent", sorted(BY_NAME))
 def test_running_an_agent_changes_no_project_data(db, world, agent):
@@ -327,7 +302,6 @@ def test_a_task_the_agent_reported_on_is_untouched(db, world):
     db.refresh(world["overdue"])
     assert world["overdue"].progress_percentage == 20
     assert world["overdue"].status is TaskStatus.IN_PROGRESS
-
 
 
 def test_findings_are_stored_as_reviewable_insights(db, world):

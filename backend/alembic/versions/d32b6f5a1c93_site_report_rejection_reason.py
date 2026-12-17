@@ -1,8 +1,3 @@
-"""add rejection reason to site reports
-
-Revision ID: d32b6f5a1c93
-Revises: cb5b61953ad8
-"""
 from alembic import op
 import sqlalchemy as sa
 

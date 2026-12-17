@@ -29,21 +29,13 @@ type Activity = { id: string; occurredAt: string; action: string; entityType: st
 type MessageAccountability = { messageId: string; status: string; reminderCount: number };
 type ActionCenter = { generatedAt: string; counts: Record<string, number>; ownerRequests: OwnerRequest[]; messageAccountability: MessageAccountability[]; upcomingSiteVisits: SiteVisit[]; notifications: { id: string; title: string; message: string }[] };
 type Member = { userId: string; fullName?: string; projectRoleName?: string | null; isActive?: boolean; user?: { id: string; fullName: string; status?: string } };
-/** A clashing visit, described well enough to judge without loading it. */
 type VisitConflict = { id: string; title: string; projectId: string; projectName?: string; scheduledStart: string; scheduledEnd: string; visitType: string; status: string };
 
-/* Tolerates a missing value: one absent enum on one row used to take the
-   whole page down with "Cannot read properties of undefined". */
 const humanize = (value?: string | null) => (value || "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase());
-/* Formatted in the language the user picked, not the browser's: an Arabic
-   reader on an English machine was shown "Aug 14, 2026" mid-sentence. */
 const dateTime = (value: string) => formatDateTime(value);
 const statusTone = (status: string) => status === "COMPLETED" || status === "ACCEPTED" ? "success" : status === "REJECTED" || status === "CANCELLED" ? "danger" : status === "NEEDS_CLARIFICATION" ? "warning" : "info";
-// Every failure shape (string, validation array, structured object) is
-// normalised centrally so a failed request can never crash the render.
 const errorText = (error: unknown, fallback: string) => errorMessage(error, fallback);
 
-/** Owner-request lifecycle rendered as a visible timeline (§18). */
 const REQUEST_STAGES = ["SUBMITTED", "ASSIGNED", "UNDER_REVIEW", "NEEDS_CLARIFICATION", "ACCEPTED", "CONVERTED_TO_DESIGN_CHANGE", "COMPLETED"] as const;
 
 const RequestTimeline = ({ request }: { request: OwnerRequest }) => {
@@ -97,10 +89,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>(initialTab);
-  // Each tab has its own address, so the sidebar, the browser history and a
-  // shared link all agree on which view is open. The routes render this same
-  // page with a different `initialTab`; follow it when it changes — adjusted
-  // during render, so the new tab never paints a frame of the old one.
   const [routedTab, setRoutedTab] = useState<Tab>(initialTab);
   if (routedTab !== initialTab) {
     setRoutedTab(initialTab);
@@ -127,7 +115,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
   const [actionFilter, setActionFilter] = useState("");
   const [calendarView, setCalendarView] = useState<"upcoming" | "past" | "all">("upcoming");
 
-  // Deep links from notifications, dashboards and AI insight sources.
   const focusedRequestId = searchParams.get("requestId");
   const focusedVisitId = searchParams.get("visitId");
   useEffect(() => {
@@ -159,8 +146,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
       setRequests(requestResult.data); setVisits(visitResult.data); setActions(actionResult.data);
       if (projectId) {
         setActivity((await axios.get<Activity[]>(`/projects/${projectId}/activity`)).data);
-        // The complete team list is staffing data (`project.manage_members`);
-        // asking for it without that capability only produced a 403.
         if (canSeeTeam) {
           api.projects.getMembers(projectId).then((data) => setMembers(data as unknown as Member[])).catch(() => setMembers([]));
         } else setMembers([]);
@@ -177,10 +162,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
     return found?.user?.fullName || found?.fullName || t("common.teamMember", { defaultValue: "Team member" });
   }, [members, t]);
 
-  /* The API accepts a participant only when the membership is active *and* the
-     user account is active. Offering the rest produced a form that looked
-     complete and then failed with "All participants must belong to this
-     project" on submit. */
   const selectableMembers = useMemo(
     () => members.filter((item) => item.isActive !== false && (item.user?.status ?? "active") === "active"),
     [members],
@@ -204,14 +185,9 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
     return items;
   }, [actions, actionFilter]);
 
-  /* Capability, not job title. Scheduling a site visit and raising a client
-     request each have a catalogue code the endpoint already checks; asking
-     for the code means an office that grants it to a role it invented gets
-     the button too. */
   const canSchedule = hasCapability("site_visit.schedule");
   const canCreateRequest = hasCapability("owner_request.create");
   const canReview = (item: OwnerRequest) => hasCapability("owner_request.review") || item.assignedToId === user?.id;
-  /** Booking a visit for somebody else: the server allows it to people not narrowed to their own work. */
   const schedulesForOthers = hasCapability("task.view_all");
 
   const run = async (key: string, operation: () => Promise<unknown>, message: string) => {
@@ -238,13 +214,11 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
       affectedDisciplines: item.discipline ? [item.discipline] : [],
     }), "Design change proposed — the existing human approval workflow still applies.");
 
-  /** Editing the visit invalidates any conflict warning raised for the old times. */
   const editVisit = (patch: Partial<typeof visitForm>) => {
     setVisitForm((current) => ({ ...current, ...patch }));
     setVisitConflicts([]); setVisitError("");
   };
 
-  /** Client-side gate, so obvious mistakes are named instead of round-tripped. */
   const validateVisit = () => {
     if (!projectId) return t("siteVisit.errors.projectRequired");
     if (!visitForm.title.trim()) return t("siteVisit.errors.titleRequired");
@@ -271,8 +245,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
       setVisitForm({ title: "", start: "", end: "", visitType: "ROUTINE_INSPECTION", location: "", engineerId: "", participantIds: [] });
       toast.success(t("siteVisit.scheduledToast")); await load();
     } catch (error: any) {
-      // A scheduling clash carries a structured payload the form renders as a
-      // list; everything else is flattened to a sentence.
       const detail = error?.response?.data?.detail as { conflicts?: VisitConflict[] } | undefined;
       if (error?.response?.status === 409 && detail?.conflicts) {
         setVisitConflicts(detail.conflicts);
@@ -280,7 +252,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
         toast.error(t("siteVisit.conflictToast"));
       } else {
         const message = errorText(error, t("errors.visitFailed"));
-        // The form stays open and states the reason; the visit was NOT created.
         setVisitError(message);
         toast.error(message);
       }
@@ -293,13 +264,10 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
     setSearchParams(next, { replace: true });
   };
 
-  // The server now describes each clash, including ones in other projects that
-  // this page never loaded — previously those rendered as an empty warning.
   const conflictLine = (item: VisitConflict) =>
     `“${item.title}” · ${dateTime(item.scheduledStart)} – ${formatTime(item.scheduledEnd)}`
     + (item.projectName ? ` · ${item.projectName}` : "");
 
-  // Where each tab lives. Activity has no portfolio address and stays local.
   const tabRoute = (value: Tab): string | null => {
     if (workspace.projectId) {
       const module = { actions: "collaboration", requests: "requests", schedule: "site-visits", activity: "activity" }[value];
@@ -413,8 +381,6 @@ export const CollaborationPage = ({ initialTab = "actions" }: { initialTab?: Tab
         <Input type="datetime-local" label={`${t("siteVisit.start")} *`} required value={visitForm.start} onChange={(e) => editVisit({ start: e.target.value })} />
         <Input type="datetime-local" label={`${t("siteVisit.end")} *`} required value={visitForm.end} onChange={(e) => editVisit({ end: e.target.value })} />
         <Input label={t("siteVisit.location")} helperText={t("siteVisit.locationHint")} value={visitForm.location} onChange={(e) => editVisit({ location: e.target.value })} />
-        {/* A manager schedules on an engineer's behalf; conflicts are checked
-            against that engineer's calendar, so it must be selectable. */}
         {schedulesForOthers && (
           <Select label={t("siteVisit.responsibleEngineer")} value={visitForm.engineerId} onChange={(e) => editVisit({ engineerId: e.target.value })}
             options={[{ value: "", label: t("siteVisit.responsibleEngineerSelf") }, ...selectableMembers.map((m) => { const id = m.user?.id || m.userId; return { value: id, label: memberName(id) }; })]} />

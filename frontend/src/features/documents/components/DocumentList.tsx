@@ -23,16 +23,9 @@ interface DocumentListProps {
   isLoading: boolean;
   onDownload?: (doc: Document) => void;
   onDelete?: (doc: Document) => void;
-  /** Opens the question-answering modal. Omitted where RAG is not offered. */
   onAskAI?: (doc: Document) => void;
 }
 
-/** Only formats with an evidence-preserving reader offer Ask AI.
- *
- *  This used to sniff the extension out of the public `fileUrl`, which no
- *  longer exists — documents are reached through an authenticated route that
- *  carries no filename. `detectedFormat` is a better answer anyway: it is what
- *  the server found in the bytes, not what the name claimed. */
 export const isAskableDocument = (doc: Document) =>
   doc.mimeType === "application/pdf" ||
   doc.mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
@@ -40,8 +33,6 @@ export const isAskableDocument = (doc: Document) =>
   doc.detectedFormat === "XLSX" ||
   /\.(pdf|xlsx)$/i.test(doc.title || "");
 
-/* One glyph per document class, from the same icon family as the rest of the
-   product, so the register scans by type without emoji. */
 const typeIcons: Record<string, LucideIcon> = {
   drawing: PencilRuler,
   report: FileText,
@@ -55,11 +46,6 @@ const typeIcons: Record<string, LucideIcon> = {
 
 const humanize = (value: string) => value.replaceAll("_", " ");
 
-/**
- * The document register: one ruled row per document, with type, revision,
- * size and date in aligned columns — the way a drawing register is kept —
- * instead of a stack of cards.
- */
 export const DocumentList = ({
   documents,
   isLoading,
@@ -129,15 +115,12 @@ export const DocumentList = ({
                   </td>
                   <td className="whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1">
-                      {/* Share only. The backend refuses a share whose recipient
-                          cannot access the document, so this never widens access. */}
                       <CommunicationActions
                         entityType="DOCUMENT"
                         entityId={doc.id}
                         projectId={doc.projectId}
                         intents={["forward"]}
                       />
-                      {/* Opening it to an outside party: `document.share_external`. */}
                       <DocumentPartySharing doc={doc} />
                       {onAskAI && isAskableDocument(doc) && (
                         <Button variant="ghost" size="sm" onClick={() => onAskAI(doc)}>

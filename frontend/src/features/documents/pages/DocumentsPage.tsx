@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../../utils/errorMessage";
 import { Button } from "../../../components/ui/Button";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { Sparkles, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { Card } from "../../../components/ui/Card";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
 import { DocumentList } from "../components/DocumentList";
 import { DocumentUploader } from "../components/DocumentUploader";
-import { DocumentAssistant } from "../components/DocumentAssistant";
+import { ProjectFileSearch } from "../components/ProjectFileSearch";
 import { documentsService } from "../services/documents.service";
 import { useDebounce } from "../../../hooks/useDebounce";
 import type {
@@ -32,17 +32,11 @@ export const DocumentsPage = () => {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  // The document currently open in the question-answering modal, or null.
-  const [assistantDocument, setAssistantDocument] = useState<Document | null>(null);
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [projects, setProjects] = useState<Array<{id:string;name:string}>>([]);
   const debouncedSearch = useDebounce(search);
   const isFirstRender = useRef(true);
   const workspace = useProjectWorkspace();
   const activeProjectId = workspace.projectId;
-  /* `document.upload` is the code the endpoint checks. It used to be
-     "is a project manager or a main-contractor engineer", which withheld the
-     button from the office's own engineers — who hold the permission. */
   const { permissionsReady, hasCapability } = useRole();
   const canUpload = !permissionsReady || hasCapability("document.upload");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -105,11 +99,12 @@ export const DocumentsPage = () => {
         title={t("nav.documents")}
         description={t("documentsPage.project_documents_and_files")}
         actions={<div className="flex flex-wrap gap-2">
-          {activeProjectId && <Button variant="outline" leftIcon={<Sparkles size={15} />} onClick={() => { setAssistantDocument(null); setIsAssistantOpen(true); }}>{t("documentsPage.ask_documents")}</Button>}
           {canUpload && <Button leftIcon={<Upload size={15} />} onClick={() => setIsUploadOpen(true)}>{t("docUploader.upload_document")}</Button>}
         </div>}
       />
       {focusedDocumentId && <div className="flex items-center justify-between border bg-card px-3 py-2 text-sm"><span>{t("documentsPage.showing_the_document_opened_from_your")}</span><Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>{t("documentsPage.show_all_documents")}</Button></div>}
+
+      {activeProjectId && <ProjectFileSearch projectId={activeProjectId} />}
 
       <Card>
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
@@ -144,26 +139,10 @@ export const DocumentsPage = () => {
           isLoading={isLoading}
           onDownload={handleDownload}
           onDelete={canUpload ? handleDelete : undefined}
-          // Offered to everyone who can see the row: the server applies the
-          // same document permissions to a question as to a download.
-          onAskAI={(document) => { setAssistantDocument(document); setIsAssistantOpen(true); }}
         />
       </Card>
 
-      {/* The unified ingestion pipeline, alongside the document library rather
-          than replacing it. The two answer different questions: the library
-          lists documents somebody titled and classified, this lists the files
-          that actually arrived — including the members of a design package,
-          which have no library entry of their own. Project-scoped, so it only
-          appears once a project is selected. */}
       {activeProjectId && <ProjectFilesPanel projectId={activeProjectId} />}
-
-      <DocumentAssistant
-        document={assistantDocument}
-        projectId={activeProjectId || assistantDocument?.projectId || ""}
-        isOpen={isAssistantOpen}
-        onClose={() => { setIsAssistantOpen(false); setAssistantDocument(null); }}
-      />
 
       {canUpload && <DocumentUploader
         isOpen={isUploadOpen}

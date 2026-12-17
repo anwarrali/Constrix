@@ -7,6 +7,7 @@ from openai import APIConnectionError, APITimeoutError, BadRequestError, NotFoun
 from app.ai.action_schemas import VoiceAction
 from app.ai.exceptions import AIConfigurationError, AIProviderError, AIProviderTimeoutError
 from app.core.config import settings
+from app.ai.model_options import parse_fast
 
 
 SYSTEM_PROMPT = """You convert construction field transcripts into one proposed application action.
@@ -26,7 +27,8 @@ class ActionAnalyzer:
     def analyze(self, transcript: str, task_context: list[dict] | None = None) -> VoiceAction:
         client = self._client or self._configured_client()
         try:
-            response = client.responses.parse(
+            response = parse_fast(
+                client,
                 model=settings.OPENAI_ACTION_MODEL,
                 input=[
                     {"role": "system", "content": SYSTEM_PROMPT},

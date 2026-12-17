@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Route guards inside and outside a project.
- *
- * QA-06B: a refused page inside a project leads to the first page of that
- * project the person can open — the team page for an administrator who is not
- * on the team — instead of out to the portfolio.
- *
- * QA 2026-10-22: the Projects page's "Open" goes to the bare `/projects/:id`,
- * which the guard did not recognise as a project, so the administrator ended
- * on the portfolio dashboard; and the guard rendered the page on the
- * office-wide answer before the project's arrived, so the page fired requests
- * the server refused.
- */
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,8 +62,6 @@ describe("PermissionGuard inside a project", () => {
   });
 
   it("does not render the page until the project's own permissions have arrived", () => {
-    // Office-wide, this person would pass; in this project they do not. The
-    // page must not mount — and fire its requests — on the office-wide answer.
     held = ["task.view_all", "project.manage_members"];
     at("/projects/p1/dashboard");
     expect(page).not.toHaveBeenCalled();
@@ -84,9 +69,6 @@ describe("PermissionGuard inside a project", () => {
   });
 
   it("does not render a project page on a fresh load before any permissions have arrived", () => {
-    // A full page load starts with nothing known. Outside a project the guard
-    // renders optimistically; inside one that let the overview fire requests
-    // the server refused before the redirect caught up.
     ready = false;
     at("/projects/p1/dashboard");
     expect(page).not.toHaveBeenCalled();

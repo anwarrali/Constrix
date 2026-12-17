@@ -1,12 +1,3 @@
-"""Configurable permissions must be real: enforced on the server, least
-privilege by default, and impossible to bypass by talking to the API directly.
-
-These tests exercise the resolver and the endpoint guards against the real
-database. They also pin the rule that installing the permission layer did not
-change who could do what: the defaults must still match the roles the
-application shipped with.
-"""
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -48,7 +39,6 @@ def db():
 
 @pytest.fixture()
 def world(db):
-    """One project, two consultants with different remits, two engineers."""
     suffix = uuid4().hex[:10]
 
     def user(name, role):
@@ -57,10 +47,6 @@ def world(db):
 
     admin = user("Admin", "org_admin")
     manager = user("Manager", "project_manager")
-    # Office staff, for the role-configuration tests. `civil` below is
-    # contractor-side, so an `office_only` code granted to its role is stripped
-    # at resolution — correct, and the wrong subject for "can an administrator
-    # configure a role".
     office_engineer = user("OfficeEng", "engineer")
     civil = user("CivilEng", "contractor_representative")
     electrical = user("ElecEng", "contractor_representative")
@@ -89,7 +75,6 @@ def world(db):
                              is_active=True))
     db.flush()
 
-    # Two consultants, each responsible for a different discipline.
     db.add(ProjectConsultantReviewer(project_id=project.id, user_id=consultant_a.id, discipline="civil"))
     db.add(ProjectConsultantReviewer(project_id=project.id, user_id=consultant_b.id, discipline="electrical"))
     db.flush()
@@ -132,9 +117,7 @@ def _task(world, discipline, assignees):
     return task
 
 
-
 def test_the_catalogue_defaults_match_the_roles_the_app_shipped_with(world):
-    """Installing this layer must not silently change anybody's access."""
     admin = effective_permissions(world["db"], world["admin"])
     assert "platform.manage_permissions" in admin
     assert "platform.manage_users" in admin
@@ -163,20 +146,7 @@ def test_an_unknown_permission_code_is_denied_rather_than_ignored(world):
     assert not has_permission(world["db"], world["admin"], "totally.made.up")
 
 
-
-
 def _configure_role(db, user, code, allowed):
-    """Change what the role this person holds may do, on the live mechanism.
-
-    The role is **copied first**, into a row belonging to this test alone, and
-    the copy is what gets edited. Editing the seeded template in place would
-    outlive the test — the templates are shared by every office and by every
-    other test in the run, and `set_role_permission` writes to the database, so
-    one test granting `schedule.edit` to Engineer would hand it to every
-    engineer in every later test. That is the same reason
-    `organization._editable_role` copies a template into an office before
-    letting it be changed.
-    """
     from app.models.rbac import Role, RolePermission
     from app.services import rbac
     from uuid import uuid4 as _uuid4
@@ -205,9 +175,6 @@ def test_an_administrator_can_grant_a_permission_to_a_whole_role(world):
     _configure_role(world["db"], engineer, "schedule.edit", True)
     assert has_permission(world["db"], engineer, "schedule.edit", world["project"].id)
 
-    # And the ceiling the configuration cannot lift: the same code, the same
-    # role edit, a contractor-side member — still refused, because
-    # `schedule.edit` is the office's own authority.
     assert not has_permission(world["db"], world["civil"], "schedule.edit", world["project"].id)
 
 
@@ -250,7 +217,6 @@ def test_the_narrower_project_decision_wins_over_the_global_one(world):
 
 
 def test_a_granted_permission_still_requires_access_to_the_project(world):
-    """A grant must never smuggle in access to a project you are not on."""
     world["db"].add(UserPermissionOverride(
         user_id=world["outsider"].id, permission_code="task.create", allowed=True))
     world["db"].flush()
@@ -259,7 +225,6 @@ def test_a_granted_permission_still_requires_access_to_the_project(world):
 
 
 def test_an_administrator_cannot_be_stripped_of_administration(world):
-    """Neither through the role's own rows nor through a per-person override."""
     from app.services import rbac
     admin_role = rbac.get_role(world["db"], world["admin"].org_role_id)
     rbac.set_role_permission(world["db"], role=admin_role, code="platform.manage_permissions", allowed=None)
@@ -277,7 +242,6 @@ def test_require_raises_forbidden_for_a_denied_operation(world):
     assert raised.value.status_code == 403
 
 
-
 def test_each_consultant_reviews_only_their_own_discipline(world):
     civil_task = _task(world, "civil", [world["civil"]])
     electrical_task = _task(world, "electrical", [world["electrical"]])
@@ -289,7 +253,6 @@ def test_each_consultant_reviews_only_their_own_discipline(world):
 
 
 def test_a_project_wide_consultant_reviews_every_discipline(world):
-    """Case C: one consultant responsible for the whole project."""
     world["project"].consultant_approval_mode = ConsultantApprovalMode.CENTRALIZED_REVIEW
     world["db"].add(ProjectConsultantReviewer(
         project_id=world["project"].id, user_id=world["consultantA"].id, discipline=None))
@@ -297,12 +260,10 @@ def test_a_project_wide_consultant_reviews_every_discipline(world):
 
     assert can_consultant_review_task(world["db"], world["consultantA"], _task(world, "civil", [world["civil"]]))
     assert can_consultant_review_task(world["db"], world["consultantA"], _task(world, "electrical", [world["electrical"]]))
-    # The other consultant has no centralized assignment, so they hold nothing.
     assert not can_consultant_review_task(world["db"], world["consultantB"], _task(world, "civil", [world["civil"]]))
 
 
 def test_a_consultant_can_be_limited_to_named_engineers(world):
-    """Case D: division of work by person rather than by discipline."""
     world["db"].add(ConsultantEngineerScope(
         project_id=world["project"].id, consultant_user_id=world["consultantA"].id,
         engineer_user_id=world["civil"].id))
@@ -315,7 +276,6 @@ def test_a_consultant_can_be_limited_to_named_engineers(world):
 
 
 def test_no_engineer_scope_means_no_engineer_restriction(world):
-    """Existing projects that never configure this must be unaffected."""
     assert consultant_covers_engineers(
         world["db"], world["project"].id, world["consultantA"].id, {world["outsider"].id})
 
@@ -331,7 +291,6 @@ def test_a_consultant_who_is_not_a_project_member_reviews_nothing(world):
     world["db"].execute(text("DELETE FROM users WHERE id = :id"), {"id": stranger.id})
 
 
-
 def test_every_permission_code_is_unique_and_grouped():
     codes = [item.code for item in CATALOGUE]
     assert len(codes) == len(set(codes))
@@ -340,7 +299,6 @@ def test_every_permission_code_is_unique_and_grouped():
 
 
 def test_only_office_administration_roles_hold_platform_administration():
-    """Administering accounts and permissions belongs to the two office-administration templates."""
     for code in ("platform.manage_permissions", "platform.manage_users"):
         holders = {
             template.code for template in (*TEMPLATES, LEGACY_CONSULTANT_TEMPLATE)
@@ -349,20 +307,11 @@ def test_only_office_administration_roles_hold_platform_administration():
         assert holders == {"org_admin", "office_director"}, (code, holders)
 
 
-# Hiding a control in the browser is not protection. These call the endpoint
-# functions the router exposes, exactly as a crafted HTTP request would.
-
 def test_a_manager_cannot_read_the_permission_catalogue(world):
     from app.api.permissions import list_permissions
     with pytest.raises(HTTPException) as raised:
         list_permissions(db=world["db"], current_user=world["manager"])
     assert raised.value.status_code == 403
-
-
-# Changing what a *role* may do is the organization API's job
-# (`PUT /organization/roles/{id}/permissions`), and who may do it is covered in
-# test_organization_api.py. The retired role-by-permission matrix that lived at
-# `/access-control/roles` is gone.
 
 
 def test_an_owner_cannot_grant_themselves_a_permission(world):
@@ -384,7 +333,6 @@ def test_an_administrator_can_read_the_permission_catalogue(world):
 
 
 def test_scheduling_a_site_visit_is_refused_once_the_permission_is_revoked(world):
-    """The endpoint guard, not just the resolver."""
     from datetime import datetime, timedelta, timezone
     from app.api.collaboration import create_site_visit
     from app.schemas.collaboration import SiteVisitCreate
@@ -413,9 +361,6 @@ def test_an_owner_cannot_shift_the_schedule_directly(world):
     assert raised.value.status_code == 403
 
 
-# Each of these calls the endpoint function directly, which is what a crafted
-# HTTP request reaches. The frontend is never the boundary.
-
 def test_raising_an_issue_is_refused_once_the_permission_is_revoked(world):
     from app.api.issues import create_issue
     from app.schemas.issue import IssueCreate
@@ -441,7 +386,6 @@ def test_a_client_cannot_raise_an_issue_by_default(world):
 
 
 def test_an_administrator_can_grant_issue_creation_to_a_client(world):
-    """The point of the feature: an unusual structure can be supported."""
     from app.api.issues import create_issue
     from app.schemas.issue import IssueCreate
     world["db"].add(UserPermissionOverride(
@@ -461,12 +405,10 @@ def test_proposing_a_design_change_respects_the_permission(world):
     payload = DesignChangeCreate(projectId=world["project"].id, title="Window move",
                                  description="Shift the opening north.", reason="Client request",
                                  sourceDiscipline="civil", affectedDisciplines=["civil"])
-    # Denied for a role that never had it.
     with pytest.raises(HTTPException) as raised:
         create_design_change(payload, db=world["db"], current_user=world["owner"])
     assert raised.value.status_code == 403
 
-    # And revocable for a role that did.
     world["db"].add(UserPermissionOverride(
         user_id=world["civil"].id, permission_code="design_change.propose", allowed=False))
     world["db"].flush()
@@ -476,7 +418,6 @@ def test_proposing_a_design_change_respects_the_permission(world):
 
 
 def test_task_creation_keeps_its_ownership_rule_after_migration(world):
-    """Migrating must not widen: only the assigned manager still creates tasks."""
     from app.api.tasks import create_task
     from app.schemas.task import TaskCreate
     from datetime import date, timedelta
@@ -486,13 +427,10 @@ def test_task_creation_keeps_its_ownership_rule_after_migration(world):
                           plannedStartDate=date.today(),
                           plannedEndDate=date.today() + timedelta(days=3))
 
-    # An administrator holds task.create in the catalogue but is not the
-    # assigned manager, so the original rule still refuses — unchanged default.
     with pytest.raises(HTTPException) as raised:
         create_task(payload(), db=world["db"], current_user=world["admin"])
     assert raised.value.status_code == 403
 
-    # The assigned manager still succeeds.
     created = create_task(payload(), db=world["db"], current_user=world["manager"])
     assert created is not None
 

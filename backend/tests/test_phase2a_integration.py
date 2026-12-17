@@ -279,12 +279,6 @@ def test_conflicting_values_cannot_be_resolved_by_model_choice():
     assert not result.found and result.outcome=="CONFLICTING_EVIDENCE"
 
 
-# test_durable_cooldown_defers_and_then_runs_trailing_event: moved to tests/test_domain_event_worker.py (outbox worker).
-
-
-# test_failed_agent_and_notification_failure_roll_back_event_publication: moved to tests/test_domain_event_worker.py (outbox worker).
-
-
 def test_source_access_revocation_hides_insight_tool_and_notification(db,world):
     from tests.office_roles import with_office_role
     from app.models.rbac import Discipline, UserDiscipline
@@ -320,12 +314,6 @@ def test_source_access_revocation_hides_insight_tool_and_notification(db,world):
         assert exc.value.status_code==404
     finally:
         db.delete(doc);db.commit()
-
-
-# test_failed_agent_is_retried_instead_of_completing_job: moved to tests/test_domain_event_worker.py (outbox worker).
-
-
-# test_duplicate_and_out_of_order_events_keep_one_current_condition: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
 def test_document_listing_distinguishes_missing_from_unauthorized(db,world):
@@ -417,9 +405,6 @@ def test_forced_source_reclaim_fences_old_failure_and_publication(db,world):
         db.rollback()
     finally:
         db.delete(doc);db.commit()
-
-
-# test_run_record_failure_is_retried_atomically: moved to tests/test_domain_event_worker.py (outbox worker).
 
 
 def test_promotion_does_not_copy_restricted_technical_text_into_public_work(db,world):

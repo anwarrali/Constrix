@@ -1,16 +1,3 @@
-"""Project-scoped review authority.
-
-Controllers ask this service whether somebody may review a task, instead of
-comparing an account's specialty with a task's discipline.
-
-Reviewing used to be an *identity*: `is_consultant_engineer(user)`, which meant
-`role == ENGINEER and engineer_affiliation == "external_consultant"`. In a
-consulting office that reading no longer makes sense — the office is the
-reviewer — so review authority is now the `task.review` permission, held by
-whatever role an office decides. Everything else about this service is
-unchanged: the project's approval mode, the reviewer's discipline assignment
-and the per-engineer remit still decide *which* work a reviewer covers.
-"""
 from __future__ import annotations
 
 import uuid
@@ -31,13 +18,6 @@ from app.services.consultant_approval_policy import (
 
 
 def _active_member(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> bool:
-    """On the project, whatever position they hold on it.
-
-    Was "an active member whose role on the project is CONSULTANT". The project
-    role is configurable now, so the membership check asks the question it
-    always meant — are they on this job — and `task.review` answers whether
-    they may review.
-    """
     return db.query(ProjectMember.id).filter(
         ProjectMember.project_id == project_id,
         ProjectMember.user_id == user_id,
@@ -68,10 +48,6 @@ def can_consultant_review_task(db: Session, user: User, task: Task) -> bool:
         task_discipline=task.discipline,
     ):
         return False
-    # Some organisations divide review work by person rather than by
-    # discipline. When an administrator has named the engineers this consultant
-    # covers, work belonging to anyone else is out of their remit. Projects that
-    # never configure this are unaffected.
     return consultant_covers_engineers(
         db, task.project_id, user.id, {assignee.id for assignee in task.assignees},
     )
@@ -83,11 +59,6 @@ def authorized_consultant_ids(
     project = db.get(Project, project_id)
     if not project:
         return set()
-    # Reviewers are the people an administrator named on this project, who are
-    # still active members of it. The retired version additionally required
-    # `role_on_project == CONSULTANT` and an `external_consultant` affiliation;
-    # both were restatements of "this person reviews", which the assignment
-    # itself already says and `task.review` now governs.
     query = db.query(ProjectConsultantReviewer.user_id).join(
         ProjectMember,
         (ProjectMember.project_id == ProjectConsultantReviewer.project_id)

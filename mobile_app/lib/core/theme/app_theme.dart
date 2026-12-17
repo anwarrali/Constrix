@@ -2,30 +2,18 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_radius.dart';
 
-/// The Constrix mobile theme.
-///
-/// Built from the same tokens as the web (see [AppColors]) so the two
-/// platforms read as one product, but expressed with mobile ergonomics:
-/// touch targets stay at or above 48dp, and the tight web radii are applied
-/// to surfaces rather than to every control.
 abstract final class AppTheme {
-  /// Text that carries a *measured* value — quantities, codes, revisions,
-  /// dates, float. The web reserves a mono face for these, and it is much of
-  /// what makes the product read as engineering software rather than a
-  /// generic dashboard. Bundling a font file is out of scope for this task,
-  /// so this uses the platform monospace and pins the tabular figures that
-  /// actually do the work.
   static const TextStyle measured = TextStyle(
-    fontFamily: 'monospace',
+    fontFamily: 'JetBrains Mono',
+    fontFamilyFallback: ['monospace'],
     fontFeatures: [FontFeature.tabularFigures()],
     letterSpacing: 0,
   );
 
-  /// Uppercase micro-label, matching the web's `--tracking-label: 0.085em`.
   static const TextStyle label = TextStyle(
     fontSize: 11,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.94, // 0.085em at 11px
+    letterSpacing: 0.77,
     color: AppColors.mutedForeground,
   );
 
@@ -47,30 +35,27 @@ abstract final class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.background,
-      // Inter is the web interface face. It is not bundled here, so the
-      // platform default is used rather than silently substituting a
-      // different-looking family — see the follow-ups in the task report.
-      fontFamily: null,
+      fontFamily: 'Inter',
+      fontFamilyFallback: const ['Cairo', 'Tajawal'],
       splashFactory: InkSparkle.splashFactory,
 
       textTheme: const TextTheme(
-        // Display tightens; --tracking-display: -0.023em.
         headlineLarge: TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.64,
+          letterSpacing: -0.56,
           color: AppColors.foreground,
         ),
         headlineMedium: TextStyle(
           fontSize: 22,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.31,
+          letterSpacing: -0.24,
           color: AppColors.foreground,
         ),
         headlineSmall: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.25,
+          letterSpacing: -0.20,
           color: AppColors.foreground,
         ),
         titleLarge: TextStyle(
@@ -101,8 +86,6 @@ abstract final class AppTheme {
         labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
 
-      // The app bar is the mobile equivalent of the web's navigation rail:
-      // the one navy surface, stating the identity without apology.
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.navSurface,
         foregroundColor: Colors.white,
@@ -112,13 +95,11 @@ abstract final class AppTheme {
         titleTextStyle: TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.24,
+          letterSpacing: -0.19,
           color: Colors.white,
         ),
       ),
 
-      // Rule 2: structure from line weight, not from shadow on everything.
-      // Panels are a hairline and a tight radius, with no elevation.
       cardTheme: CardThemeData(
         elevation: 0,
         color: AppColors.card,
@@ -147,7 +128,6 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: const BorderSide(color: AppColors.input),
         ),
-        // Focus is verdant and precise, matching the web's `--ring`.
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: const BorderSide(color: AppColors.ring, width: 2),
@@ -174,7 +154,6 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: AppColors.primaryForeground,
-          // 52dp: comfortably above the 48dp minimum touch target.
           minimumSize: const Size.fromHeight(52),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(
@@ -203,9 +182,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // Without this the FABs fall back to Material's `secondaryContainer`,
-      // which came out pale blue — a colour that is in no Constrix palette
-      // and reads as informational rather than as the primary action.
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.accent,
         foregroundColor: Colors.white,
@@ -241,7 +217,6 @@ abstract final class AppTheme {
         backgroundColor: AppColors.card,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        // The active marker is verdant, the same signal the web rail uses.
         indicatorColor: AppColors.accentWash,
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
@@ -265,8 +240,6 @@ abstract final class AppTheme {
         ),
       ),
 
-      // Bottom sheets are the mobile stand-in for the web's dialogs; they
-      // take the sheet radius, on the top corners only.
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.card,
         surfaceTintColor: Colors.transparent,

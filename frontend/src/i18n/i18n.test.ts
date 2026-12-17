@@ -4,9 +4,6 @@ import en from "./locales/en/translation.json";
 import ar from "./locales/ar/translation.json";
 import { SUPPORTED_LANGUAGES, directionOf } from "./index";
 
-// Landing-page copy stores repeated lines as arrays, so a node is a string, a
-// list of strings, or another subtree. Lists flatten to indexed keys, which
-// keeps every element covered by the parity and translation checks below.
 type Tree = { [key: string]: string | string[] | Tree };
 
 const flatten = (tree: Tree, prefix = ""): Record<string, string> =>
@@ -21,13 +18,6 @@ const flatten = (tree: Tree, prefix = ""): Record<string, string> =>
 const english = flatten(en as Tree);
 const arabic = flatten(ar as Tree);
 
-/**
- * i18next selects a plural form by suffixing the key with a CLDR category, and
- * the two languages do not have the same set: English has `one` and `other`,
- * Arabic additionally has `zero`, `two`, `few` and `many`. Comparing raw keys
- * would therefore report every Arabic plural as "extra" and every English one
- * as "missing", so parity is checked on the base key instead.
- */
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 const base = (key: string) => key.replace(PLURAL_SUFFIX, "");
 const baseKeys = (catalogue: Record<string, string>) => new Set(Object.keys(catalogue).map(base));
@@ -67,8 +57,6 @@ describe("translation catalogues", () => {
   });
 
   it("gives Arabic every plural form its grammar requires", () => {
-    // Arabic selects between six categories; a counted string that only
-    // defined the English pair would fall back to the raw key at runtime.
     const required = ["zero", "one", "two", "few", "many", "other"];
     const pluralBases = new Set(
       Object.keys(arabic).filter((key) => PLURAL_SUFFIX.test(key)).map(base),
@@ -85,8 +73,6 @@ describe("translation catalogues", () => {
   });
 
   it("actually translates rather than copying the English string", () => {
-    // A handful of values are legitimately identical (IFC, BIM); everything
-    // else being identical would mean the catalogue was never translated.
     const identical = Object.keys(english).filter((key) => english[key] === arabic[key]);
     expect(identical.length).toBeLessThan(10);
   });
@@ -94,14 +80,6 @@ describe("translation catalogues", () => {
   it("keeps interpolation placeholders identical in both languages", () => {
     const placeholders = (value: string) =>
       (value.match(/\{\{\s*\w+\s*\}\}/g) || []).map((item) => item.replace(/\s/g, "")).sort();
-    // Compared per base key: a plural form legitimately exists in one
-    // language and not the other, but the placeholders inside must agree.
-    //
-    // One exception, and only one: Arabic says zero, one and two through the
-    // noun itself ("مرحلة واحدة", "مرحلتان"), so those three forms may leave
-    // out `{{count}}` — i18next still receives the count to choose the form,
-    // and printing it would read "1 مرحلة واحدة". Every other placeholder in
-    // them must still match, and `_few/_many/_other` must carry `{{count}}`.
     const NUMBER_IN_THE_WORD = /_(zero|one|two)$/;
     const mismatched = Object.keys(english).filter((key) => {
       const counterpartKey = [key, `${base(key)}_other`, base(key)].find((candidate) => arabic[candidate] !== undefined);
@@ -116,8 +94,6 @@ describe("translation catalogues", () => {
   });
 
   it("prints the count in every Arabic plural form that cannot say it in the word", () => {
-    // The other half of the exception above: from three upwards the number is
-    // not in the noun, so a form that dropped `{{count}}` would hide it.
     const counted = new Set(
       Object.keys(english).filter((key) => english[key].includes("{{count}}")).map(base),
     );
@@ -145,9 +121,6 @@ describe("translation catalogues", () => {
   });
 
   it("localizes every AI insight message-key family the backend actually writes", () => {
-    // These three were backfilled with a valid message_key by migration
-    // cff92f4479c8, but had no catalogue entry until now — an Arabic reader
-    // saw the stored English sentence regardless of the selected language.
     const families: Record<string, string[]> = {
       IFC_PROJECT_IDENTITY_MISSING: [],
       IFC_ASSET_TYPE_MISMATCH: ["projectType", "ifcAssetType"],
@@ -161,8 +134,6 @@ describe("translation catalogues", () => {
         expect(english[key]).not.toBe(arabic[key]);
         for (const param of params) {
           const placeholder = `{{${param}}}`;
-          // Only fields that actually carry the parameter need to mention it;
-          // this only asserts that if English uses it, Arabic uses it too.
           if (english[key].includes(placeholder)) {
             expect(arabic[key], `Arabic ${key} drops {{${param}}}`).toContain(placeholder);
           }

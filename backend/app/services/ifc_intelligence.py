@@ -1,4 +1,3 @@
-"""Human-facing IFC semantics. All inferences are deterministic and evidence-backed."""
 from __future__ import annotations
 
 import re
@@ -47,7 +46,6 @@ def _contains(text: str, phrase: str) -> bool:
 
 
 def classify_space(fields: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Classify a space only when a source string contains a recognized whole phrase."""
     for source, raw in fields:
         value = str(raw or "").strip()
         lowered = value.casefold()
@@ -68,7 +66,6 @@ def classify_element_category(entity_type: str, fields: list[tuple[str, Any]]) -
     if direct:
         return {"category": direct, "confidence": .99, "source": "IfcProduct class",
                 "evidence": entity_type, "method": "DETERMINISTIC"}
-    # Only infer categories from generic classes; a contradictory specialist IFC class remains authoritative.
     if entity_type not in {"IfcBuildingElementProxy", "IfcProxy", "IfcFlowTerminal", "IfcFlowFitting", "IfcFlowSegment", "IfcDistributionElement", "IfcElementAssembly"}:
         return {"category": "UNKNOWN", "confidence": 0.0, "source": "MISSING", "evidence": None, "method": "UNCLASSIFIED"}
     for source, raw in fields:

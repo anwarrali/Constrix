@@ -8,6 +8,7 @@ import '../../app/dependency_injection.dart';
 import '../../core/widgets/async_views.dart';
 import '../../models/field_submission.dart';
 import '../projects/project_context_view_model.dart';
+import '../../core/theme/app_colors.dart';
 
 class FieldSubmissionsScreen extends ConsumerWidget {
   const FieldSubmissionsScreen({super.key, this.taskId, this.embedded = false});
@@ -71,7 +72,11 @@ class _SubmissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rejected = item.status == 'REJECTED';
     final verified = item.status == 'VERIFIED';
-    final color = verified ? Colors.green : rejected ? Colors.red : Colors.orange;
+    final color = verified
+        ? AppColors.stateVerified
+        : rejected
+        ? AppColors.stateOverdue
+        : AppColors.stateReview;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

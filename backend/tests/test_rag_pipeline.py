@@ -1,15 +1,3 @@
-"""The RAG pipeline: extraction, chunking, embeddings, similarity, retrieval, answering.
-
-No test in this file makes a network call. `EmbeddingService` and
-`AnswerService` both take an injectable client, so a stub is passed in
-everywhere — the suite runs with no OPENAI_API_KEY and costs nothing.
-
-The properties under test are the ones that make an answer trustworthy:
-a chunk always knows its true page, retrieval never crosses a project or a
-permission boundary, and an unsupported question produces a refusal rather
-than a fabrication.
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -45,18 +33,10 @@ from tests.office_roles import with_office_role
 pytest.importorskip("pypdf", reason="pypdf is required for the RAG pipeline")
 
 
-
-
-# The embedding stub lives in `tests/embedding_stub.py`: the `embedding`
-# column is `vector(N)`, so every stub has to agree with
-# `RAG_EMBEDDING_DIMENSIONS`, and three copies of that agreement was three
-# places to forget it.
 _StubEmbeddingClient = StubEmbeddingClient
 
 
 class _StubAnswerClient:
-    """A chat client that returns whatever it was told to."""
-
     def __init__(self, reply: str):
         self._reply = reply
         self.chat = self
@@ -88,8 +68,6 @@ def _embedding_service() -> EmbeddingService:
     return EmbeddingService(client=_StubEmbeddingClient(), model="stub-embedding")
 
 
-
-
 @pytest.fixture()
 def db():
     session = SessionLocal()
@@ -106,19 +84,10 @@ def db():
 
 
 def _make_pdf(path: Path, pages: list[str]) -> Path:
-    """A real multi-page PDF with known text per page.
-
-    Built by hand (see `tests/pdf_fixture`) rather than with reportlab, so the
-    suite gains no dependency for a fixture — and it is a genuine PDF, so the
-    extractor is actually exercised rather than mocked.
-    """
     return build_pdf(path, pages)
 
 
-
-
 def test_pages_are_extracted_separately_and_keep_their_numbers(tmp_path):
-    """Page identity is what makes a citation checkable."""
     path = _make_pdf(tmp_path / "spec.pdf", [
         "Page one covers concrete curing times.",
         "Page two covers retention and payment terms.",
@@ -133,7 +102,6 @@ def test_pages_are_extracted_separately_and_keep_their_numbers(tmp_path):
 
 
 def test_a_non_pdf_is_refused_before_parsing(tmp_path):
-    """mime_type is client-supplied; the magic bytes are not."""
     fake = tmp_path / "notreally.pdf"
     fake.write_bytes(b"PK\x03\x04 this is a zip file")
     with pytest.raises(DocumentTextError, match="Only PDF documents"):
@@ -149,7 +117,6 @@ def test_an_oversized_file_is_refused_with_the_limit_named(tmp_path, monkeypatch
 
 
 def test_a_scanned_pdf_says_so_instead_of_failing_vaguely(tmp_path):
-    """The most common real failure deserves the most actionable message."""
     path = _make_pdf(tmp_path / "scan.pdf", ["", ""])
     with pytest.raises(DocumentTextError, match="no extractable text layer"):
         extract_pages(path)
@@ -162,16 +129,12 @@ def test_file_url_resolves_under_the_upload_directory(monkeypatch, tmp_path):
 
 
 def test_a_traversing_file_url_is_refused(monkeypatch, tmp_path):
-    """The value is ours, but a guard that only runs on untrusted input rots."""
     monkeypatch.setattr("app.services.rag.pdf_text.settings.UPLOAD_DIR", str(tmp_path))
     with pytest.raises(DocumentTextError, match="outside the upload directory"):
         resolve_upload_path("http://localhost:8000/uploads/../../etc/passwd")
 
 
-
-
 def test_a_chunk_never_spans_two_pages():
-    """The rule the whole citation guarantee rests on."""
     pages = [
         PageText(page_number=1, text=" ".join(["alpha"] * 400)),
         PageText(page_number=2, text=" ".join(["beta"] * 400)),
@@ -210,7 +173,6 @@ def test_overlap_carries_context_between_neighbouring_chunks():
 
 
 def test_a_pathological_overlap_cannot_loop_forever():
-    """Overlap >= chunk size would never advance the window."""
     page = PageText(page_number=1, text=" ".join(["word"] * 300))
     chunks = chunk_page(page, start_index=0, max_tokens=50, overlap=50)
     assert chunks and len(chunks) < 100
@@ -224,10 +186,7 @@ def test_token_counting_is_positive_for_real_text():
     assert count_tokens("retention is five per cent of each payment") > 0
 
 
-
-
 def test_the_embedding_service_preserves_input_order():
-    """Vectors are zipped back onto chunks positionally; order is correctness."""
     service = _embedding_service()
     result = service.embed(["concrete concrete", "retention", "safety helmet"])
 
@@ -239,8 +198,6 @@ def test_the_embedding_service_preserves_input_order():
 
 
 def test_the_embedding_service_reorders_by_provider_index():
-    """The API documents `index` precisely because arrival order is not fixed."""
-
     class _ShuffledClient(_StubEmbeddingClient):
         def create(self, model, input):  # noqa: A002
             response = super().create(model, input)
@@ -272,18 +229,8 @@ def test_embedding_nothing_calls_no_provider():
     assert result.vectors == [] and client.calls == 0
 
 
-# The `cosine_similarity` tests stood here. The function is gone: pgvector
-# computes the distance and PostgreSQL does the ordering, so a Python
-# implementation would be dead code and a test of it would be a test of
-# nothing the application runs. `test_the_store_returns_the_most_relevant_
-# chunk_first` below covers the behaviour that mattered.
-
-
-
-
 @pytest.fixture()
 def world(db):
-    """Two projects with one document each, so isolation is testable."""
     suffix = uuid.uuid4().hex[:8]
     user = with_office_role(db, User(
         full_name=f"RagUser{suffix}",
@@ -367,15 +314,14 @@ def test_the_store_returns_the_most_relevant_chunk_first(db, world):
 
 
 def test_the_store_never_crosses_a_project_boundary(db, world):
-    """The outer boundary: a valid document id in the wrong project finds nothing."""
     store = PgVectorStore()
     _store_chunks(db, store, world["doc_b"], ["Retention is ten per cent in project Beta."])
     service = _embedding_service()
 
     leaked = store.search(
         db,
-        project_id=world["project_a"].id,          # project A ...
-        readable_document_ids=[world["doc_b"].id],  # ... but project B's document
+        project_id=world["project_a"].id,
+        readable_document_ids=[world["doc_b"].id],
         readable_ingested_file_ids=[],
         query_embedding=service.embed_one("retention"),
         k=5,
@@ -384,7 +330,6 @@ def test_the_store_never_crosses_a_project_boundary(db, world):
 
 
 def test_an_empty_readable_set_retrieves_nothing(db, world):
-    """A user permitted to read no documents must not fall through to all."""
     store = PgVectorStore()
     _store_chunks(db, store, world["doc_a"], ["Retention is five per cent."])
     service = _embedding_service()
@@ -396,7 +341,6 @@ def test_an_empty_readable_set_retrieves_nothing(db, world):
 
 
 def test_storing_again_replaces_rather_than_appends(db, world):
-    """Re-indexing must not leave the previous run's text retrievable."""
     store = PgVectorStore()
     _store_chunks(db, store, world["doc_a"], ["First version of the clause."])
     _store_chunks(db, store, world["doc_a"], ["Second version.", "Another chunk."])
@@ -410,14 +354,6 @@ def test_storing_again_replaces_rather_than_appends(db, world):
 
 
 def test_a_vector_of_the_wrong_width_cannot_be_stored_at_all(db, world):
-    """What used to be a read-time skip is now a write-time refusal.
-
-    The JSONB column accepted any length and `search` skipped rows whose width
-    differed from the query's, because comparing across two embedding spaces
-    produces confident nonsense. `vector(1536)` makes those rows
-    unrepresentable, which is strictly stronger: the bad state cannot be
-    reached rather than being tolerated and filtered.
-    """
     store = PgVectorStore()
     with pytest.raises(VectorDimensionMismatch) as refusal:
         store.add_chunks(
@@ -434,8 +370,6 @@ def test_a_vector_of_the_wrong_width_cannot_be_stored_at_all(db, world):
 
 
 def test_a_query_of_the_wrong_width_retrieves_nothing_rather_than_erroring(db, world):
-    """A search endpoint must not 500 because the corpus was embedded by a
-    different model. Refusing returns no answer, which is the truth."""
     store = PgVectorStore()
     _store_chunks(db, store, world["doc_a"], ["Retention is five per cent."])
     db.flush()
@@ -454,8 +388,6 @@ def test_delete_source_removes_every_chunk(db, world):
         db, source=ChunkSource.from_document(world["doc_a"].id)
     ) == 3
     assert ingestion.chunk_count(db, world["doc_a"].id) == 0
-
-
 
 
 def test_retrieval_attaches_the_document_title_for_citations(db, world):
@@ -482,8 +414,6 @@ def test_retrieval_with_no_readable_documents_returns_nothing(db, world):
         readable_ingested_file_ids=[],
         query="anything", embedding_service=_embedding_service(), store=PgVectorStore(),
     ) == []
-
-
 
 
 def _retrieved(document_id, title="Alpha Contract", page=14, content="Retention is 5%."):
@@ -513,12 +443,6 @@ def test_a_grounded_answer_carries_citations_to_the_retrieved_page():
 
 
 def test_citations_can_only_reference_retrieved_chunks():
-    """The core anti-hallucination property.
-
-    The model is made to claim a page that was never retrieved. Because
-    citations are built from the chunk records rather than parsed from prose,
-    the invented page cannot appear.
-    """
     document_id = uuid.uuid4()
     chunks = [_retrieved(document_id, page=14)]
     liar = _StubAnswerClient("Retention is 5% as stated on page 99 [7].")
@@ -543,7 +467,6 @@ def test_the_snippet_comes_from_the_chunk_it_cites():
 
 
 def test_an_unsupported_question_reports_not_found():
-    """The sentinel path: a refusal must be unambiguous, not phrased."""
     chunks = [_retrieved(uuid.uuid4())]
     service = AnswerService(client=_StubAnswerClient(NOT_FOUND_TOKEN), model="stub")
 
@@ -567,7 +490,6 @@ def test_structured_empty_claims_reports_verified_not_found():
 
 
 def test_no_retrieved_chunks_short_circuits_without_calling_the_model():
-    """An empty context is an invitation to improvise; do not extend it."""
     client = _StubAnswerClient("this should never be returned")
     result = AnswerService(client=client, model="stub").answer("anything", [])
 
@@ -578,7 +500,6 @@ def test_no_retrieved_chunks_short_circuits_without_calling_the_model():
 
 
 def test_the_prompt_forbids_outside_knowledge_and_demands_citations():
-    """Grounding is a prompt contract; assert the contract is actually sent."""
     chunks = [_retrieved(uuid.uuid4())]
     client = _StubAnswerClient("Answer [1].")
     AnswerService(client=client, model="stub").answer("retention?", chunks)

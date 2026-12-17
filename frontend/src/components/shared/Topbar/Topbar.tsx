@@ -14,16 +14,9 @@ import { ROUTES } from "../../../utils/constants";
 import api from "../../../services/api";
 import { useProjectWorkspace } from "../../../features/projects/context/ProjectWorkspaceContext";
 
-/* A square tool button for the bar. One definition, so every tool in the bar
-   has the same footprint, hover and focus. */
 const toolClass =
   "relative inline-flex h-bar w-10 shrink-0 cursor-pointer items-center justify-center border-none bg-transparent text-foreground/65 outline-none transition-colors hover:bg-muted hover:text-foreground";
 
-/**
- * The top bar: where you are on the left, the tools that apply here on the
- * right. Project-only tools appear only inside a project, and only when the
- * person's capabilities allow the page behind them.
- */
 export const Topbar = ({ onOpenMenu }: { onOpenMenu?: () => void }) => {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
@@ -40,7 +33,6 @@ export const Topbar = ({ onOpenMenu }: { onOpenMenu?: () => void }) => {
       const { count } = await api.notifications.getUnreadCount();
       setUnreadCount(count);
     } catch {
-      // The badge is a hint; a failed count leaves the last known one.
     }
   }, [setUnreadCount]);
 
@@ -48,14 +40,11 @@ export const Topbar = ({ onOpenMenu }: { onOpenMenu?: () => void }) => {
     fetchUnreadCount();
   }, [fetchUnreadCount]);
 
-  // CREATED when somebody else acts, UPDATED when this user reads a
-  // notification in another tab and the badge must drop here too.
   useRealtimeRefresh(
     ["NOTIFICATION_CREATED", "NOTIFICATION_UPDATED"],
     fetchUnreadCount,
   );
 
-  // The account menu closes on an outside click or Escape, like any menu.
   useEffect(() => {
     if (!isAccountOpen) return;
     const onPointer = (event: MouseEvent) => {
@@ -83,13 +72,11 @@ export const Topbar = ({ onOpenMenu }: { onOpenMenu?: () => void }) => {
       .toUpperCase()
       .slice(0, 2) || "U";
 
-  // Same rule as the voice assistant's route guard.
   const showVoice = workspace.isProjectWorkspace && permissionsReady && hasCapability("task.view");
 
   return (
     <header className="sticky top-0 z-30 flex h-bar shrink-0 items-center justify-between border-b bg-card">
       <div className="flex min-w-0 flex-1 items-center gap-2 ps-1 lg:ps-5">
-        {/* The rail is hidden below `lg`; this is the way to it there. */}
         <button
           type="button"
           onClick={onOpenMenu}

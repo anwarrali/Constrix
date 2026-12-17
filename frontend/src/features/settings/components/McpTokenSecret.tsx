@@ -6,34 +6,8 @@ import { CopyableBlock } from "./CopyableBlock";
 import { mcpClientConfig } from "../services/mcpTokens.service";
 import type { McpTokenCreated } from "../../../types/mcp";
 
-/**
- * The one screen in this application that shows a credential.
- *
- * It exists because the server keeps only a SHA-256 of the token: this is not
- * "the last convenient moment" to copy it, it is the only moment it exists
- * anywhere outside the client that will hold it.
- *
- * Two decisions follow from that:
- *
- * **The whole configuration block is offered, not just the secret.** The
- * documented next step is pasting a token into a `mcpServers` entry by hand,
- * where the URL is as easy to get wrong as the secret and much harder to
- * diagnose — a wrong project id is a 403 with no explanation on the client's
- * side. Assembling it here removes both mistakes at once.
- *
- * **The warning is translated, not echoed.** The response carries the server's
- * own `warning` sentence and this deliberately does not render it: it is
- * English-only, and an Arabic reader being told in English that they will
- * never see their token again is the worst possible moment for the interface
- * to change language. The server's sentence stays in the payload for API
- * consumers; what it says — shown once, only a hash kept — is a property of
- * the design this whole feature is built on, not a message that can drift.
- * A *failure* is different, and is still surfaced in the server's own words.
- */
-
 interface McpTokenSecretProps {
   created: McpTokenCreated;
-  /** Resolved for display; the config itself is keyed by project id. */
   projectName?: string;
 }
 

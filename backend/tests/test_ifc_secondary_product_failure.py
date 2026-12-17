@@ -1,19 +1,3 @@
-"""A model that parsed must stay parsed when an optional extra falls over.
-
-`process_version` finishes by committing the extracted model as READY, then
-produces two secondary artefacts: the project-intelligence pass and the 3D
-viewer geometry. Neither is part of the model's facts — the code says so
-directly: "Intelligence and geometry are secondary products. A failure in
-either must never turn successfully extracted IFC metadata into a failed
-model."
-
-Only the intelligence call was actually guarded. Geometry sat inside the outer
-`try`, so anything its own broad handler could not contain — a connection lost
-while it commits, the row deleted underneath it — reached the outer handler and
-rewrote an already-committed READY version as FAILED, complete with a support
-log ID for a parse that had succeeded.
-"""
-
 from pathlib import Path
 from uuid import uuid4
 
@@ -53,16 +37,11 @@ def db():
 
 @pytest.fixture()
 def uploaded(db, tmp_path, monkeypatch):
-    """A real IFC in private storage, recorded as freshly uploaded."""
     suffix = uuid4().hex[:10]
     root = tmp_path / "private"
     (root / "ifc").mkdir(parents=True)
     storage_key = f"ifc/{suffix}.ifc"
     (root / storage_key).write_bytes(FIXTURE.read_bytes())
-    # The parser runs in a *spawned* process, which re-imports the settings
-    # module and reads this from the environment. Patching the object alone
-    # would leave the child looking in the default directory, where the file
-    # does not exist, and the parse would fail as "corrupted" for no reason.
     monkeypatch.setenv("PRIVATE_UPLOAD_DIR", str(root))
     monkeypatch.setattr(settings, "PRIVATE_UPLOAD_DIR", str(root))
     monkeypatch.setattr(settings, "IFC_GEOMETRY_ENABLED", True)
@@ -168,7 +147,6 @@ def test_intelligence_blowing_up_also_leaves_the_model_ready(db, uploaded, monke
 
 
 def test_a_real_parse_failure_is_still_recorded_as_failed(db, uploaded, monkeypatch):
-    """The guard must not swallow the failures that genuinely belong to parsing."""
     def explode(*_args, **_kwargs):
         raise service.IFCParseError("IFC_FILE_CORRUPTED")
 

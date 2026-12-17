@@ -15,7 +15,6 @@ import { sharedWorkspaceUrl } from "../app/router/LegacyProjectPrefixRedirect";
 const PROJECT = "11111111-2222-3333-4444-555555555555";
 const TASK = "99999999-8888-7777-6666-555555555555";
 
-/** Stand-in for `useRole().hasCapability`. */
 const holding = (...codes: string[]) => (code: string) => codes.includes(code);
 const holdingNothing = () => false;
 
@@ -42,8 +41,6 @@ describe("projectWorkspaceBase", () => {
   });
 });
 
-// QA-06B: an administrator who is not on a project holds its team and parties
-// pages, not its work. Their links into the project must land on what they can open.
 describe("projectLandingModule", () => {
   const registryOnly = (code: string) => ["project.manage_members", "project.manage_parties"].includes(code);
 
@@ -63,8 +60,6 @@ describe("projectLandingModule", () => {
   });
 });
 
-// QA 2026-10-22: the Projects page's "Open" went to the bare project address,
-// which for an administrator not on the team ended on the portfolio dashboard.
 describe("projectEntryPath", () => {
   const ADMIN = holding("task.view", "task.view_all", "project.manage_members", "project.manage_parties");
 
@@ -103,15 +98,10 @@ describe("projectModulePath", () => {
   });
 
   it("degrades to the dashboard rather than linking into a guard the reader fails", () => {
-    // Somebody without `task.review` must not be handed a review-queue link
-    // that immediately bounces them and drops the project id on the way.
     const noReview = holding("task.view", "task.view_all");
     expect(projectModulePath(PROJECT, "review-queue", noReview)).toBe(`/projects/${PROJECT}/dashboard`);
   });
 
-  // QA 2026-10-22: the overview's endpoint requires `task.view_all`. An
-  // engineer (assigned work only) was offered it and refused with "Open your
-  // own work for assigned-task metrics"; they land on their own work instead.
   it("sends somebody who sees only their own work to it, not to the overview", () => {
     const engineer = holding("task.view", "task.review");
     expect(projectLandingModule(engineer)).toBe("my-work");
@@ -120,9 +110,6 @@ describe("projectModulePath", () => {
   });
 
   it("links optimistically while permissions are still loading", () => {
-    // No `hasPermission` means the answer has not arrived. Producing the link
-    // and letting the router redirect is better than hiding navigation from
-    // somebody who does hold the permission.
     expect(projectModulePath(PROJECT, "review-queue")).toBe(`/projects/${PROJECT}/review-queue`);
   });
 });
@@ -209,14 +196,6 @@ describe("replaceProjectInPath", () => {
   });
 });
 
-/**
- * The deep-link guarantee.
- *
- * Every URL the retired prefixes ever produced is already out in the world —
- * in delivered push notifications, in e-mail, in bookmarks, in history. A 404
- * on any of them is a regression, so the rewrite is asserted here rather than
- * left to be discovered in somebody's notification.
- */
 describe("sharedWorkspaceUrl", () => {
   it("rewrites each retired prefix onto the shared workspace", () => {
     expect(sharedWorkspaceUrl(`/project-manager/projects/${PROJECT}/tasks`))
@@ -237,9 +216,6 @@ describe("sharedWorkspaceUrl", () => {
   });
 
   it("moves the two module words that meant different pages per prefix", () => {
-    // `dashboard` was the project overview, the engineer's own work list, or
-    // the review queue, depending on which prefix it hung off. Each keeps its
-    // destination.
     expect(sharedWorkspaceUrl(`/engineer/projects/${PROJECT}/dashboard`))
       .toBe(`/projects/${PROJECT}/my-work`);
     expect(sharedWorkspaceUrl(`/consultant-engineer/projects/${PROJECT}/dashboard`))
@@ -260,8 +236,6 @@ describe("sharedWorkspaceUrl", () => {
 });
 
 describe("portfolioMilestonesPath", () => {
-  // The manager dashboard's milestone entry used `ROUTES.SCHEDULE` ("/schedule"),
-  // which is the collaboration site-visit calendar.
   it("opens a project's milestones, never the site-visit calendar", () => {
     const path = portfolioMilestonesPath(["p-1", "p-2"], () => true);
     expect(path).toBe("/projects/p-1/milestones");

@@ -1,10 +1,3 @@
-"""
-Central import point for all SQLAlchemy models.
-This ensures Alembic detects all tables during autogeneration.
-"""
-
-# Base + enums (important first)
-
 from app.db.database import Base
 
 from app.models.enums import (
@@ -57,20 +50,16 @@ from app.models.milestone import Milestone
 from app.models.task import Task, TaskDependency, TaskRescheduleLog, TaskComment, TaskReview
 from app.models.message import Conversation, ConversationParticipant, Message
 
-# Cost system (owner protection feature)
 from app.models.cost_validation import CostValidation
 
 from app.models.design_change import DesignChange, DesignChangeAffectedDiscipline
 
 from app.models.issue import Issue
 
-# Documents + media
 from app.models.document import Document, MediaAsset
 from app.models.document_chunk import DocumentChunk
 from app.models.rag_job import RagIndexJob
 from app.models.attachment import Attachment
-# The unified ingestion pipeline. Beside Document/Attachment/IFCModelVersion
-# rather than replacing any of them — see app/models/ingestion.py.
 from app.models.ingestion import IngestedFile, IngestionJob
 from app.models.field_submission import (
     FieldSubmission,
@@ -79,7 +68,6 @@ from app.models.field_submission import (
     PhotoCategoryAssignment,
 )
 
-# Reports + AI + voice system
 from app.models.site_report import SiteReport, SiteReportTemplate
 from app.models.voice_recording import VoiceRecording
 from app.models.voice_analysis import VoiceAnalysis

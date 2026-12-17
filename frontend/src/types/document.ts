@@ -5,14 +5,11 @@ export type DocumentType =
   | "permit"
   | "specification"
   | "invoice"
-  // A bill of quantities and a construction programme used to have nowhere to
-  // go but "other", which made them invisible to anything type-aware.
   | "boq"
   | "schedule"
   | "technical"
   | "other";
 
-/** What the file itself turned out to be — a second opinion, not the record. */
 export interface DocumentClassification {
   documentType?: string;
   confidence?: number;
@@ -32,7 +29,6 @@ export interface Document {
   uploadedById: string;
   title: string;
   documentType: DocumentType;
-  /** Authenticated route that streams the bytes; see `useAuthedFile`. */
   downloadUrl: string;
   fileSizeBytes?: number;
   mimeType?: string;
@@ -40,7 +36,6 @@ export interface Document {
   notes?: string;
   createdAt: string;
   updatedAt: string;
-  /** Null on documents uploaded before classification existed. */
   detectedFormat?: string;
   suggestedDocumentType?: string;
   classificationJson?: DocumentClassification;

@@ -1,5 +1,3 @@
-"""Adaptive report contract and Word output regressions (mocked semantic model)."""
-
 from io import BytesIO
 import struct
 import zlib

@@ -1,6 +1,3 @@
-"""
-Issues — raised by Project Managers / Engineers / Contractors against a project or task.
-"""
 import uuid
 from datetime import date, datetime
 

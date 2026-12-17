@@ -1,14 +1,3 @@
-/**
- * The short list an engineer picks from when the system is not sure.
- *
- * The whole design constraint is length. A picker showing every task in the
- * project is the "remember the exact task name" problem with extra scrolling,
- * so the server sends a ranked handful and this component shows them in that
- * order — never re-sorted, because the order carries the ranking. The free-text
- * box below is the escape hatch for the case the ranking got wrong, and it
- * re-ranks server-side rather than filtering the visible few.
- */
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +8,6 @@ import type { VoiceClarificationOption, VoiceTaskCandidate } from "../../../type
 
 interface Props {
   projectId: string;
-  /** Ranked options the server already produced for this action. */
   options: VoiceClarificationOption[];
   selectedTaskId?: string;
   onSelect: (taskId: string, label: string) => void;
@@ -50,13 +38,8 @@ export const TaskCandidatePicker = ({
   const [searchError, setSearchError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
-  // Derived, never mirrored: copying `options` into state through an effect
-  // renders the stale list for one frame every time the server sends a new
-  // ranking, which during a clarification is exactly when it changes.
   const shown = found ?? options;
 
-  // Abort rather than ignore: a slow earlier search must not overwrite the
-  // list a later keystroke already produced.
   const search = useCallback(
     async (text: string) => {
       abortRef.current?.abort();
@@ -83,7 +66,6 @@ export const TaskCandidatePicker = ({
     [options.length, projectId, t],
   );
 
-  // Debounced so a typed word costs one ranking request, not one per letter.
   useEffect(() => {
     const timer = window.setTimeout(() => void search(query), 250);
     return () => window.clearTimeout(timer);

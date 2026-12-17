@@ -1,8 +1,3 @@
-"""AI action versions, domain events, and provider metrics.
-
-Revision ID: e32a1b4c5d67
-Revises: d31a7c9e4f82
-"""
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

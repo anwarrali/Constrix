@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import date, datetime
 
@@ -17,7 +16,7 @@ class Project(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    project_type: Mapped[str | None] = mapped_column(String(100), nullable=True)  # residential, commercial...
+    project_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     status: Mapped[ProjectStatus] = mapped_column(
         PG_ENUM(ProjectStatus, name="project_status", create_type=True),
@@ -52,12 +51,6 @@ class Project(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         server_default=ConsultantApprovalMode.DISCIPLINE_BASED_REVIEW.name,
     )
 
-    #: Whether field evidence needs a second person to confirm it.
-    #: The submit-then-verify handshake was built for workers, whose evidence
-    #: an engineer checked. A site engineer filing their own observations is
-    #: already the qualified person, so an office can turn the second step off
-    #: per project rather than having it imposed. Defaults to true, which is
-    #: the behaviour every existing project already has.
     field_evidence_verification_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true",
     )
@@ -103,8 +96,6 @@ class Project(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class ProjectMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Links a User to a Project (team assignment)."""
-
     __tablename__ = "project_members"
     __table_args__ = (UniqueConstraint("project_id", "user_id", name="uq_project_member"),)
 
@@ -114,16 +105,10 @@ class ProjectMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    #: The configurable role held on this project, unioned with the person's
-    #: office role. Need not match it: a Senior Engineer may be the Project
-    #: Manager here. NULL means the office role alone applies.
     project_role_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("roles.id", ondelete="RESTRICT"),
         nullable=True, index=True,
     )
-    #: The external party this member belongs to. NULL means consulting-office
-    #: staff. This single column is the internal/external boundary: everything
-    #: that scopes an external participant keys off it.
     party_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("project_parties.id", ondelete="SET NULL"),
         nullable=True, index=True,
@@ -149,11 +134,6 @@ class ProjectMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         primaryjoin="ProjectMember.id == ProjectMemberDiscipline.project_member_id",
     )
 
-    # The membership row is what the team screen renders, and these are the
-    # four things it needs to say that the retired `role_on_project` enum
-    # could not: which configurable role, which outside party (if any),
-    # whether that makes them external, and every discipline they cover
-    # rather than the single one the old column held.
 
     @property
     def project_role_name(self) -> str | None:
@@ -175,8 +155,6 @@ class ProjectMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class ProjectConsultantReviewer(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Project-scoped consultant authority; NULL discipline denotes centralized authority."""
-
     __tablename__ = "project_consultant_reviewers"
     __table_args__ = (
         UniqueConstraint(
@@ -202,12 +180,6 @@ class ProjectConsultantReviewer(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 
 class ProjectViewState(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Per-user, per-project record of when someone last opened the project.
-
-    Powers the owner's "what changed since I was last here" window. Without it
-    the dashboard can only guess with a fixed recent-period fallback.
-    """
-
     __tablename__ = "project_view_states"
     __table_args__ = (
         UniqueConstraint("user_id", "project_id", name="uq_project_view_state_user_project"),
@@ -219,8 +191,6 @@ class ProjectViewState(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     project_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # The visit currently in progress.
     last_viewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # The visit before it: the boundary the "since your last visit" panel uses.
     previous_viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

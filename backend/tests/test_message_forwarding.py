@@ -1,10 +1,3 @@
-"""Message forwarding / consultation foundation (Task 2).
-
-Calls the router's own endpoint functions directly — exactly as a crafted
-HTTP request would reach them — against real DB rows, same shape as
-`test_authorization_migrated_endpoints.py` and `test_site_report_verification.py`.
-"""
-
 from uuid import uuid4
 
 import pytest
@@ -101,7 +94,6 @@ def _purge(db, project_ids, user_ids):
 
 
 def _send(db, project_id, sender, recipient_id, content):
-    """Compose a first message the way the UI does, and return the created Message row."""
     result = create_conversation(
         ConversationCreate(project_id=project_id, recipient_ids=[recipient_id], content=content),
         db=db, current_user=sender,
@@ -109,7 +101,6 @@ def _send(db, project_id, sender, recipient_id, content):
     db.commit()
     message_id = result["last_message"]["id"]
     return db.get(Message, message_id)
-
 
 
 def test_forwarding_reaches_the_new_recipient_with_full_context(db, world):
@@ -162,7 +153,6 @@ def test_forwarding_is_recorded_in_the_audit_log(db, world):
     assert audit.actor_id == world["engineer_b"].id
 
 
-
 def test_forwarding_a_forward_preserves_the_chain_to_the_true_original_sender(db, world):
     original = _send(db, world["project"].id, world["engineer_a"], world["engineer_b"].id, "Root cause looks structural.")
     first_hop = forward_message(original.id, ForwardMessageCreate(recipient_ids=[world["manager"].id]),
@@ -175,13 +165,9 @@ def test_forwarding_a_forward_preserves_the_chain_to_the_true_original_sender(db
     db.commit()
     forwarded_twice = second_hop["messages"][-1]
 
-    # Immediate parent is the message the manager actually forwarded...
     assert forwarded_twice["forwarded_from_message_id"] == forwarded_once_id
-    # ...but the origin always resolves to engineer_a's very first message,
-    # not the intermediate hop.
     assert forwarded_twice["forward_origin"]["message_id"] == original.id
     assert forwarded_twice["forward_origin"]["sender"].id == world["engineer_a"].id
-
 
 
 def test_forwarding_does_not_alter_the_original_message_or_its_conversation(db, world):
@@ -197,8 +183,6 @@ def test_forwarding_does_not_alter_the_original_message_or_its_conversation(db, 
     assert original.forwarded_from_message_id is None
 
 
-# --- permissions / project isolation --------------------------------------------
-
 def test_cannot_forward_to_a_user_outside_the_project(db, world):
     original = _send(db, world["project"].id, world["engineer_a"], world["engineer_b"].id, "Please review.")
     with pytest.raises(HTTPException) as error:
@@ -213,8 +197,6 @@ def test_cannot_use_forwarding_to_leak_into_an_unrelated_project(db, world):
         forward_message(original.id, ForwardMessageCreate(recipient_ids=[world["other_project_engineer"].id]),
                         db=db, current_user=world["engineer_b"])
     assert error.value.status_code == 403
-    # And no conversation was created that would give the unrelated user any
-    # trace of this project's content.
     leaked = db.query(Conversation).filter(
         Conversation.project_id == world["project"].id,
         Conversation.participants.any(user_id=world["other_project_engineer"].id),

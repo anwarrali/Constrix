@@ -52,8 +52,6 @@ void main() {
               (ref) => SessionManager(authRepository),
             ),
           ],
-          // The screen resolves its copy from the message catalogue, so the
-          // harness has to be a localized app.
           child: const MaterialApp(
             locale: Locale('en'),
             localizationsDelegates: [

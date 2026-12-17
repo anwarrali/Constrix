@@ -107,14 +107,14 @@ const TaskList = ({
           </div>
           <p className="mt-1 truncate text-sm font-medium">{task.name}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {task.discipline || "General"} · {task.status.replaceAll("_", " ")}
-            {mode === "overdue" && task.daysOverdue > 0 ? ` · ${task.daysOverdue} days overdue` : ""}
+            {task.discipline ? vocabulary.discipline(task.discipline) : t("engineerDash.general")} · {vocabulary.taskStatus(task.status)}
+            {mode === "overdue" && task.daysOverdue > 0 ? ` · ${t("engineerDash.daysOverdue", { count: task.daysOverdue })}` : ""}
           </p>
-          {mode === "rework" && <p className="mt-2 line-clamp-2 text-xs text-state-overdue">{task.rejectionReason || task.reviewComment || "Review feedback is available in the task."}</p>}
+          {mode === "rework" && <p className="mt-2 line-clamp-2 text-xs text-state-overdue">{task.rejectionReason || task.reviewComment || t("engineerDash.feedbackInTask")}</p>}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-semibold">{task.progressPercentage}%</p>
-          <p className="text-xs text-muted-foreground">{task.plannedEndDate || "No due date"}</p>
+          <p className="text-xs text-muted-foreground">{task.plannedEndDate || t("engineerDash.noDueDate")}</p>
         </div>
       </button>
     ))}
@@ -125,6 +125,7 @@ const TaskList = ({
 
 export const EngineerDashboard = () => {
   const { t } = useTranslation();
+  const vocabulary = useVocabulary();
   const workspace = useProjectWorkspace();
   const navigate = useNavigate();
   const [data, setData] = useState<EngineerDashboardData | null>(null);
@@ -152,28 +153,28 @@ export const EngineerDashboard = () => {
   useEffect(() => { load(); }, [load]);
 
   if (isLoading) return <div className="grid animate-pulse gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }, (_, index) => <div key={index} className="h-28 rounded-xl border bg-card" />)}</div>;
-  if (error || !data) return <Card className="mx-auto max-w-xl p-8 text-center"><AlertCircle className="mx-auto mb-3 text-destructive" /><p className="font-medium">{error || "Dashboard unavailable"}</p><Button className="mt-4" onClick={load}><RefreshCw size={15} /> Retry</Button></Card>;
+  if (error || !data) return <Card className="mx-auto max-w-xl p-8 text-center"><AlertCircle className="mx-auto mb-3 text-destructive" /><p className="font-medium">{error || t("engineerDash.unavailable")}</p><Button className="mt-4" onClick={load}><RefreshCw size={15} /> {t("common.retry")}</Button></Card>;
 
   const openTask = (task: EngineerTaskSummary) => navigate(workspace.path(`tasks/${task.id}`));
   const cards = [
-    ["My Total Tasks", data.stats.totalTasks, ClipboardList, "text-state-progress bg-wash-progress"],
-    ["My Tasks Today", data.stats.tasksToday, CalendarClock, "text-state-progress bg-wash-progress"],
-    ["In Progress", data.stats.inProgress, CircleDashed, "text-state-review bg-wash-review"],
-    ["Overdue", data.stats.overdue, Clock3, "text-state-overdue bg-wash-overdue"],
-    ["Under Review", data.stats.underReview, Clock3, "text-state-blocked bg-wash-blocked"],
-    ["Rework Required", data.stats.reworkRequired, RotateCcw, "text-state-review bg-wash-review"],
-    ["Completed", data.stats.completed, CheckCircle2, "text-state-verified bg-wash-verified"],
-    ["Open Issues", data.stats.openIssues, AlertCircle, "text-state-overdue bg-wash-overdue"],
+    [t("engineerDash.stat.total"), data.stats.totalTasks, ClipboardList, "text-state-progress bg-wash-progress"],
+    [t("engineerDash.stat.today"), data.stats.tasksToday, CalendarClock, "text-state-progress bg-wash-progress"],
+    [t("engineerDash.stat.inProgress"), data.stats.inProgress, CircleDashed, "text-state-review bg-wash-review"],
+    [t("engineerDash.stat.overdue"), data.stats.overdue, Clock3, "text-state-overdue bg-wash-overdue"],
+    [t("engineerDash.stat.underReview"), data.stats.underReview, Clock3, "text-state-blocked bg-wash-blocked"],
+    [t("engineerDash.stat.rework"), data.stats.reworkRequired, RotateCcw, "text-state-review bg-wash-review"],
+    [t("engineerDash.stat.completed"), data.stats.completed, CheckCircle2, "text-state-verified bg-wash-verified"],
+    [t("engineerDash.stat.openIssues"), data.stats.openIssues, AlertCircle, "text-state-overdue bg-wash-overdue"],
   ] as const;
 
   return <div className="page-container space-y-6">
     <div className="page-header">
       <div>
-        <p className="page-kicker">Main Contractor · {data.project.specialization?.replaceAll("_", " ") || "Engineer"}</p>
+        {data.project.specialization && <p className="page-kicker">{vocabulary.discipline(data.project.specialization)}</p>}
         <p className="page-kicker">{data.project.name}</p><h1 className="page-title">{t("nav.myTasks")}</h1>
-        <p className="text-sm text-muted-foreground">{data.project.assignmentTitle || "Project Engineer"}{data.project.isSiteEngineer ? " · Site Engineer" : ""}</p>
+        <p className="text-sm text-muted-foreground">{data.project.assignmentTitle || t("engineerDash.projectEngineer")}{data.project.isSiteEngineer ? ` · ${t("engineerDash.siteEngineer")}` : ""}</p>
       </div>
-      <Button variant="outline" onClick={load}><RefreshCw size={15} /> Refresh</Button>
+      <Button variant="outline" onClick={load}><RefreshCw size={15} /> {t("common.refresh")}</Button>
     </div>
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -181,12 +182,12 @@ export const EngineerDashboard = () => {
     </div>
 
     <div className="grid gap-6 xl:grid-cols-2">
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.my_tasks_today")}</h2><TaskList tasks={data.tasksToday} empty="No assigned tasks scheduled for today." onOpen={openTask} /></Card>
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.upcoming_deadlines_7_days")}</h2><TaskList tasks={data.upcomingDeadlines} empty="No deadlines in the next seven days." onOpen={openTask} /></Card>
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold text-state-overdue">{t("engineerDash.overdue_tasks")}</h2><TaskList tasks={data.overdueTasks} empty="No overdue assigned tasks." onOpen={openTask} mode="overdue" /></Card>
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold text-state-review">{t("engineerDash.rework_required")}</h2><TaskList tasks={data.reworkRequired} empty="No work has been returned for correction." onOpen={openTask} mode="rework" /></Card>
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.pending_review")}</h2><TaskList tasks={data.pendingReview} empty="No submitted work is waiting for review." onOpen={openTask} /></Card>
-      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.recent_activity")}</h2><div className="divide-y">{data.recentActivity.map((item) => <div key={item.id} className="px-4 py-3"><p className="text-sm font-medium">{item.action.replaceAll("_", " ")}</p><p className="text-xs text-muted-foreground">{item.actorName} · {formatDateTime(item.timestamp)}</p></div>)}{!data.recentActivity.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t("engineerDash.no_recent_engineer_activity")}</p>}</div></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.my_tasks_today")}</h2><TaskList tasks={data.tasksToday} empty={t("engineerDash.empty.today")} onOpen={openTask} /></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.upcoming_deadlines_7_days")}</h2><TaskList tasks={data.upcomingDeadlines} empty={t("engineerDash.empty.deadlines")} onOpen={openTask} /></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold text-state-overdue">{t("engineerDash.overdue_tasks")}</h2><TaskList tasks={data.overdueTasks} empty={t("engineerDash.empty.overdue")} onOpen={openTask} mode="overdue" /></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold text-state-review">{t("engineerDash.rework_required")}</h2><TaskList tasks={data.reworkRequired} empty={t("engineerDash.empty.rework")} onOpen={openTask} mode="rework" /></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.pending_review")}</h2><TaskList tasks={data.pendingReview} empty={t("engineerDash.empty.review")} onOpen={openTask} /></Card>
+      <Card className="overflow-hidden p-0"><h2 className="border-b px-4 py-3 font-semibold">{t("engineerDash.recent_activity")}</h2><div className="divide-y">{data.recentActivity.map((item) => <div key={item.id} className="px-4 py-3"><p className="text-sm font-medium">{t(`activity.action.${item.action}`, { defaultValue: item.action.replaceAll("_", " ") })}</p><p className="text-xs text-muted-foreground">{item.actorName} · {formatDateTime(item.timestamp)}</p></div>)}{!data.recentActivity.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t("engineerDash.no_recent_engineer_activity")}</p>}</div></Card>
     </div>
 
     <Card className="overflow-hidden p-0"><div className="flex items-center justify-between border-b px-4 py-3"><h2 className="font-semibold">{t("engineerDash.notifications")}</h2><Button size="sm" variant="ghost" onClick={() => navigate(workspace.path("notifications"))}>{t("engineerDash.view_all")}</Button></div><div className="divide-y">{data.notifications.map((item) => <div key={item.id} className={`px-4 py-3 ${item.isRead ? "" : "bg-primary/5"}`}><p className="text-sm font-medium">{item.title}</p><p className="text-xs text-muted-foreground">{item.message} · {formatDateTime(item.createdAt)}</p></div>)}{!data.notifications.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t("engineerDash.no_project_notifications")}</p>}</div></Card>

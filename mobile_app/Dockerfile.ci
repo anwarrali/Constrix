@@ -9,16 +9,12 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 USER root
 
-# Support HTTPS-inspecting proxies without committing machine-specific CAs or
-# exposing their contents through a build argument.
 RUN --mount=type=secret,id=additional_ca,required=false \
     if [ -s /run/secrets/additional_ca ]; then \
       install -m 0644 /run/secrets/additional_ca /usr/local/share/ca-certificates/flutter-ci-additional-ca.crt; \
       update-ca-certificates; \
     fi
 
-# The Cirrus Labs image includes the Android SDK. Accept its licenses before
-# dropping privileges so Android builds remain non-interactive in CI.
 RUN set +o pipefail; yes | flutter doctor --android-licenses >/dev/null
 RUN sdkmanager "ndk;${ANDROID_NDK_VERSION}"
 RUN sdkmanager "build-tools;34.0.0"
@@ -47,8 +43,6 @@ RUN git config --global --add safe.directory '*' \
     && flutter --version \
     && dart --version
 
-# Resolve dependency metadata before copying application sources. This layer is
-# reused while Dart source files change but pubspec files stay unchanged.
 WORKDIR /opt/mobile-dependencies
 COPY --chown=flutterci:flutterci pubspec.yaml pubspec.lock ./
 RUN flutter pub get

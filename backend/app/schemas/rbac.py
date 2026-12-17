@@ -1,5 +1,3 @@
-"""Request and response shapes for configurable roles, disciplines and parties."""
-
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -22,13 +20,8 @@ class RoleOut(CamelModel):
     undeletable: bool
     rank: int
     is_active: bool
-    #: Permission codes the role grants. Present on the detail endpoint.
     permissions: list[str] = Field(default_factory=list)
-    #: How many people hold it, so an administrator can see what a change costs
-    #: before making it.
     member_count: int = 0
-    #: A shared template no office has replaced. Editing it creates the
-    #: office's own copy, which then governs everyone on the role.
     is_template: bool = False
 
 
@@ -68,14 +61,6 @@ class RoleUpdate(CamelModel):
 
 
 class RolePermissionsUpdate(CamelModel):
-    """The complete set of permissions the role should hold.
-
-    A full replacement rather than a patch, because an administrator editing a
-    role is looking at a checklist and expects what they see to be what is
-    saved. A patch API would make an unticked box ambiguous between "leave it"
-    and "remove it".
-    """
-
     permissions: list[str] = Field(default_factory=list, max_length=200)
 
 
@@ -93,8 +78,6 @@ class DisciplineCreate(CamelModel):
     code: str = Field(min_length=2, max_length=60, pattern=r"^[a-z][a-z0-9_]*$")
     name_en: str = Field(min_length=1, max_length=120)
     name_ar: str | None = Field(default=None, max_length=120)
-    #: IFC classification names this discipline covers, so coordination
-    #: findings route to the right people.
     ifc_disciplines: list[str] = Field(default_factory=list, max_length=40)
     rank: int = 100
 
@@ -119,7 +102,6 @@ class ProjectPartyOut(CamelModel):
     contact_phone: str | None = None
     notes: str | None = None
     is_active: bool
-    #: People from this party who have access to the project.
     member_count: int = 0
 
 

@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Renders [child] under a real localized app in [locale].
 Widget _app(Locale locale, Widget child) => MaterialApp(
   locale: locale,
   localizationsDelegates: const [
@@ -22,8 +21,6 @@ Widget _app(Locale locale, Widget child) => MaterialApp(
   home: Scaffold(body: child),
 );
 
-/// Resolves [AppL10n] the way a screen does, so the tests exercise the same
-/// path the app uses rather than instantiating the class directly.
 Future<AppL10n> _l10n(WidgetTester tester, Locale locale) async {
   late AppL10n resolved;
   await tester.pumpWidget(
@@ -81,9 +78,6 @@ void main() {
   });
 
   group('product terminology matches the web', () {
-    // These are the terms the web's own ar/translation.json fixes. Pinning
-    // them here is what stops the two products drifting into two different
-    // Arabic vocabularies for the same workflow.
     const arabic = {
       'under_review': 'قيد المراجعة',
       'rework_required': 'تتطلب إعادة عمل',
@@ -121,7 +115,6 @@ void main() {
       final l10n = await _l10n(tester, const Locale('ar'));
       final line = l10n.communicationForwardedFrom('Sara Al-Rashid');
       expect(line, contains('Sara Al-Rashid'));
-      // The label around the name is Arabic…
       expect(line, contains('مُعاد توجيهها'));
     });
 
@@ -140,7 +133,6 @@ void main() {
         messageParams: const {'name': 'Basement waterproofing'},
       );
       expect(l10n.notificationTitle(item), 'مهمة متأخرة');
-      // The task's own name survives untranslated inside the Arabic body.
       expect(
         l10n.notificationBody(item),
         contains('Basement waterproofing'),
@@ -207,7 +199,6 @@ void main() {
         failure: NetworkFailure.badResponse,
       );
       expect(l10n.describeError(error), l10n.errorGeneric);
-      // The server's English prose is not what the user sees.
       expect(l10n.describeError(error), isNot(contains('internal')));
     });
 
@@ -224,11 +215,6 @@ void main() {
   });
 
   group('dates and numbers follow the locale', () {
-    // Renamed from "in its own digits": that was never what the formatter
-    // did, and the assertion below only passed because the Arabic percent
-    // *sign* (U+066A) differs. The policy is one numbering system —
-    // Western — with the locale's own sign, so the test now says that and
-    // checks the digits too.
     testWidgets('Arabic formats a percentage with the locale sign', (
       tester,
     ) async {
@@ -259,8 +245,6 @@ void main() {
       expect(english, '62%');
       expect(arabic, isNot('62%'));
       expect(arabic, isNotEmpty);
-      // Same rule as dates: no Arabic-Indic digits anywhere, so a card can
-      // never show "٦٢٪" beside "17 أغسطس".
       expect(arabic, isNot(matches(RegExp('[٠-٩]'))));
       expect(arabic, contains('62'));
     });
@@ -280,8 +264,6 @@ void main() {
           ),
         ),
       );
-      // `formatInt` used to return Arabic-Indic digits while every date on
-      // the same screen was already forced to Western ones.
       expect(arabic, isNot(matches(RegExp('[٠-٩]'))));
       expect(arabic, contains('234'));
     });
@@ -289,9 +271,6 @@ void main() {
     testWidgets('Arabic dates use Western digits, matching the web', (
       tester,
     ) async {
-      // intl renders Arabic dates with Arabic-Indic digits but Arabic
-      // numbers with Western ones, which put two numbering systems on one
-      // screen. The formatter pins Western digits; this keeps it pinned.
       late String arabic;
       await tester.pumpWidget(
         _app(
@@ -315,8 +294,6 @@ void main() {
       expect(en.projectsOpenIssues(1), '1 open issue');
       expect(en.projectsOpenIssues(3), '3 open issues');
       final ar = await _l10n(tester, const Locale('ar'));
-      // Arabic has singular, dual and few forms; none of them is the
-      // English-style "{count} + plural noun".
       expect(ar.projectsOpenIssues(1), isNot(contains('1')));
       expect(ar.projectsOpenIssues(2), isNot(ar.projectsOpenIssues(3)));
     });
@@ -358,8 +335,6 @@ void main() {
     testWidgets('a severity is a priority word, not a status word', (
       tester,
     ) async {
-      // The severity chip used to be routed through `statusLabel`, which has
-      // no severity entries, so "critical" fell through untranslated.
       final l10n = await _l10n(tester, const Locale('ar'));
       expect(l10n.priorityLabel('critical'), 'حرجة');
       expect(l10n.statusLabel('critical'), isNot('حرجة'));
@@ -368,7 +343,6 @@ void main() {
     testWidgets('a project status is translated, not humanised', (
       tester,
     ) async {
-      // The progress ring used to print the raw value ("active").
       final l10n = await _l10n(tester, const Locale('ar'));
       expect(l10n.statusLabel('active'), 'قيد التنفيذ');
     });
@@ -394,8 +368,6 @@ void main() {
     testWidgets('a long Arabic label does not overflow a narrow button', (
       tester,
     ) async {
-      // The longest action label in the app, in the language that renders it
-      // longest, inside a phone-width button.
       await tester.pumpWidget(
         _app(
           const Locale('ar'),

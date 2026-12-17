@@ -15,38 +15,6 @@ import { AuthLayout } from "../../layouts/AuthLayout";
 import { NotFoundPage } from "../../pages/NotFound/NotFoundPage";
 import { WebPushBridge } from "./WebPushBridge";
 
-/*
- * ## One workspace, one URL
- *
- * A project used to be reachable at four addresses -
- * `/project-manager/projects/:id/...`, `/engineer/projects/:id/...`,
- * `/consultant-engineer/projects/:id/...` and `/projects/:id/...` - chosen by
- * the signed-in person's role. They rendered *the same components*: TasksPage
- * at all four, DocumentsPage at all four. What differed was the guard on each
- * copy, and those differed from each other by accident rather than by design -
- * which is how an office's own internal engineer ended up holding
- * `document.upload` with no documents page anywhere to upload from.
- *
- * There is one address now, `/projects/:projectId/...`, and what somebody may
- * do inside it is decided by permission - the same permission the endpoint
- * behind the page checks. Roles are configured by the office, so a URL keyed
- * on a role name could not have survived the redesign in any case: no route
- * table can anticipate "Resident Engineer".
- *
- * The retired prefixes stay registered, as redirects. They are in push
- * notifications already delivered, in bookmarks and in history, and a 404 on
- * one of them is a regression no matter how much tidier the table looks.
- *
- * Every route destination below is lazy: each `import()` becomes its own
- * chunk, fetched only when a person actually navigates there, instead of one
- * ~1.9MB bundle up front. Layouts, guards and NotFoundPage stay eager — they
- * are needed on (almost) every load, or in NotFoundPage's case are tiny
- * enough that splitting them out would not be worth a second request.
- * DashboardLayout/PublicLayout/AuthLayout each wrap their own `<Outlet/>` in
- * a `<Suspense>`, so the chrome around a lazy page never disappears while its
- * chunk loads.
- */
-
 const LandingPage = lazy(() => import("../../pages/landing/LandingPage").then((m) => ({ default: m.LandingPage })));
 const LoginPage = lazy(() => import("../../pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })));
 const ForgotPasswordPage = lazy(() => import("../../pages/auth/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })));
@@ -73,6 +41,7 @@ const NotificationsPage = lazy(() => import("../../features/notifications/pages/
 const NotificationRedirectPage = lazy(() => import("../../features/notifications/pages/NotificationRedirectPage").then((m) => ({ default: m.NotificationRedirectPage })));
 const UsersPage = lazy(() => import("../../features/users/pages/UserPage").then((m) => ({ default: m.UsersPage })));
 const ProfilePage = lazy(() => import("../../features/users/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const CostClaimsPage = lazy(() => import("../../features/costs/pages/CostClaimsPage").then((m) => ({ default: m.CostClaimsPage })));
 const IssuesPage = lazy(() => import("../../features/issues/pages/IssuesPage").then((m) => ({ default: m.IssuesPage })));
 const DesignChangesPage = lazy(() => import("../../features/design-changes/pages/DesignChangesPage").then((m) => ({ default: m.DesignChangesPage })));
 const SiteReportsPage = lazy(() => import("../../features/site-reports/pages/SiteReportsPage").then((m) => ({ default: m.SiteReportsPage })));
@@ -92,8 +61,6 @@ const McpClientsPage = lazy(() => import("../../features/settings/pages/McpClien
 export const Router = () => {
   return (
     <BrowserRouter>
-      {/* Inside BrowserRouter because it navigates on a notification click.
-          Renders nothing. */}
       <WebPushBridge />
       <Routes>
         <Route element={<PublicLayout />}>
@@ -108,14 +75,8 @@ export const Router = () => {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<DashboardLayout />}>
-            {/* Where a sign-in lands. Picks a home by permission. */}
             <Route path={ROUTES.DASHBOARD} element={<DashboardSelectorPage />} />
 
-            {/* ── The client portal ──
-                `client_portal.view` is the capability `get_owner_dashboard`
-                used to spell as `role in {OWNER, ADMIN}`. Deliberately not
-                office-only: the client is an external party, and this is the
-                one view that exists for them. */}
             <Route element={<WorkScopeGuard />}>
               <Route element={<PermissionGuard permissions={["client_portal.view"]} />}>
                 <Route path={ROUTES.OWNER_DASHBOARD} element={<OwnerDashboard />} />
@@ -123,10 +84,6 @@ export const Router = () => {
               </Route>
             </Route>
 
-            {/* ── Office administration ──
-                `platform.manage_users` is what "runs the platform for this
-                office" actually names, and it is admin-locked, so an office
-                cannot configure itself out of reaching these pages. */}
             <Route element={<PermissionGuard permissions={["platform.manage_users"]} />}>
               <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboard />} />
               <Route path={ROUTES.USERS}           element={<UsersPage />} />
@@ -145,23 +102,9 @@ export const Router = () => {
               <Route path={ROUTES.ADMIN_PROJECT_TEAM.replace("/team", "/parties")} element={<ProjectPartiesPage />} />
             </Route>
 
-            {/* ── Notification landing ──
-                Deliberately ungated. A push notification can only carry an id,
-                so this is where a tap lands before the app resolves it to the
-                real page, and anybody can receive one. The server has already
-                scoped the notification to the caller, so this exposes nothing
-                a guard here would protect. */}
             <Route path={ROUTES.NOTIFICATION_DETAIL} element={<NotificationRedirectPage />} />
 
-            {/* ── The shared project workspace ──
-                One URL space. Each module names the permission its own API
-                checks, so an office that takes IFC away from a role stops
-                seeing the tab as well as the data. */}
             <Route path={ROUTES.PROJECTS} element={<ProjectsPage />} />
-            {/* The overview is project-wide metrics, which its endpoint gives
-                only to `task.view_all`. Guarded on `task.view` it admitted
-                engineers to a page that could only refuse them; they are sent
-                to their own work instead (QA 2026-10-22). */}
             <Route element={<PermissionGuard permissions={["task.view_all"]} />}>
               <Route path={ROUTES.PROJECT_DETAIL}    element={<ProjectDetailPage />} />
               <Route path={ROUTES.PROJECT_DASHBOARD} element={<ProjectDetailPage />} />
@@ -180,10 +123,6 @@ export const Router = () => {
               <Route path={ROUTES.PROJECT_VOICE_ASSISTANT} element={<VoiceAssistantPage />} />
             </Route>
 
-            {/* The four module-view codes. They name the navigation decision
-                the per-role URL table used to make; the endpoints behind them
-                have never gated on role, so what each page *shows* is
-                unchanged and still scoped per row. */}
             <Route element={<PermissionGuard permissions={["document.view"]} />}>
               <Route path={ROUTES.PROJECT_DOCUMENTS} element={<DocumentsPage />} />
             </Route>
@@ -196,6 +135,9 @@ export const Router = () => {
             <Route element={<PermissionGuard permissions={["design_change.view"]} />}>
               <Route path={ROUTES.PROJECT_DESIGN_CHANGES} element={<DesignChangesPage />} />
             </Route>
+            <Route element={<PermissionGuard permissions={["cost_validation.review"]} />}>
+              <Route path={ROUTES.PROJECT_COSTS} element={<CostClaimsPage />} />
+            </Route>
 
             <Route element={<PermissionGuard permissions={["schedule.view"]} />}>
               <Route path={ROUTES.PROJECT_SCHEDULE}   element={<ProjectSchedulePage />} />
@@ -207,18 +149,10 @@ export const Router = () => {
             <Route element={<PermissionGuard permissions={["ai.view_insights"]} />}>
               <Route path={ROUTES.PROJECT_AI_INTELLIGENCE} element={<AIIntelligencePage />} />
             </Route>
-            {/* The agents page is granted explicitly — `agents.view`, held by
-                the Office Administrator and handed out by them per role or per
-                person. It used to be open to anyone with `task.view`. Each
-                agent's own permission still gates its run button, and every
-                agents endpoint checks `agents.view` itself. */}
             <Route element={<PermissionGuard permissions={["agents.view"]} />}>
               <Route path={ROUTES.PROJECT_AGENTS} element={<AgentsPage />} />
             </Route>
 
-            {/* The review queue. `task.review` is office-only, so an external
-                participant can never reach it however their role is
-                configured. */}
             <Route element={<PermissionGuard permissions={["task.review"]} />}>
               <Route path={ROUTES.PROJECT_REVIEW_QUEUE}   element={<ConsultantDashboard />} />
               <Route path={ROUTES.PROJECT_REVIEWS}        element={<ConsultantReviewsPage />} />
@@ -235,10 +169,6 @@ export const Router = () => {
               <Route path={ROUTES.PROJECT_PARTIES} element={<ProjectPartiesPage />} />
             </Route>
 
-            {/* ── Retired per-role prefixes ──
-                Registered so every link that has already been sent keeps
-                working. Each redirects into the shared workspace above,
-                preserving module, query string and hash. */}
             {LEGACY_PROJECT_PREFIXES.map((prefix) => (
               <Route key={prefix} path={`${prefix}/*`} element={<LegacyProjectPrefixRedirect />} />
             ))}
@@ -246,14 +176,6 @@ export const Router = () => {
               <Route key={`${prefix}-root`} path={prefix} element={<LegacyProjectPrefixRedirect />} />
             ))}
 
-            {/* ── Portfolio ──
-                The same components as the workspace above, without a project
-                selected: each renders a picker and then scopes to the choice.
-                They therefore carry the same permission as their in-project
-                twin, which is what stops the two disagreeing about who may
-                open a page. Each gathers project work, so somebody who
-                works in no project gets the reason instead of an empty page
-                (`WorkScopeGuard`). */}
             <Route element={<WorkScopeGuard />}>
             <Route element={<PermissionGuard permissions={["task.view"]} />}>
               <Route path={ROUTES.TASKS}       element={<TasksPage />} />
@@ -287,18 +209,8 @@ export const Router = () => {
               <Route path={ROUTES.TEAM.replace("/team", "/parties")} element={<ProjectPartiesPage />} />
             </Route>
 
-            {/* Everybody signed in: their own notifications, their own
-                messages, their own outstanding actions. None of this is
-                project-scoped, and each endpoint returns only the caller's own
-                rows. */}
             <Route path={ROUTES.NOTIFICATIONS}   element={<NotificationsPage />} />
             <Route path={ROUTES.SETTINGS}        element={<ProfilePage />} />
-            {/* Deliberately ungated. An MCP client token is one of "their own
-                tokens" in the same sense as a device registration: it carries
-                its holder's authority and no more, the endpoints return only
-                the caller's own rows, and the page explains itself when the
-                surface is switched off. A permission here would decide, in the
-                client, a question the server already answers. */}
             <Route path={ROUTES.MCP_CLIENTS}     element={<McpClientsPage />} />
             <Route path={ROUTES.CHANGE_PASSWORD} element={<ProfilePage />} />
           </Route>

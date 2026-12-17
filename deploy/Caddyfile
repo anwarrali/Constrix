@@ -1,0 +1,9 @@
+{$API_HOST} {
+	encode zstd gzip
+
+	request_body {
+		max_size 100MB
+	}
+
+	reverse_proxy backend:8000
+}

@@ -10,8 +10,6 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.models.enums import VoiceProcessingStatus
 
 class VoiceRecording(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-
-
     __tablename__ = "voice_recordings"
 
     project_id: Mapped[uuid.UUID] = mapped_column(
