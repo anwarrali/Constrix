@@ -8,6 +8,42 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-constrix}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/production.env}
       POSTGRES_DB: ${POSTGRES_DB:-constrix}
+    # Defaults suit a 12 GB / 2-core VM shared with the backend and worker.
+    # On a different machine, override the PG_* values in deploy/production.env.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-2GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-6GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-1GB}
+      - -c
+      - autovacuum_work_mem=${PG_AUTOVACUUM_WORK_MEM:-256MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - min_wal_size=512MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - max_worker_processes=${PG_MAX_WORKER_PROCESSES:-4}
+      - -c
+      - max_parallel_workers=${PG_MAX_PARALLEL_WORKERS:-2}
+      - -c
+      - max_parallel_workers_per_gather=1
+      - -c
+      - max_parallel_maintenance_workers=2
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -17,7 +53,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    shm_size: 256mb
+    # Parallel HNSW index builds keep the graph in shared memory, so this has
+    # to be larger than maintenance_work_mem.
+    shm_size: 2gb
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   backend:
     build:
@@ -56,11 +99,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
-    logging: &logging
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
+    logging: *logging
 
   worker:
     build:

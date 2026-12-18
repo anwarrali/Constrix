@@ -2,6 +2,15 @@ import { defineConfig } from "vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 
+// Cloudflare Pages sets CF_PAGES=1 during its build. Without VITE_API_BASE_URL the
+// app would call /api/v1 on pages.dev and get index.html back, so stop the build.
+if (process.env.CF_PAGES && !process.env.VITE_API_BASE_URL) {
+  throw new Error(
+    "VITE_API_BASE_URL is not set. Add it in Cloudflare Pages > Settings > " +
+      "Variables and Secrets, e.g. https://api.example.com/api/v1",
+  );
+}
+
 export default defineConfig({
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
   css: {
