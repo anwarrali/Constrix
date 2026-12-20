@@ -47,8 +47,17 @@ def effective_permissions(
         granted |= {item.code for item in CATALOGUE if item.admin_locked}
 
     if rbac.is_external_participant(db, user, project_id):
+        keeps_review = "task.review" in granted and rbac.is_named_external_reviewer(db, user, project_id)
         granted -= rbac.NON_PROJECT_SCOPED
         granted -= rbac.NEVER_EXTERNAL
+        if rbac.holds_external_reviewer_role(db, user):
+            # A project role (an old consultant role, say) never widens what an
+            # outside reviewer may do beyond their External Reviewer role.
+            granted &= rbac.role_permission_codes(db, user.org_role_id) - {"task.review"}
+        if keeps_review:
+            # The one office authority an outsider may hold: reviewing the work
+            # this project named them to review.
+            granted.add("task.review")
     if project_id is not None:
         work = user_has_project_access(db, user, project_id)
         record = work or user_can_see_project_record(db, user, project_id)

@@ -74,7 +74,7 @@ class PromptContractTests(TestCase):
         self.assertIn("resolves recipients itself", rendered)
 
     def test_prompt_version_was_bumped_with_the_contract(self):
-        self.assertEqual(PROMPT_VERSION, "construction_voice_assistant_v10")
+        self.assertEqual(PROMPT_VERSION, "construction_voice_assistant_v11")
 
     def test_rendering_is_stable(self):
         self.assertEqual(render_prompt_contract(), render_prompt_contract())

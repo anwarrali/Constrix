@@ -120,7 +120,6 @@ services:
     container_name: construction_frontend
     ports:
       - "5173:80"
-      - "50073:80"
     depends_on:
       backend:
         condition: service_healthy

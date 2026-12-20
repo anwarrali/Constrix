@@ -198,7 +198,7 @@ export const TaskForm = ({ isOpen, onClose, onSubmit, task, projectId }: TaskFor
         <Select label={t("taskForm.status")} options={((task ? EDIT_STATUSES : CREATE_STATUSES) as Array<{ value: string; label: string; disabled?: boolean }>).map((option) => ({ ...option, label: option.disabled ? t("taskForm.statusViaReview", { status: vocabulary.taskStatus(option.label) }) : vocabulary.taskStatus(option.label) }))} value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)} />
         <Select label={t("taskForm.priority")} options={PRIORITIES.map((option) => ({ ...option, label: vocabulary.priority(option.label) }))} value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} />
         <Select label={t("taskForm.discipline")} value={discipline} onChange={(event) => setDiscipline(event.target.value)} options={disciplineOptions} />
-        <Select label={t("taskForm.milestone")} value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} options={[{ value: "", label: t("taskForm.noMilestone") }, ...milestones.map((milestone) => ({ value: milestone.id, label: `${milestone.milestoneCode} — ${milestone.name}` }))]} />
+        <Select label={t("taskForm.milestone")} value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} options={[{ value: "", label: t("taskForm.noMilestone") }, ...[...milestones].sort((a, b) => (a.milestoneCode || "").localeCompare(b.milestoneCode || "", undefined, { numeric: true })).map((milestone) => ({ value: milestone.id, label: `${milestone.milestoneCode} — ${milestone.name}` }))]} />
       </div>
 
       <div className="rounded-lg border p-4">

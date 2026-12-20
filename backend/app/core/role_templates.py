@@ -76,10 +76,20 @@ ENGINEERING: frozenset[str] = frozenset({
     "message.send_client",
 })
 
+# The client follows progress, milestones, site reports and photos. Engineering
+# records (issues, design changes, documents, the model, AI findings) stay with
+# the office; tasks and the detailed schedule are also hidden in the client view.
 CLIENT: frozenset[str] = frozenset({
     "task.view", "task.view_all", "schedule.view", "owner_request.create",
-    "ifc.view", "ai.view_insights", "document.view", "site_report.view",
-    "issue.view", "design_change.view", "client_portal.view",
+    "site_report.view", "client_portal.view",
+})
+
+# An outside consultant reads the work they are asked to look at and discusses
+# it. Internal records (issues, AI findings, costs) and site work stay internal.
+EXTERNAL_REVIEWER: frozenset[str] = frozenset({
+    "task.view", "task.review", "task.comment", "schedule.view", "document.view",
+    "ifc.view", "ifc.download", "ifc.compare", "site_report.view",
+    "design_change.view", "message.send",
 })
 
 LEGACY_CONSULTANT_GRANTS: frozenset[str] = frozenset({
@@ -138,7 +148,7 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        description="Technical authority across projects, without account administration."),
 
     _t("project_manager", "Project Manager", "مدير المشروع", SCOPE_BOTH, True,
-       PROJECT_LEADERSHIP, extra=("agents.view",), rank=40,
+       PROJECT_LEADERSHIP, extra=("agents.view", "cost_validation.submit"), rank=40,
        description="Runs a project: team, schedule, tasks and reviews."),
 
     _t("senior_engineer", "Senior Engineer", "مهندس أول", SCOPE_BOTH, True,
@@ -148,7 +158,7 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        ENGINEERING, rank=60,
        description="Design, coordination and technical work."),
     _t("site_engineer", "Site Engineer", "مهندس موقع", SCOPE_PROJECT, True,
-       ENGINEERING, extra=("field_evidence.submit", "site_report.submit"), rank=70,
+       ENGINEERING, extra=("field_evidence.submit", "site_report.submit", "cost_validation.submit"), rank=70,
        description="Supervises work on site: reports, evidence and observations."),
     _t("bim_engineer", "BIM Engineer", "مهندس نمذجة", SCOPE_BOTH, True,
        ENGINEERING, extra=("ifc.upload", "ifc.manage_version"), rank=80,
@@ -173,13 +183,13 @@ TEMPLATES: tuple[RoleTemplate, ...] = (
        SCOPE_PROJECT, False, CLIENT, rank=200,
        description="The client's contact on this project."),
     _t("contractor_representative", "Main Contractor", "المقاول الرئيسي",
-       SCOPE_PROJECT, False, ENGINEERING, rank=210,
+       SCOPE_PROJECT, False, ENGINEERING, extra=("cost_validation.submit",), rank=210,
        description="The main contractor's engineer on this project."),
     _t("subcontractor_representative", "Subcontractor", "مقاول من الباطن",
        SCOPE_PROJECT, False, ENGINEERING, rank=220,
        description="A subcontractor's engineer on this project."),
     _t("external_reviewer", "External Reviewer", "مراجع خارجي",
-       SCOPE_PROJECT, False, ENGINEERING, rank=230,
+       SCOPE_PROJECT, False, EXTERNAL_REVIEWER, rank=230,
        description="An outside consultant reviewing work on this project."),
 
     _t("archived_field_staff", "Field Staff (archived)", "عامل ميداني (مؤرشف)",

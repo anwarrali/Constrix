@@ -105,6 +105,7 @@ PROJECT_LEVEL_TOPICS = {
     VoiceQueryTopic.PROJECT_PROGRESS,
     VoiceQueryTopic.OPEN_ISSUES,
     VoiceQueryTopic.REPORT_READINESS,
+    VoiceQueryTopic.PROJECT_BUDGET,
 }
 
 SITE_REPORT_TOPICS = {
@@ -602,6 +603,9 @@ def _answer_project_question(
             },
         )
 
+    if topic == VoiceQueryTopic.PROJECT_BUDGET:
+        return _answer_budget(db, project_id=project_id, user=user)
+
     if topic == VoiceQueryTopic.PROJECT_PROGRESS:
         project = db.get(Project, project_id)
         done = len([task for task in tasks if task.status == TaskStatus.DONE])
@@ -842,5 +846,65 @@ def _answer_reasoning(
         topic=topic.value,
         text_en="There is no open work left on this project.",
         text_ar="لا يوجد عمل مفتوح متبقٍ في هذا المشروع.",
+        data=data,
+    )
+
+
+def _answer_budget(db: Session, *, project_id, user: User) -> VoiceAnswer:
+    from sqlalchemy import func
+
+    from app.models.cost_validation import CostValidation
+    from app.models.enums import CostValidationStatus
+    from app.services.authorization import has_permission
+
+    topic = VoiceQueryTopic.PROJECT_BUDGET.value
+    if not has_permission(db, user, "cost_validation.review", project_id):
+        return VoiceAnswer(
+            topic=topic,
+            text_en="Budget figures for this project are not visible to your account.",
+            text_ar="أرقام ميزانية هذا المشروع مش ظاهرة لحسابك.",
+            data={},
+        )
+    project = db.get(Project, project_id)
+    total = float(project.budget_total) if project and project.budget_total is not None else None
+    spent = float(project.budget_spent or 0) if project else 0.0
+    pending_count, pending_sum = db.query(
+        func.count(CostValidation.id), func.coalesce(func.sum(CostValidation.requested_cost), 0),
+    ).filter(
+        CostValidation.project_id == project_id,
+        CostValidation.status == CostValidationStatus.PENDING,
+    ).one()
+    pending_sum = float(pending_sum or 0)
+    data = {
+        "budgetTotal": total, "budgetSpent": spent,
+        "remaining": round(total - spent, 2) if total is not None else None,
+        "pendingClaims": int(pending_count), "pendingAmount": pending_sum,
+    }
+    pending_en = (
+        f" {pending_count} claim(s) worth {pending_sum:,.0f} are still waiting for certification."
+        if pending_count else ""
+    )
+    pending_ar = (
+        f" وفي {pending_count} مطالبة بقيمة {pending_sum:,.0f} لسا بانتظار الاعتماد."
+        if pending_count else ""
+    )
+    if total is None:
+        return VoiceAnswer(
+            topic=topic,
+            text_en=f"No total budget is set for this project. Certified spending so far is {spent:,.0f}.{pending_en}",
+            text_ar=f"ما في ميزانية كلية محددة للمشروع. المصروف المعتمد لحد هلأ {spent:,.0f}.{pending_ar}",
+            data=data,
+        )
+    used = (spent / total * 100) if total else 0
+    return VoiceAnswer(
+        topic=topic,
+        text_en=(
+            f"Certified spending is {spent:,.0f} of a {total:,.0f} budget ({used:.0f}%), "
+            f"leaving {total - spent:,.0f}.{pending_en}"
+        ),
+        text_ar=(
+            f"المصروف المعتمد {spent:,.0f} من ميزانية {total:,.0f} ({used:.0f}%)، "
+            f"والمتبقي {total - spent:,.0f}.{pending_ar}"
+        ),
         data=data,
     )

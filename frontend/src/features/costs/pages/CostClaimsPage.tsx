@@ -12,6 +12,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { Modal, ModalActions } from "../../../components/ui/Modal";
 import api from "../../../services/api";
 import { useRole } from "../../../hooks/useRole";
+import { useAuth } from "../../../hooks/useAuth";
 import { useProjectWorkspace } from "../../projects/context/ProjectWorkspaceContext";
 import { formatCurrency } from "../../../utils/helpers";
 import { formatDate } from "../../../utils/date";
@@ -31,8 +32,10 @@ export const CostClaimsPage = () => {
   const workspace = useProjectWorkspace();
   const projectId = workspace.projectId;
   const { hasCapability } = useRole();
-  const canSubmit = hasCapability("project.edit");
+  const canSubmit = hasCapability("cost_validation.submit") || hasCapability("project.edit");
   const canReview = hasCapability("cost_validation.review");
+  const certifiedOnly = !canReview && !canSubmit && hasCapability("client_portal.view");
+  const { user } = useAuth();
   const locale = i18n.language?.startsWith("ar") ? "ar" : "en";
   const money = (value?: number | null) => (value == null ? "—" : formatCurrency(Number(value), locale));
 
@@ -137,7 +140,7 @@ export const CostClaimsPage = () => {
       <PageHeader
         context={workspace.project?.name}
         title={t("nav.costClaims")}
-        description={t("costs.description")}
+        description={t(certifiedOnly ? "costs.clientDescription" : "costs.description")}
         actions={canSubmit && <Button leftIcon={<Plus size={15} />} onClick={() => setFormOpen(true)}>{t("costs.newClaim")}</Button>}
       />
 
@@ -145,7 +148,7 @@ export const CostClaimsPage = () => {
         <div className="metric bg-card px-4 py-3"><p className="metric-label">{t("costs.budget")}</p><p className="metric-value">{money(totals.budget)}</p></div>
         <div className="metric bg-card px-4 py-3"><p className="metric-label">{t("costs.certifiedSpent")}</p><p className="metric-value">{money(totals.spent)}</p></div>
         <div className="metric bg-card px-4 py-3"><p className="metric-label">{t("costs.remaining")}</p><p className={`metric-value ${totals.remaining < 0 ? "text-state-overdue" : ""}`}>{money(totals.remaining)}</p></div>
-        <div className="metric bg-card px-4 py-3"><p className="metric-label">{t("costs.awaitingReview")}</p><p className="metric-value">{totals.pendingCount}</p><p className="text-xs text-muted-foreground">{money(totals.pendingAmount)}</p></div>
+        {!certifiedOnly && <div className="metric bg-card px-4 py-3"><p className="metric-label">{t("costs.awaitingReview")}</p><p className="metric-value">{totals.pendingCount}</p><p className="text-xs text-muted-foreground">{money(totals.pendingAmount)}</p></div>}
       </div>
 
       {loading ? <Loader /> : !claims.length ? (
@@ -185,7 +188,7 @@ export const CostClaimsPage = () => {
                   <td className="px-3 py-2">{claim.riskLevel ? <Badge variant={RISK_VARIANT[claim.riskLevel]}>{t(`costs.riskLevel.${claim.riskLevel}`)}</Badge> : "—"}</td>
                   <td className="px-3 py-2"><Badge variant={STATUS_VARIANT[claim.status]}>{t(`costs.statusLabel.${claim.status}`)}</Badge></td>
                   <td className="px-3 py-2 text-end">
-                    {canReview && <Button size="sm" variant="outline" onClick={() => openReview(claim)}>
+                    {canReview && claim.requestedById !== user?.id && <Button size="sm" variant="outline" onClick={() => openReview(claim)}>
                       {claim.status === "pending" || claim.status === "needs_review" ? t("costs.review") : t("costs.reReview")}
                     </Button>}
                   </td>

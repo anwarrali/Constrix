@@ -57,10 +57,16 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     if rate_limit_service.count_recent(
         db, scope=LOGIN_SCOPE, key=email, window_seconds=window, now=now
     ) >= settings.LOGIN_MAX_ATTEMPTS:
+        wait = rate_limit_service.seconds_until_slot_frees(
+            db, scope=LOGIN_SCOPE, key=email, window_seconds=window,
+            limit=settings.LOGIN_MAX_ATTEMPTS, now=now,
+        )
         db.commit()
+        minutes = max(1, int(-(-wait // 60)))
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed sign-in attempts. Try again later.",
+            detail=f"Too many failed sign-in attempts. Try again in {minutes} minutes.",
+            headers={"Retry-After": str(max(1, int(wait)))},
         )
 
     user = db.query(User).filter(User.email == email).first()

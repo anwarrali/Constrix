@@ -8,9 +8,10 @@ interface ClarificationAnswerProps {
   clarification: VoiceClarification;
   onAnswer: (answer: string) => Promise<void> | void;
   disabled?: boolean;
+  showQuestion?: boolean;
 }
 
-export const ClarificationAnswer = ({ clarification, onAnswer, disabled }: ClarificationAnswerProps) => {
+export const ClarificationAnswer = ({ clarification, onAnswer, disabled, showQuestion = true }: ClarificationAnswerProps) => {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export const ClarificationAnswer = ({ clarification, onAnswer, disabled }: Clari
 
   return (
     <div className="mt-3 space-y-2" data-testid="clarification-answer">
-      <p className="text-sm font-medium">{question}</p>
+      {showQuestion ? <p className="text-sm font-medium">{question}</p> : null}
       {clarification.options.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {clarification.options.map((option) => (

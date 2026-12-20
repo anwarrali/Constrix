@@ -5,7 +5,11 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.cost_validations import get_cost_validation_by_id
+from app.api.cost_validations import (
+    get_cost_validation_by_id,
+    get_cost_validations_by_project,
+    list_cost_validations,
+)
 from app.db.database import SessionLocal
 from app.models.cost_validation import CostValidation
 from app.models.enums import CostValidationStatus, ProjectStatus, UserStatus
@@ -118,9 +122,33 @@ def test_office_leadership_can_read_any_claim(db, world):
     assert result.id == world["claim"].id
 
 
-def test_the_project_owner_can_read_a_claim_on_their_project(db, world):
-    result = get_cost_validation_by_id(world["claim"].id, db=db, current_user=world["owner"])
-    assert result.id == world["claim"].id
+def test_the_client_sees_certified_claims_only(db, world):
+    # The client pays what the consultant certifies; claims under review stay internal.
+    with pytest.raises(HTTPException) as error:
+        get_cost_validation_by_id(world["claim"].id, db=db, current_user=world["owner"])
+    assert error.value.status_code == 403
+    assert get_cost_validations_by_project(world["project"].id, db=db, current_user=world["owner"]) == []
+    assert list_cost_validations(project_id=world["project"].id, status=None, db=db, current_user=world["owner"]) == []
+
+    world["claim"].status = CostValidationStatus.APPROVED
+    world["claim"].certified_amount = 4800
+    db.flush()
+    assert get_cost_validation_by_id(world["claim"].id, db=db, current_user=world["owner"]).id == world["claim"].id
+    assert [c.id for c in get_cost_validations_by_project(world["project"].id, db=db, current_user=world["owner"])] == [world["claim"].id]
+
+
+def test_nobody_reviews_a_claim_they_submitted(db, world):
+    from app.api.cost_validations import review_cost_validation
+    from app.schemas.cost_validation import CostValidationReview
+
+    with pytest.raises(HTTPException) as error:
+        review_cost_validation(
+            world["claim"].id,
+            CostValidationReview(status=CostValidationStatus.APPROVED, certified_amount=5000),
+            db=db, current_user=world["manager"],
+        )
+    assert error.value.status_code == 403
+    assert "you submitted" in error.value.detail
 
 
 def test_an_unrelated_user_cannot_read_another_projects_claim_by_guessing_its_id(db, world):

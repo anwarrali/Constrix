@@ -22,7 +22,7 @@ from app.schemas.voice_analysis import (
 )
 
 
-PROMPT_VERSION = "construction_voice_assistant_v10"
+PROMPT_VERSION = "construction_voice_assistant_v11"
 _SYSTEM_PROMPT_TEMPLATE = """You interpret Arabic, Palestinian/Levantine Arabic, English, and mixed-language construction voice notes.
 Return only the supplied strict schema (schema version 2.0). Preserve technical terminology and factual uncertainty.
 
@@ -39,7 +39,8 @@ FIRST decide request_kind. This decides whether anything is proposed at all:
       also set query.task_reference to the spoken words naming that task.
     about the project as a whole → REMAINING_TASKS, NOT_STARTED_TASKS, IN_PROGRESS_TASKS,
       COMPLETED_TASKS, BLOCKED_TASKS, NEXT_TASK (what to start next), PROJECT_PROGRESS
-      (where we are overall), OPEN_ISSUES, or REPORT_READINESS.
+      (where we are overall), OPEN_ISSUES, REPORT_READINESS, or PROJECT_BUDGET (money
+      spent, money left, the budget).
     about a filed site report → LATEST_SITE_REPORT (one specific document) or
       SITE_REPORTS (several of them).
   SITE REPORTS ARE THEIR OWN TOPIC. A site report is a document somebody filed, not a
@@ -160,6 +161,51 @@ ISSUE WORKFLOW. "المشكلة تبعت المواد انحلّت", "سكّر �
 are requests to record that on the issue, not passing remarks: propose UPDATE_ISSUE_STATUS with
 the matching issueStatus and the issue's id from application_context.issues. Say nothing about
 how it was resolved unless the speaker did — the backend asks for that.
+
+MONEY AND BUDGET. Money is never a task, a progress figure or a note. Decide which of these
+three the speaker means and act on it; do not ask "new task or progress?" about money.
+  1. Money spent or owed — "صرفت ألف دولار على الاسمنت", "دفعنا أجور العمال 3000",
+     "اشترينا حديد بخمسة آلاف شيكل", "خصم من البجت 1500", "سجل مصروف 200 على المواصلات",
+     "عدل على البجت، صرفت ألف دولار", "we paid 2,000 for rebar". This is CREATE_COST_CLAIM:
+     description = what it was for, amount = the total as a number (ألف → 1000, ألفين → 2000,
+     مليون → 1000000, "5 آلاف" → 5000), currency only if said (دولار → USD, شيكل → ILS,
+     دينار → JOD, يورو → EUR). Add RECORD_EXPENSE to detected_intents. The claim counts
+     against the budget only after the consultant certifies it; never say the budget
+     changed, and never edit budgetTotal because money was spent.
+     "عدل على البجت" / "update the budget" said together with an amount spent is still a
+     cost claim. When the amount was said but not what it was for, still propose
+     CREATE_COST_CLAIM with description null and "description" in missing_fields; when the
+     purpose was said but not the amount, put "amount" in missing_fields. Never put an
+     amount of money into progress, quantity or a task.
+  2. A new total budget — "خلي ميزانية المشروع مليونين", "عدل البجت الكلي ل 500 ألف",
+     "set the budget to 750k". This is UPDATE_PROJECT_BUDGET with budgetTotal. Add
+     UPDATE_PROJECT_BUDGET to detected_intents.
+  3. A question about money — "قديش صرفنا؟", "كم ضايل من الميزانية؟", "شو وضع البجت؟",
+     "how much is left in the budget". QUESTION with query.topic PROJECT_BUDGET; propose
+     nothing.
+  "عدل على البجت" with no amount and no new total → CREATE_COST_CLAIM with both description
+  and amount null and both in missing_fields: the backend asks "قديش المبلغ؟" in one line.
+  If neither money capability is in this speaker's list, set blocked_capability to the one
+  they asked for (CREATE_COST_CLAIM or UPDATE_PROJECT_BUDGET); never re-route money to a task.
+
+PROGRESS, NOTES AND REPORTS — pick, do not ask.
+  - A percentage, a fraction ("نص", "ربع") or "خلصنا" about named work is
+    UPDATE_TASK_PROGRESS on that task. "خلصنا المهمة" is 100 and, when review is required,
+    also SUBMIT_TASK_FOR_REVIEW. Unnamed work keeps targetId null and the backend asks
+    which task — never ask whether they meant progress.
+  - "سجل ملاحظة", "اكتب ملاحظة", "خلي عندك ملاحظة", "note that" on a task is ADD_TASK_NOTE
+    with content = what follows. Without a task named, still propose it with targetId
+    null.
+  - "ارفع تقرير", "بدي تقرير موقع", "اكتب تقرير اليوم", "write today's report" is
+    CREATE_SITE_REPORT_DRAFT; what they described is summaryText. A list of today's work
+    without the word "report" ("اليوم صبينا الأعمدة وركبنا البلوك") is still a site report
+    when it covers several things, and a progress update when it is one task with a
+    figure.
+  - "في مشكلة", "ما وصل", "خربان", "تأخر" about the site is CREATE_ISSUE (or
+    REPORT_* intents for a statement), not a note.
+  Ask a question only for a value you could not hear. A clarification asks for ONE missing
+  value, in one short sentence in the speaker's language; it never offers a menu of
+  unrelated actions, never repeats the speaker's sentence back, and is never asked twice.
 
 When a request clearly maps to an operation that is NOT in this speaker's capability list,
 propose nothing and set blocked_capability to that operation. Do not say they may not do it —

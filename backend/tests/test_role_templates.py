@@ -61,6 +61,7 @@ EXPECTED: dict[str, frozenset[str]] = {
     }),
     "project_manager": frozenset({
         "agents.view",
+        "cost_validation.submit",
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
         "cost_validation.review", "design_change.propose", "design_change.view",
         "document.share_external", "document.upload", "document.view",
@@ -100,7 +101,7 @@ EXPECTED: dict[str, frozenset[str]] = {
     }),
     "site_engineer": frozenset({
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
-        "cost_validation.review", "design_change.approve", "design_change.propose",
+        "cost_validation.review", "cost_validation.submit", "design_change.approve", "design_change.propose",
         "design_change.view", "document.upload", "document.view",
         "field_evidence.submit", "field_evidence.verify", "ifc.compare", "ifc.download",
         "ifc.manage_link", "ifc.review_finding", "ifc.review_suggestion", "ifc.upload",
@@ -158,13 +159,12 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.view",
     }),
     "client_representative": frozenset({
-        "ai.view_insights", "client_portal.view", "design_change.view", "document.view",
-        "ifc.view", "issue.view", "owner_request.create", "schedule.view",
+        "client_portal.view", "owner_request.create", "schedule.view",
         "site_report.view", "task.view", "task.view_all",
     }),
     "contractor_representative": frozenset({
         "ai.promote_insight", "ai.review_insight", "ai.view_insights",
-        "cost_validation.review", "design_change.approve", "design_change.propose",
+        "cost_validation.review", "cost_validation.submit", "design_change.approve", "design_change.propose",
         "design_change.view", "document.upload", "document.view",
         "field_evidence.submit", "field_evidence.verify", "ifc.compare", "ifc.download",
         "ifc.manage_link", "ifc.review_finding", "ifc.review_suggestion", "ifc.upload",
@@ -185,15 +185,9 @@ EXPECTED: dict[str, frozenset[str]] = {
         "task.review", "task.update_progress", "task.view",
     }),
     "external_reviewer": frozenset({
-        "ai.promote_insight", "ai.review_insight", "ai.view_insights",
-        "cost_validation.review", "design_change.approve", "design_change.propose",
-        "design_change.view", "document.upload", "document.view",
-        "field_evidence.submit", "field_evidence.verify", "ifc.compare", "ifc.download",
-        "ifc.manage_link", "ifc.review_finding", "ifc.review_suggestion", "ifc.upload",
-        "ifc.view", "issue.create", "issue.view", "message.send", "message.send_client",
-        "owner_request.review", "project.view_all_disciplines", "site_report.submit",
-        "site_report.view", "site_visit.schedule", "task.add_note", "task.comment",
-        "task.review", "task.update_progress", "task.view",
+        "design_change.view", "document.view", "ifc.compare", "ifc.download",
+        "ifc.view", "message.send", "schedule.view", "site_report.view",
+        "task.comment", "task.review", "task.view",
     }),
     "archived_field_staff": frozenset(),
     "legacy_consultant": frozenset({

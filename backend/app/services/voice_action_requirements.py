@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from app.schemas.voice_analysis import SuggestedActionType
@@ -131,6 +132,27 @@ FIELD_PROMPTS: dict[str, FieldPrompt] = {
         question_en="Which issue do you mean?",
         question_ar="أي مشكلة تقصد؟",
     ),
+    "payload.costDescription": FieldPrompt(
+        answer_type="TEXT",
+        description="what the money was spent on",
+        question_en="What was the money spent on?",
+        question_ar="على شو انصرفت المصاري؟",
+        fills=("description",),
+    ),
+    "payload.amount": FieldPrompt(
+        answer_type="NUMBER",
+        description="how much money was spent, as one number",
+        question_en="How much was spent in total?",
+        question_ar="قديش المبلغ اللي انصرف بالمجمل؟",
+        fills=("amount",),
+    ),
+    "payload.budgetTotal": FieldPrompt(
+        answer_type="NUMBER",
+        description="the new total budget for the project",
+        question_en="What should the project's total budget be?",
+        question_ar="قديش بدك تكون الميزانية الكلية للمشروع؟",
+        fills=("budgetTotal",),
+    ),
     "payload.recipients": FieldPrompt(
         answer_type="TEXT",
         description="who the message should go to",
@@ -166,6 +188,8 @@ ACTION_PURPOSE: dict[SuggestedActionType, str] = {
     SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT: "report a design change",
     SuggestedActionType.SEND_PROJECT_MESSAGE: "send a message to people on the project",
     SuggestedActionType.SEND_OWNER_UPDATE: "send an update to the project owner",
+    SuggestedActionType.CREATE_COST_CLAIM: "record money spent as a cost claim",
+    SuggestedActionType.UPDATE_PROJECT_BUDGET: "change the project's total budget",
 }
 
 
@@ -183,11 +207,14 @@ _PATH_BY_KEY: dict[str, str] = {
     "assigneeIds": "payload.assignee",
     "priority": "payload.priority",
     "issueStatus": "payload.issueStatus",
+    "amount": "payload.amount",
+    "budgetTotal": "payload.budgetTotal",
 }
 
 _PATH_OVERRIDES: dict[tuple[SuggestedActionType, str], str] = {
     (SuggestedActionType.CREATE_ISSUE, "title"): "payload.issue",
     (SuggestedActionType.CREATE_TASK, "title"): "payload.taskTitle",
+    (SuggestedActionType.CREATE_COST_CLAIM, "description"): "payload.costDescription",
 }
 
 _NEEDS_ANY_OF: dict[SuggestedActionType, tuple[tuple[str, ...], str]] = {
@@ -253,6 +280,8 @@ def apply_answer(path: str, payload: dict, answer: str) -> dict:
     clean = (answer or "").strip()
     if prompt is None or not clean:
         return merged
+    if path in {"payload.costDescription", "payload.amount"}:
+        return _apply_money_answer(path, merged, clean)
     for key in prompt.fills:
         if key == "title":
             merged[key] = clean[:TITLE_LENGTH].strip()
@@ -263,6 +292,11 @@ def apply_answer(path: str, payload: dict, answer: str) -> dict:
                 )
             except ValueError:
                 continue
+        elif key in {"amount", "budgetTotal"}:
+            value = money_value(clean)
+            if value is None:
+                continue
+            merged[key] = value
         elif key == "decision":
             matched = _decision(clean)
             if matched:
@@ -279,6 +313,63 @@ def apply_answer(path: str, payload: dict, answer: str) -> dict:
             continue
         else:
             merged[key] = clean
+    return merged
+
+
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
+_SCALES: tuple[tuple[float, tuple[str, ...]], ...] = (
+    (1_000_000, ("مليونين", "ملايين", "مليون", "million", "m")),
+    (1_000, ("ألفين", "الفين", "آلاف", "الاف", "ألف", "الف", "thousand", "k")),
+)
+
+
+def money_value(answer: str) -> float | None:
+    text = (answer or "").translate(_ARABIC_DIGITS).casefold()
+    number = re.search(r"\d[\d,]*(?:\.\d+)?", text)
+    base = float(number.group().replace(",", "")) if number else None
+    rest = text[number.end():] if number else text
+    for multiplier, words in _SCALES:
+        for word in words:
+            if re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", rest):
+                dual = word in {"مليونين", "ألفين", "الفين"}
+                if base is None:
+                    base = 2.0 if dual else 1.0
+                return base * multiplier
+    return base if base and base > 0 else None
+
+
+_CURRENCY_WORDS = (
+    ("USD", ("دولار", "$", "usd", "dollar")),
+    ("ILS", ("شيكل", "شيقل", "شواكل", "ils", "shekel")),
+    ("JOD", ("دينار", "jod", "dinar")),
+    ("EUR", ("يورو", "eur", "euro")),
+)
+_PURPOSE = re.compile(r"(?:^|\s)(?:على|عال|عشان|لل|for|on)\s+(.+)$", re.IGNORECASE)
+
+
+def _currency(text: str) -> str | None:
+    lowered = text.casefold()
+    return next((code for code, words in _CURRENCY_WORDS if any(word in lowered for word in words)), None)
+
+
+def _apply_money_answer(path: str, merged: dict, clean: str) -> dict:
+    # One reply often carries both halves ("صرفت ألف دولار على الاسمنت"):
+    # fill every value it states so the speaker is never asked again for it.
+    currency = _currency(clean)
+    names_money = currency is not None or any(
+        word in clean.casefold() for _, words in _SCALES for word in words if len(word) > 1
+    )
+    amount = money_value(clean) if (path == "payload.amount" or names_money) else None
+    if amount is not None and _blank(merged.get("amount")):
+        merged["amount"] = amount
+    if currency and _blank(merged.get("currency")):
+        merged["currency"] = currency
+    purpose = _PURPOSE.search(clean)
+    if _blank(merged.get("description")):
+        if purpose:
+            merged["description"] = purpose.group(1).strip()[:TITLE_LENGTH]
+        elif path == "payload.costDescription" and amount is None:
+            merged["description"] = clean[:TITLE_LENGTH]
     return merged
 
 
@@ -360,6 +451,9 @@ def describe_understood(
         ("priority", "priority"),
         ("issueStatus", "new issue state"),
         ("resolutionNotes", "resolution note"),
+        ("amount", "amount spent"),
+        ("currency", "currency"),
+        ("budgetTotal", "new total budget"),
     ):
         if not _blank(values.get(key)):
             understood[label] = values[key]

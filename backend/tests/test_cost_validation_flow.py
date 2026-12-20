@@ -18,7 +18,7 @@ def _spent(db, project_id) -> float:
 def _review(db, world, claim_id, status, amount=None):
     return review_cost_validation(
         claim_id, CostValidationReview(status=status, certified_amount=amount),
-        db=db, current_user=world["manager"],
+        db=db, current_user=world["director"],
     )
 
 

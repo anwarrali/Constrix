@@ -41,6 +41,8 @@ class SuggestedActionType(str, Enum):
     CREATE_DESIGN_CHANGE_REPORT = "CREATE_DESIGN_CHANGE_REPORT"
     SEND_PROJECT_MESSAGE = "SEND_PROJECT_MESSAGE"
     SEND_OWNER_UPDATE = "SEND_OWNER_UPDATE"
+    CREATE_COST_CLAIM = "CREATE_COST_CLAIM"
+    UPDATE_PROJECT_BUDGET = "UPDATE_PROJECT_BUDGET"
 
 
 class VoiceIntent(str, Enum):
@@ -96,6 +98,8 @@ class VoiceIntent(str, Enum):
     CREATE_DAILY_REPORT = "CREATE_DAILY_REPORT"
     CREATE_OBSERVATION = "CREATE_OBSERVATION"
     STORE_PRIVATE_NOTE = "STORE_PRIVATE_NOTE"
+    RECORD_EXPENSE = "RECORD_EXPENSE"
+    UPDATE_PROJECT_BUDGET = "UPDATE_PROJECT_BUDGET"
     STORE_PROJECT_NOTE = "STORE_PROJECT_NOTE"
     STORE_TASK_NOTE = "STORE_TASK_NOTE"
     NO_ACTION_REQUIRED = "NO_ACTION_REQUIRED"
@@ -157,6 +161,7 @@ class VoiceQueryTopic(str, Enum):
     WHY_DELAYED = "WHY_DELAYED"
     PRIORITY_FOCUS = "PRIORITY_FOCUS"
     RECOMMENDED_NEXT_STEP = "RECOMMENDED_NEXT_STEP"
+    PROJECT_BUDGET = "PROJECT_BUDGET"
     UNKNOWN = "UNKNOWN"
 
 
@@ -249,6 +254,9 @@ class SuggestedActionPayload(StrictVoiceModel):
     )
     resolution_notes: str | None = Field(default=None, max_length=4000)
     confirm_deletion: bool | None = None
+    amount: float | None = Field(default=None, gt=0, le=1_000_000_000)
+    currency: str | None = Field(default=None, max_length=10)
+    budget_total: float | None = Field(default=None, gt=0, le=100_000_000_000)
 
     def as_dict(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True, exclude_none=True)

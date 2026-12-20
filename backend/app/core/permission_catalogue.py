@@ -87,6 +87,8 @@ CATALOGUE: tuple[Permission, ...] = (
        "Respond to, accept or reject a client request."),
     _p("design_change.propose", "requests", "Propose design changes",
        "Turn an accepted request into a proposed design change."),
+    _p("cost_validation.submit", "requests", "Submit cost claims",
+       "Record money spent on the project as a claim for certification."),
     _p("cost_validation.review", "requests", "Review cost validations",
        "Approve or reject a submitted cost validation.",
        office_only=True, never_external=True),

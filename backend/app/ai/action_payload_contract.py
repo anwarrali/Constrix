@@ -142,6 +142,23 @@ ACTION_CONTRACTS: dict[SuggestedActionType, ActionContract] = {
         required=("content",),
         optional=("recipientIds", "recipientRoles", "subject"),
     ),
+    SuggestedActionType.CREATE_COST_CLAIM: ActionContract(
+        "Record money that was spent or is being claimed on the project, as a "
+        "cost claim the consultant certifies before it counts against the "
+        "budget. description is what the money was for (\"اسمنت\", "
+        "\"أجور عمال\", \"rebar delivery\"); amount is the spoken total as a "
+        "number, never a unit price you multiplied out; currency only when it "
+        "was said (USD, ILS, JOD, EUR).",
+        required=("description", "amount"),
+        optional=("quantity", "quantityUnit", "location", "currency"),
+    ),
+    SuggestedActionType.UPDATE_PROJECT_BUDGET: ActionContract(
+        "Set the project's total budget to a new figure. Only for an explicit "
+        "new total (\"خلي ميزانية المشروع مليونين\"); money spent is a cost "
+        "claim, never a budget change.",
+        required=("budgetTotal",),
+        optional=("currency", "note"),
+    ),
 }
 
 

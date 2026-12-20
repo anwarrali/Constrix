@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import user_has_project_access
 from app.services.authorization import has_permission
 from app.models.ai_governance import AIActionVersion
+from app.models.cost_validation import CostValidation
 from app.models.design_change import DesignChange
 from app.models.enums import TaskStatus
 from app.models.field_submission import FieldSubmission
@@ -44,6 +45,7 @@ CREATED_ENTITY_TYPES = {
     SuggestedActionType.CREATE_FIELD_SUBMISSION: ("FIELD_SUBMISSION", FieldSubmission),
     SuggestedActionType.CREATE_SITE_REPORT_DRAFT: ("SITE_REPORT", SiteReport),
     SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT: ("DESIGN_CHANGE", DesignChange),
+    SuggestedActionType.CREATE_COST_CLAIM: ("COST_VALIDATION", CostValidation),
 }
 
 

@@ -147,6 +147,25 @@ describe("voice assistant panel", () => {
     await waitFor(() => expect(voiceApi.answerClarification).toHaveBeenCalledWith("cmd-1", "intent-question", "Make it a report"));
   });
 
+  it("shows an open question once with a single answer box", async () => {
+    const user = userEvent.setup();
+    const question = "How much was spent in total?";
+    voiceApi.createCommand.mockResolvedValue(command({
+      status: "NEEDS_CLARIFICATION", actionDrafts: [],
+      structuredResult: { summary: question, answer: { topic: "UNKNOWN", text: question, textEn: question, textAr: question, language: "en" } },
+      providerMetadata: { messages: [{ role: "user", text: "update the budget" }, { role: "assistant", text: question }] },
+      clarifications: [{
+        id: "amount-question", sequence: 1, fieldPath: "payload.amount", questionEn: question, questionAr: question,
+        expectedAnswerType: "TEXT", options: [],
+      }],
+    }));
+    render(<VoiceAssistantPanel projectId="project-1" />);
+    await speak(user);
+    await screen.findByRole("textbox", { name: question });
+    expect(screen.getAllByText(question)).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: "voiceAssistant.replyLabel" })).toBeNull();
+  });
+
   it("sends a contextual typed reply and keeps the report language independent", async () => {
     const user = userEvent.setup();
     voiceApi.createCommand.mockResolvedValue(command());

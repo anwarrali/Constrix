@@ -66,7 +66,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=[request_context.HEADER],
+    expose_headers=[request_context.HEADER, "Retry-After"],
 )
 request_context.install(app)
 

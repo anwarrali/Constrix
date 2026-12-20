@@ -96,7 +96,7 @@ export const DocumentsPage = () => {
     <div className="page-container space-y-6">
       <PageHeader
         context={workspace.project?.name}
-        title={t("nav.documents")}
+        title={t(workspace.isProjectWorkspace ? "nav.documents" : "nav.projectDocuments")}
         description={t("documentsPage.project_documents_and_files")}
         actions={<div className="flex flex-wrap gap-2">
           {canUpload && <Button leftIcon={<Upload size={15} />} onClick={() => setIsUploadOpen(true)}>{t("docUploader.upload_document")}</Button>}

@@ -12,6 +12,8 @@ const tasksApi = {
   updateProgress: vi.fn(),
   start: vi.fn(),
   submitReview: vi.fn(),
+  getReviewAuthority: vi.fn(),
+  approve: vi.fn(),
 };
 const toast = { success: vi.fn(), error: vi.fn() };
 
@@ -26,7 +28,8 @@ vi.mock("../../../hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "user-1
 vi.mock("../../../hooks/useRole", () => ({
   useRole: () => ({
     permissionsReady: true,
-    hasCapability: (code: string) => ["task.edit", "task.update_progress", "task.view"].includes(code),
+    hasCapability: (code: string) =>
+      ((globalThis as { __caps?: string[] }).__caps ?? ["task.edit", "task.update_progress", "task.view"]).includes(code),
   }),
 }));
 vi.mock("../../projects/context/ProjectWorkspaceContext", () => ({
@@ -103,5 +106,31 @@ describe("managed task detail — progress", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("taskDetail.saved"));
     expect(screen.getByText("Electrical rough-in")).toBeTruthy();
     expect(screen.queryByText("Action failed")).toBeNull();
+  });
+});
+
+describe("managed task detail — review", () => {
+  beforeEach(() => {
+    Object.values(tasksApi).forEach((mock) => mock.mockReset());
+    tasksApi.comments.mockResolvedValue([]);
+    tasksApi.reviews.mockResolvedValue([]);
+    tasksApi.getByProject.mockResolvedValue([]);
+    (globalThis as { __caps?: string[] }).__caps = ["task.edit", "task.view", "task.review"];
+  });
+  afterEach(() => { cleanup(); delete (globalThis as { __caps?: string[] }).__caps; });
+
+  it("hides approval from someone who may not review this task, such as its own engineer", async () => {
+    tasksApi.getById.mockResolvedValue(task("under_review", 100));
+    tasksApi.getReviewAuthority.mockResolvedValue({ taskId: "task-1", approvalMode: "DISCIPLINE_BASED_REVIEW", canReview: false, reviewers: [] });
+    render(<TaskDetailPage />);
+    await waitFor(() => expect(tasksApi.getReviewAuthority).toHaveBeenCalledWith("task-1"));
+    expect(screen.queryByRole("button", { name: "taskDetail.approve" })).toBeNull();
+  });
+
+  it("shows approval to the task's reviewer", async () => {
+    tasksApi.getById.mockResolvedValue(task("under_review", 100));
+    tasksApi.getReviewAuthority.mockResolvedValue({ taskId: "task-1", approvalMode: "DISCIPLINE_BASED_REVIEW", canReview: true, reviewers: [] });
+    render(<TaskDetailPage />);
+    await screen.findByRole("button", { name: "taskDetail.approve" });
   });
 });

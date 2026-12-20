@@ -395,7 +395,17 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
   const livePreview = capture.state === "recording" ? capture.previewTranscript : "";
   const transcript = command?.rawTranscript || livePreview;
   const stored = command?.structuredResult?.answer;
-  const answer = stored?.text ? stored : undefined;
+  const thread = command?.providerMetadata?.messages ?? [];
+  const lastAssistant = [...thread].reverse().find(({ role: author }) => author === "assistant")?.text?.trim();
+  const openQuestions = clarifications.filter(item => !item.voiceActionDraftId && !item.answerText);
+  const questionTexts = new Set(openQuestions.flatMap(item => [item.questionAr, item.questionEn])
+    .filter(Boolean).map(text => String(text).trim()));
+  const alreadyShown = (text?: string | null) => {
+    const clean = text?.trim();
+    return Boolean(clean) && (clean === lastAssistant || questionTexts.has(clean as string));
+  };
+  const answer = stored?.text && stored.text.trim() !== lastAssistant ? stored : undefined;
+  const replyBoxNeeded = !openQuestions.some(item => item.options.length === 0);
   const dialogueState = error ? "failed"
     : phase === "recording" ? "listening"
     : phase === "processing" ? "transcribingUnderstanding"
@@ -524,19 +534,19 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
           </Button> : null}
           {command.structuredResult?.reportDocument ? <ReportDocumentEditor document={command.structuredResult.reportDocument}
             onChange={document => setCommand(current => current ? { ...current, structuredResult: { ...current.structuredResult, reportDocument: document } } : current)} /> : null}
-          <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); void sendReply(replyText); }}>
+          {replyBoxNeeded ? <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); void sendReply(replyText); }}>
             <label className="flex-1 text-sm">{t("voiceAssistant.replyLabel")}
               <textarea dir="auto" className="mt-1 w-full rounded-md border bg-background p-2" value={replyText}
                 onChange={event => setReplyText(event.target.value)} maxLength={20000} />
             </label>
             <Button type="submit" disabled={!replyText.trim()} isLoading={replyBusy}>{t("voiceAssistant.sendReply")}</Button>
-          </form>
+          </form> : null}
         </fieldset>
       ) : null}
 
       {phase === "review" || phase === "executing" || phase === "done" ? (
         <fieldset className="space-y-3" disabled={replyBusy}>
-          {answer ? (
+          {answer && !alreadyShown(answer.text) ? (
             <div
               className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
               dir={answer.language?.startsWith("ar") ? "rtl" : "ltr"}
@@ -544,16 +554,17 @@ export const VoiceAssistantPanel = ({ projectId, taskId, onExecuted, onCommandRe
               <p className="text-xs uppercase opacity-60">{t("voiceAssistant.answer")}</p>
               <p className="mt-1 text-sm" aria-live="polite">{answer.text}</p>
             </div>
-          ) : command?.structuredResult?.summary ? (
+          ) : !answer && !lastAssistant && command?.structuredResult?.summary ? (
             <p className="text-sm font-medium">{command.structuredResult.summary}</p>
           ) : null}
 
-          {drafts.length === 0 && !answer ? (
+          {drafts.length === 0 && !answer && !lastAssistant && openQuestions.length === 0 ? (
             <p className="text-sm opacity-70">{t("voiceAssistant.nothingUnderstood")}</p>
           ) : null}
 
-          {clarifications.filter(item => !item.voiceActionDraftId && !item.answerText).map(question => (
+          {openQuestions.map(question => (
             <ClarificationAnswer key={question.id} clarification={question}
+              showQuestion={![question.questionAr, question.questionEn].some(text => text?.trim() && text.trim() === lastAssistant)}
               onAnswer={value => answerOther(question, value)} disabled={replyBusy || phase !== "review"} />
           ))}
 

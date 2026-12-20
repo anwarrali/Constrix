@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_
+from sqlalchemy import false, or_
 from sqlalchemy.orm import Session
 
 from app.models.project import ProjectMember
@@ -71,6 +71,24 @@ def narrow_to_own_work(query, db: Session, user: User, project_id: uuid.UUID):
     if reviewable:
         condition = or_(condition, Task.id.in_(reviewable))
     return query.filter(condition)
+
+
+def narrow_to_own_work_across(query, db: Session, user: User, project_ids):
+    # Scope is decided per project: a person may see every task in one project
+    # and only their own work in another.
+    conditions = []
+    for project_id in project_ids:
+        if sees_all_tasks(db, user, project_id):
+            conditions.append(Task.project_id == project_id)
+            continue
+        own = Task.assignees.any(User.id == user.id)
+        reviewable = reviewable_task_ids(db, user, project_id)
+        if reviewable:
+            own = or_(own, Task.id.in_(reviewable))
+        conditions.append((Task.project_id == project_id) & own)
+    if not conditions:
+        return query.filter(false())
+    return query.filter(or_(*conditions))
 
 
 def can_see_task(db: Session, user: User, task: Task) -> bool:

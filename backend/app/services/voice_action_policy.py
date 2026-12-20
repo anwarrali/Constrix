@@ -12,6 +12,8 @@ RISK_BY_ACTION = {
     SuggestedActionType.CREATE_FIELD_SUBMISSION: ActionRiskLevel.LOW,
     SuggestedActionType.CREATE_SITE_REPORT_DRAFT: ActionRiskLevel.LOW,
     SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT: ActionRiskLevel.MEDIUM,
+    SuggestedActionType.CREATE_COST_CLAIM: ActionRiskLevel.MEDIUM,
+    SuggestedActionType.UPDATE_PROJECT_BUDGET: ActionRiskLevel.HIGH,
     SuggestedActionType.CREATE_ISSUE: ActionRiskLevel.MEDIUM,
     SuggestedActionType.CREATE_TASK_MESSAGE: ActionRiskLevel.MEDIUM,
     SuggestedActionType.SEND_PROJECT_MESSAGE: ActionRiskLevel.MEDIUM,

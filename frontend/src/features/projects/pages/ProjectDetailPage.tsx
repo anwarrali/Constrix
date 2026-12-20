@@ -51,7 +51,8 @@ export const ProjectDetailPage = () => {
     try {
       const [data, stats, changes, reports] = await Promise.all([
         projectsService.getById(projectId), api.dashboard.getProjectStats(projectId),
-        api.designChanges.list({projectId}), api.siteReports.list({projectId}),
+        hasCapability("design_change.view") ? api.designChanges.list({projectId}) : Promise.resolve([]),
+        hasCapability("site_report.view") ? api.siteReports.list({projectId}) : Promise.resolve([]),
       ]);
       setProject(data); setProjectStats(stats);
       setRecentChanges((changes || []).slice(0, 5)); setRecentReports((reports || []).slice(0, 5));

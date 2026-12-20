@@ -19,6 +19,7 @@ ISSUES = "issues"
 REPORTS = "reports"
 MESSAGING = "messaging"
 REVIEWS = "reviews"
+BUDGET = "budget"
 
 
 @dataclass(frozen=True)
@@ -254,6 +255,30 @@ CAPABILITIES: tuple[Capability, ...] = (
         "task.review",
         needs_task=True,
     ),
+    Capability(
+        SuggestedActionType.CREATE_COST_CLAIM, BUDGET,
+        "record money spent on the project as a cost claim for certification",
+        (
+            "صرفت ألف دولار على الاسمنت",
+            "اشترينا حديد بخمسة آلاف شيكل للطابق الثاني",
+            "دفعنا أجور العمال اليوم 3000",
+            "سجل مصروف 200 دولار على المواصلات",
+            "خصم من البجت 1500 على البلوك",
+            "we spent 2,000 dollars on rebar",
+        ),
+        "cost_validation.submit",
+    ),
+    Capability(
+        SuggestedActionType.UPDATE_PROJECT_BUDGET, BUDGET,
+        "change the project's total budget",
+        (
+            "خلي ميزانية المشروع مليونين دولار",
+            "عدل البجت الكلي للمشروع ل 500 ألف",
+            "زيد الميزانية لتصير 1.2 مليون",
+            "set the project budget to 750,000",
+        ),
+        "project.edit",
+    ),
 )
 
 BY_ACTION: dict[SuggestedActionType, Capability] = {
@@ -293,7 +318,11 @@ def is_available(
         return False
     if not user_has_project_access(db, user, project_id):
         return False
-    if not has_permission(db, user, capability.permission_code, project_id):
+    if not has_permission(db, user, capability.permission_code, project_id) and not (
+        # The cost claims page also accepts project editors.
+        capability.action == SuggestedActionType.CREATE_COST_CLAIM
+        and has_permission(db, user, "project.edit", project_id)
+    ):
         return False
     if capability.requires_project_management and not _manages_this_project(
         db, user, project_id
@@ -320,7 +349,7 @@ def render_catalogue(capabilities: list[Capability]) -> str:
     if not capabilities:
         return "This speaker currently has no executable capabilities. Answer questions only."
     lines = ["CAPABILITIES YOU MAY PROPOSE FOR THIS SPEAKER (nothing else is executable):"]
-    for category in (PROJECTS, TASKS, ISSUES, REPORTS, MESSAGING, REVIEWS):
+    for category in (PROJECTS, TASKS, ISSUES, REPORTS, MESSAGING, REVIEWS, BUDGET):
         group = [item for item in capabilities if item.category == category]
         if not group:
             continue

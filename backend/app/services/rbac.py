@@ -152,6 +152,28 @@ def is_external_participant(db: Session, user: User, project_id: uuid.UUID | Non
     return not bool(user.is_internal)
 
 
+EXTERNAL_REVIEWER_ROLE = "external_reviewer"
+
+
+def holds_external_reviewer_role(db: Session, user: User, project_id: uuid.UUID | None = None) -> bool:
+    roles = [get_role(db, user.org_role_id)]
+    if project_id is not None:
+        member = membership_context(db, user.id, project_id).member
+        roles.append(get_role(db, getattr(member, "project_role_id", None)))
+    return any(getattr(role, "code", None) == EXTERNAL_REVIEWER_ROLE for role in roles)
+
+
+def is_named_external_reviewer(db: Session, user: User, project_id: uuid.UUID | None) -> bool:
+    """An outside consultant the project has named as one of its reviewers."""
+    if project_id is None or not holds_external_reviewer_role(db, user, project_id):
+        return False
+    from app.models.project import ProjectConsultantReviewer
+    return db.query(ProjectConsultantReviewer.id).filter(
+        ProjectConsultantReviewer.project_id == project_id,
+        ProjectConsultantReviewer.user_id == user.id,
+    ).first() is not None
+
+
 def holds_office_admin_role(db: Session, user: User) -> bool:
     return bool(getattr(get_role(db, user.org_role_id), "undeletable", False))
 
@@ -196,8 +218,11 @@ def resolved_permissions(
         granted |= role_permission_codes(db, office_role_id(db, user, context.member.project_role_id))
 
     if context.is_external or (user.org_role_id is not None and not user.is_internal):
+        keeps_review = "task.review" in granted and is_named_external_reviewer(db, user, project_id)
         granted -= NON_PROJECT_SCOPED
         granted -= OFFICE_ONLY
+        if keeps_review:
+            granted.add("task.review")
 
     role = get_role(db, user.org_role_id)
     if role is not None and role.undeletable:

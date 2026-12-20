@@ -996,6 +996,8 @@ _PURPOSE_AR: dict[SuggestedActionType, str] = {
     SuggestedActionType.CREATE_DESIGN_CHANGE_REPORT: "تسجّل تغييرات التصميم",
     SuggestedActionType.SEND_PROJECT_MESSAGE: "تبعت رسائل على المشروع",
     SuggestedActionType.SEND_OWNER_UPDATE: "تبعت رسائل لصاحب المشروع",
+    SuggestedActionType.CREATE_COST_CLAIM: "تسجّل مصاريف أو مطالبات تكلفة على المشروع",
+    SuggestedActionType.UPDATE_PROJECT_BUDGET: "تعدّل ميزانية المشروع",
 }
 
 

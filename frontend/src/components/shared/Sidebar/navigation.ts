@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { ROUTES } from "../../../utils/constants";
+import { CLIENT_HIDDEN_MODULES, isClientView } from "../../../utils/projectRoutes";
 
 export type NavItem = {
   id: string;
@@ -35,6 +36,7 @@ export type NavItem = {
   label: string;
   icon: ElementType;
   permission?: string;
+  anyPermission?: string[];
   end?: boolean;
   alsoActiveOn?: string[];
   work?: boolean;
@@ -57,13 +59,19 @@ export const dashboardRoute = (can: Can, isInternal: boolean): string => {
 
 const keep = (can: Can) => (groups: NavGroup[]): NavGroup[] =>
   groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.permission)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => (item.anyPermission ? item.anyPermission.some((code) => can(code)) : can(item.permission))) }))
     .filter((group) => group.items.length > 0);
+
+const withoutClientHidden = (client: boolean) => (groups: NavGroup[]): NavGroup[] =>
+  client
+    ? groups.map((group) => ({ ...group, items: group.items.filter((item) => !CLIENT_HIDDEN_MODULES.has(item.id)) }))
+        .filter((group) => group.items.length > 0)
+    : groups;
 
 export const portfolioNavigation = (
   t: Translate, can: Can, isInternal: boolean, worksInAProject = true,
 ): NavGroup[] =>
-  keep(can)(withoutIdleWork(worksInAProject, [
+  withoutClientHidden(isClientView((code) => can(code), isInternal))(keep(can)(withoutIdleWork(worksInAProject, [
     {
       id: "work",
       items: [
@@ -83,20 +91,24 @@ export const portfolioNavigation = (
           ? [{ id: "executive", to: ROUTES.OWNER_DASHBOARD, label: t("nav.executiveOverview"), icon: Presentation, permission: "client_portal.view", work: true }]
           : []),
         { id: "people", to: ROUTES.USERS, label: t("nav.peopleAndAccess"), icon: Users, permission: "platform.manage_users" },
-        { id: "teams", to: ROUTES.ADMIN_TEAMS, label: t("nav.projectTeams"), icon: Building2, permission: "platform.manage_users" },
+        ...(can("project.manage_members")
+          ? [{ id: "teams", to: ROUTES.ADMIN_TEAMS, label: t("nav.projectTeams"), icon: Building2, permission: "platform.manage_users" }]
+          : []),
         { id: "permissions", to: ROUTES.ADMIN_ACCESS_CONTROL, label: t("nav.accessControl"), icon: ShieldCheck, permission: "platform.manage_permissions" },
         { id: "roles", to: ROUTES.ADMIN_OFFICE_ROLES, label: t("nav.officeRoles"), icon: UserCog, permission: "org.manage_roles" },
       ],
     },
-  ]));
+  ])));
 
 const withoutIdleWork = (worksInAProject: boolean, groups: NavGroup[]): NavGroup[] =>
   worksInAProject
     ? groups
     : groups.map((group) => ({ ...group, items: group.items.filter((item) => !item.work) }));
 
-export const projectNavigation = (t: Translate, can: Can, path: (module: string) => string): NavGroup[] =>
-  keep(can)([
+export const projectNavigation = (
+  t: Translate, can: Can, path: (module: string) => string, isInternal = true,
+): NavGroup[] =>
+  withoutClientHidden(isClientView((code) => can(code), isInternal))(keep(can)([
     {
       id: "overview",
       items: [
@@ -120,7 +132,7 @@ export const projectNavigation = (t: Translate, can: Can, path: (module: string)
       items: [
         { id: "issues", to: path("issues"), label: t("nav.issues"), icon: AlertTriangle, permission: "issue.view" },
         { id: "design-changes", to: path("design-changes"), label: t("nav.designChanges"), icon: GitPullRequestArrow, permission: "design_change.view" },
-        { id: "costs", to: path("costs"), label: t("nav.costClaims"), icon: Receipt, permission: "cost_validation.review" },
+        { id: "costs", to: path("costs"), label: t("nav.costClaims"), icon: Receipt, anyPermission: ["cost_validation.review", "client_portal.view"] },
       ],
     },
     {
@@ -158,7 +170,7 @@ export const projectNavigation = (t: Translate, can: Can, path: (module: string)
         { id: "parties", to: path("parties"), label: t("nav.projectParties"), icon: Building2, permission: "project.manage_parties" },
       ],
     },
-  ]);
+  ]));
 
 export const isItemActive = (item: NavItem, pathname: string, projectId?: string): boolean => {
   const clean = pathname.replace(/\/+$/, "") || "/";

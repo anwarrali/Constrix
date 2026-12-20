@@ -77,7 +77,7 @@ export const Sidebar = ({
     !code || !permissionsReady || hasCapability(code);
 
   const groups: NavGroup[] = workspace.isProjectWorkspace
-    ? projectNavigation(t, can, workspace.path)
+    ? projectNavigation(t, can, workspace.path, isInternal)
     : portfolioNavigation(t, can, isInternal, workspace.worksInAProject);
 
   const active = (item: NavItem) =>

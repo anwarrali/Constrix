@@ -322,6 +322,11 @@ _SUCCESS: dict[str, tuple[str, str]] = {
     "CREATE_DESIGN_CHANGE_REPORT": ("تم تسجيل طلب تغيير التصميم.", "The design change was recorded."),
     "SEND_PROJECT_MESSAGE": ("تم إرسال الرسالة.", "The message was sent."),
     "SEND_OWNER_UPDATE": ("تم إرسال الرسالة لصاحب المشروع.", "The update was sent to the project owner."),
+    "CREATE_COST_CLAIM": (
+        "تم تسجيل المصروف كمطالبة تكلفة، وبيظهر بالميزانية بعد ما يعتمده الاستشاري.",
+        "The expense was recorded as a cost claim; it counts against the budget once the consultant certifies it.",
+    ),
+    "UPDATE_PROJECT_BUDGET": ("تم تعديل الميزانية الكلية للمشروع.", "The project's total budget was updated."),
 }
 
 

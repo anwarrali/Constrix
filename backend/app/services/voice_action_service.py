@@ -622,6 +622,21 @@ def _execute_one(
         )
         db.commit()
         return _success(action_index, action.type, "Design change report created for review", change.id)
+    if action.type == SuggestedActionType.CREATE_COST_CLAIM:
+        return _create_cost_claim(db, analysis, current_user, payload, metadata, action_index, action.type)
+    if action.type == SuggestedActionType.UPDATE_PROJECT_BUDGET:
+        require(db, current_user, "project.edit", analysis.project_id)
+        project = db.query(Project).filter(Project.id == analysis.project_id).with_for_update().first()
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        previous = float(project.budget_total) if project.budget_total is not None else None
+        project.budget_total = round(float(payload["budgetTotal"]), 2)
+        _audit_entity(db, analysis, current_user, "voice_project_budget_updated", "project", project.id, {
+            **metadata, "previous_budget_total": previous, "budget_total": float(project.budget_total),
+            "currency": payload.get("currency"), "note": payload.get("note"),
+        })
+        db.commit()
+        return _success(action_index, action.type, "Project budget updated", project.id)
     if action.type in {
         SuggestedActionType.SEND_PROJECT_MESSAGE,
         SuggestedActionType.SEND_OWNER_UPDATE,
@@ -696,6 +711,59 @@ def _assigned_task(db: Session, user: User, project_id: UUID, task_id: UUID | No
     if not any(assignee.id == user.id for assignee in task.assignees):
         raise HTTPException(status_code=403, detail="This task is not assigned to the current Engineer")
     return task
+
+
+def _create_cost_claim(db, analysis, user, payload, metadata, action_index, action_type):
+    from app.api.cost_validations import risk_for_variance
+    from app.models.cost_validation import CostValidation
+    from app.models.enums import CostValidationStatus
+    from app.services.authorization import has_permission
+
+    if not has_permission(db, user, "cost_validation.submit", analysis.project_id):
+        require(db, user, "project.edit", analysis.project_id)
+    description = str(payload["description"]).strip()
+    currency = str(payload.get("currency") or "").strip().upper() or None
+    claim = CostValidation(
+        project_id=analysis.project_id,
+        requested_by_id=user.id,
+        material_name=(f"{description} ({currency})" if currency else description)[:200],
+        quantity=float(payload.get("quantity") or 1),
+        unit=str(payload.get("quantityUnit") or "").strip()[:30] or None,
+        location=str(payload.get("location") or "").strip()[:255] or None,
+        requested_cost=round(float(payload["amount"]), 2),
+        planned_amount=None,
+        cost_variance_percentage=None,
+        risk_level=risk_for_variance(None),
+        status=CostValidationStatus.PENDING,
+    )
+    db.add(claim)
+    db.flush()
+    reviewers = {
+        member.user_id
+        for member in db.query(ProjectMember).filter(
+            ProjectMember.project_id == analysis.project_id,
+            ProjectMember.is_active == True,  # noqa: E712
+        ).all()
+    }
+    for reviewer_id in reviewers - {user.id}:
+        reviewer = db.get(User, reviewer_id)
+        if reviewer is None or not has_permission(db, reviewer, "cost_validation.review", analysis.project_id):
+            continue
+        db.add(Notification(
+            user_id=reviewer_id,
+            title="Cost claim requires certification",
+            message=f"{user.full_name} recorded {claim.requested_cost:,.2f}"
+                    f"{' ' + currency if currency else ''} for {description}",
+            type=NotificationType.APPROVAL_REQUEST,
+            project_id=analysis.project_id,
+            related_entity_type="COST_VALIDATION",
+            related_entity_id=claim.id,
+        ))
+    _audit_entity(db, analysis, user, "voice_cost_claim_created", "cost_validation", claim.id, {
+        **metadata, "amount": float(claim.requested_cost), "currency": currency,
+    })
+    db.commit()
+    return _success(action_index, action_type, "Cost claim submitted for certification", claim.id)
 
 
 def _audit_entity(db, analysis, user, action, entity_type, entity_id, metadata):

@@ -45,12 +45,21 @@ const ManagedTaskDetailPage = () => {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [actionError, setActionError] = useState("");
+  const [mayReview, setMayReview] = useState(false);
+  const reviewCapable = hasCapability("task.review");
   const load = useCallback(async () => {
     if (!activeTaskId) return;
     try {
       const [taskData, commentData, reviewData] = await Promise.all([api.tasks.getById(activeTaskId), api.tasks.comments(activeTaskId), api.tasks.reviews(activeTaskId)]);
       if (workspace.projectId && taskData.projectId !== workspace.projectId) throw new Error("Task is outside the active project");
       setTask(taskData); setProgress(taskData.progressPercentage); setComments(commentData); setReviews(reviewData);
+      // The review capability is not enough: the server decides whether this
+      // person reviews this task (never their own work, only their discipline).
+      if (taskData.status === "under_review" && reviewCapable) {
+        api.tasks.getReviewAuthority(taskData.id).then((authority) => setMayReview(authority.canReview)).catch(() => setMayReview(false));
+      } else {
+        setMayReview(false);
+      }
       if (editsTasks) {
         const response = await api.tasks.getByProject(taskData.projectId);
         const candidates = (Array.isArray(response) ? response : response.data || []).filter((item: Task) => item.id !== taskData.id);
@@ -60,12 +69,12 @@ const ManagedTaskDetailPage = () => {
     } catch {
       setError((current) => current || "Unable to load this task or you no longer have access.");
     }
-  }, [activeTaskId, editsTasks, workspace.projectId]);
+  }, [activeTaskId, editsTasks, workspace.projectId, reviewCapable]);
   useEffect(() => { load(); }, [load]);
   if (error && !task) return <Card><p className="text-destructive">{localizeServerText(error, i18next.language)}</p></Card>;
   if (!task) return <p className="text-muted-foreground">{t("taskDetail.loading_task")}</p>;
   const engineer = !!user && task.assigneeIds.includes(user.id) && hasCapability("task.update_progress");
-  const canReview = hasCapability("task.review");
+  const canReview = mayReview;
   const run = async (action: () => Promise<unknown>, success = t("taskDetail.saved")) => {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setActionError("");

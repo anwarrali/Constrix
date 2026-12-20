@@ -14,7 +14,7 @@ const ADMIN = holding(
   "issue.view", "design_change.view", "site_report.view", "ifc.view", "ai.view_insights",
 );
 const CONTRACTOR = holding("task.view", "document.view", "issue.view", "design_change.view", "site_report.view", "ifc.view");
-const CLIENT = holding("task.view", "task.view_all", "document.view", "schedule.view", "client_portal.view", "ifc.view");
+const CLIENT = holding("task.view", "task.view_all", "schedule.view", "client_portal.view", "site_report.view", "owner_request.create");
 
 describe("portfolio navigation", () => {
   it("gives an administrator the administration group and one dashboard", () => {
@@ -45,6 +45,10 @@ describe("portfolio navigation", () => {
   it("sends an external client's dashboard to the owner overview", () => {
     expect(dashboardRoute(CLIENT, false)).toBe("/owner-dashboard");
     expect(ids(portfolioNavigation(t, CLIENT, false))).not.toContain("executive");
+  });
+
+  it("gives a client only the dashboard, projects, coordination and messages", () => {
+    expect(ids(portfolioNavigation(t, CLIENT, false))).toEqual(["dashboard", "projects", "coordination", "messages"]);
   });
 
   it("keeps an internal person without client access on the work dashboard", () => {
@@ -119,5 +123,24 @@ describe("isItemActive", () => {
     const coordination = portfolioNavigation(t, ADMIN, true)[0].items.find((entry) => entry.id === "coordination")!;
     expect(isItemActive(coordination, "/requests", undefined)).toBe(true);
     expect(isItemActive(coordination, "/projects", undefined)).toBe(false);
+  });
+});
+
+describe("client project navigation", () => {
+  it("shows progress, milestones, reports and photos but no engineering work", () => {
+    const visible = ids(projectNavigation(t, CLIENT, path, false));
+    expect(visible).toEqual(expect.arrayContaining(["overview", "milestones", "site-reports", "evidence", "coordination", "messages"]));
+    for (const hidden of ["my-work", "tasks", "schedule", "reviews", "issues", "design-changes", "documents", "ifc", "ai-intelligence"]) {
+      expect(visible).not.toContain(hidden);
+    }
+  });
+
+  it("lets the client follow certified payments, but not an engineer without cost review", () => {
+    expect(ids(projectNavigation(t, CLIENT, path, false))).toContain("costs");
+    expect(ids(projectNavigation(t, holding("task.view", "task.update_progress"), path, true))).not.toContain("costs");
+  });
+
+  it("does not hide tasks from an internal person who happens to hold client access", () => {
+    expect(ids(projectNavigation(t, CLIENT, path, true))).toContain("tasks");
   });
 });

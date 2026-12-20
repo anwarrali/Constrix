@@ -116,7 +116,7 @@
     "ownerRequests": "Client requests",
     "myRequests": "My requests",
     "upcomingVisits": "Upcoming visits",
-    "projectDocuments": "Project documents",
+    "projectDocuments": "Documents across projects",
     "messages": "Messages",
     "projectOverview": "Project overview",
     "tasks": "Tasks",
@@ -191,6 +191,9 @@
     "sendResetLink": "Send reset link",
     "signingIn": "Signing in…",
     "invalidCredentials": "The email or password is incorrect.",
+    "serverUnreachable": "Can't reach the server right now. Check your connection and try again.",
+    "tooManyAttempts_one": "Too many failed sign-in attempts. For your security this account is locked for {{count}} minute — try again after that.",
+    "tooManyAttempts_other": "Too many failed sign-in attempts. For your security this account is locked for {{count}} minutes — try again after that.",
     "sessionExpired": "Your session has expired. Please sign in again."
   },
   "project": {
@@ -3757,6 +3760,10 @@
       "description": "Write in a task's discussion thread.",
       "prerequisite": "Also needs View tasks, on tasks the person can see."
     },
+    "cost_validation.submit": {
+      "label": "Submit cost claims",
+      "description": "Record money spent on the project as a claim for certification."
+    },
     "cost_validation.review": {
       "label": "Review cost validations",
       "description": "Approve or reject a submitted cost validation."
@@ -3968,7 +3975,9 @@
       "PREPARE_CONSULTANT_REVIEW": "Consultant review",
       "CREATE_DESIGN_CHANGE_REPORT": "Proposed design change",
       "SEND_PROJECT_MESSAGE": "Project message",
-      "SEND_OWNER_UPDATE": "Owner update"
+      "SEND_OWNER_UPDATE": "Owner update",
+      "CREATE_COST_CLAIM": "Cost claim (expense)",
+      "UPDATE_PROJECT_BUDGET": "Change total budget"
     },
     "answer": "Answer",
     "states": {
@@ -4010,7 +4019,10 @@
       "workCompleted": "Work completed",
       "delays": "Delays",
       "comments": "Comments",
-      "decision": "Decision"
+      "decision": "Decision",
+      "amount": "Amount",
+      "currency": "Currency",
+      "budgetTotal": "New total budget"
     },
     "finished": "Saved. Open boards have been updated.",
     "hearing": "Hearing",
@@ -4279,6 +4291,7 @@
     "noParties": "This project has no outside parties yet."
   },
   "costs": {
+    "clientDescription": "Payments the consultant has certified for this project, and how much of the budget they have used.",
     "description": "Payment claims for this project. Certifying a claim adds the certified amount to the project's spent total.",
     "newClaim": "New claim",
     "submit": "Submit claim",

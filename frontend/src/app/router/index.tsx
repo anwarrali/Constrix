@@ -56,7 +56,6 @@ const IFCWorkspacePage = lazy(() => import("../../features/ifc/pages/IFCWorkspac
 const AIIntelligencePage = lazy(() => import("../../features/ai-intelligence/pages/AIIntelligencePage").then((m) => ({ default: m.AIIntelligencePage })));
 const AgentsPage = lazy(() => import("../../features/agents/pages/AgentsPage").then((m) => ({ default: m.AgentsPage })));
 const CollaborationPage = lazy(() => import("../../features/collaboration/pages/CollaborationPage").then((m) => ({ default: m.CollaborationPage })));
-const McpClientsPage = lazy(() => import("../../features/settings/pages/McpClientsPage").then((m) => ({ default: m.McpClientsPage })));
 
 export const Router = () => {
   return (
@@ -87,7 +86,9 @@ export const Router = () => {
             <Route element={<PermissionGuard permissions={["platform.manage_users"]} />}>
               <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboard />} />
               <Route path={ROUTES.USERS}           element={<UsersPage />} />
-              <Route path={ROUTES.ADMIN_TEAMS}     element={<ProjectTeamPage />} />
+            </Route>
+            <Route element={<PermissionGuard permissions={["platform.manage_users", "project.manage_members"]} requireAll />}>
+              <Route path={ROUTES.ADMIN_TEAMS} element={<ProjectTeamPage />} />
             </Route>
             <Route element={<PermissionGuard permissions={["platform.manage_permissions"]} />}>
               <Route path={ROUTES.ADMIN_ACCESS_CONTROL} element={<AccessControlPage />} />
@@ -109,10 +110,12 @@ export const Router = () => {
               <Route path={ROUTES.PROJECT_DETAIL}    element={<ProjectDetailPage />} />
               <Route path={ROUTES.PROJECT_DASHBOARD} element={<ProjectDetailPage />} />
             </Route>
-            <Route element={<PermissionGuard permissions={["task.view"]} />}>
+            <Route element={<PermissionGuard permissions={["task.view"]} hideFromClients />}>
               <Route path={ROUTES.PROJECT_MY_WORK}   element={<EngineerDashboard />} />
               <Route path={ROUTES.PROJECT_TASKS}     element={<TasksPage />} />
               <Route path={ROUTES.PROJECT_TASK_DETAIL} element={<TaskDetailPage />} />
+            </Route>
+            <Route element={<PermissionGuard permissions={["task.view"]} />}>
               <Route path={ROUTES.PROJECT_MESSAGES}  element={<MessagesPage />} />
               <Route path={ROUTES.PROJECT_NOTIFICATIONS} element={<NotificationsPage />} />
               <Route path={ROUTES.PROJECT_EVIDENCE}  element={<EvidencePhotoArchivePage />} />
@@ -135,12 +138,14 @@ export const Router = () => {
             <Route element={<PermissionGuard permissions={["design_change.view"]} />}>
               <Route path={ROUTES.PROJECT_DESIGN_CHANGES} element={<DesignChangesPage />} />
             </Route>
-            <Route element={<PermissionGuard permissions={["cost_validation.review"]} />}>
+            <Route element={<PermissionGuard permissions={["cost_validation.review", "client_portal.view"]} />}>
               <Route path={ROUTES.PROJECT_COSTS} element={<CostClaimsPage />} />
             </Route>
 
-            <Route element={<PermissionGuard permissions={["schedule.view"]} />}>
+            <Route element={<PermissionGuard permissions={["schedule.view"]} hideFromClients />}>
               <Route path={ROUTES.PROJECT_SCHEDULE}   element={<ProjectSchedulePage />} />
+            </Route>
+            <Route element={<PermissionGuard permissions={["schedule.view"]} />}>
               <Route path={ROUTES.PROJECT_MILESTONES} element={<MilestonesPage />} />
             </Route>
             <Route element={<PermissionGuard permissions={["ifc.view"]} />}>
@@ -177,7 +182,7 @@ export const Router = () => {
             ))}
 
             <Route element={<WorkScopeGuard />}>
-            <Route element={<PermissionGuard permissions={["task.view"]} />}>
+            <Route element={<PermissionGuard permissions={["task.view"]} hideFromClients />}>
               <Route path={ROUTES.TASKS}       element={<TasksPage />} />
               <Route path={ROUTES.TASK_DETAIL} element={<TaskDetailPage />} />
             </Route>
@@ -211,7 +216,6 @@ export const Router = () => {
 
             <Route path={ROUTES.NOTIFICATIONS}   element={<NotificationsPage />} />
             <Route path={ROUTES.SETTINGS}        element={<ProfilePage />} />
-            <Route path={ROUTES.MCP_CLIENTS}     element={<McpClientsPage />} />
             <Route path={ROUTES.CHANGE_PASSWORD} element={<ProfilePage />} />
           </Route>
         </Route>

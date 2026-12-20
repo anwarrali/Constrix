@@ -10,6 +10,20 @@ import { useAuth } from "../../hooks/useAuth";
 import { ROUTES } from "../../utils/constants";
 import { ConstrixLogo } from "../../components/brand/ConstrixLogo";
 
+type LoginFailure = { response?: { status?: number; headers?: Record<string, unknown> } };
+
+const loginErrorText = (err: unknown, t: (key: string, options?: Record<string, unknown>) => string) => {
+  const response = (err as LoginFailure)?.response;
+  if (!response) return t("auth.serverUnreachable");
+  if (response.status === 401) return t("auth.invalidCredentials");
+  if (response.status === 429) {
+    const seconds = Number(response.headers?.["retry-after"]);
+    const minutes = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 15;
+    return t("auth.tooManyAttempts", { count: minutes });
+  }
+  return errorMessage(err, t("auth.invalidCredentials"));
+};
+
 export const LoginPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -33,7 +47,7 @@ export const LoginPage = () => {
         { replace: true },
       );
     } catch (err: unknown) {
-      setError(errorMessage(err, t("auth.invalidCredentials")));
+      setError(loginErrorText(err, t));
     }
   };
 

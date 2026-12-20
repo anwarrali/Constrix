@@ -37,10 +37,17 @@ def reviewer_refusal(
         or not membership.is_active
         or user is None
         or user.status != UserStatus.ACTIVE
-        or not user.is_internal
         or membership.party_id is not None
     ):
         return NOT_A_REVIEWER
+    if not user.is_internal:
+        from app.services import rbac
+        # An outside consultant with the External Reviewer role may be named
+        # a reviewer; naming them is what grants the review authority.
+        if not (rbac.holds_external_reviewer_role(db, user)
+                and "task.review" in rbac.role_permission_codes(db, user.org_role_id)):
+            return NOT_A_REVIEWER
+        return None
     if not has_permission(db, user, "task.review", project_id):
         return NOT_A_REVIEWER
     return None

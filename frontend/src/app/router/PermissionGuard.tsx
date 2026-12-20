@@ -2,21 +2,23 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useRole } from "../../hooks/useRole";
 import { usePermissionStore } from "../store/permission.store";
-import { projectModulePath } from "../../utils/projectRoutes";
+import { isClientView, projectModulePath } from "../../utils/projectRoutes";
 
 interface PermissionGuardProps {
   permissions: string[];
   requireAll?: boolean;
   redirectTo?: string;
+  hideFromClients?: boolean;
 }
 
 export const PermissionGuard = ({
   permissions,
   requireAll = false,
   redirectTo,
+  hideFromClients = false,
 }: PermissionGuardProps) => {
   const { t } = useTranslation();
-  const { hasCapability, permissionsReady } = useRole();
+  const { hasCapability, permissionsReady, isInternal } = useRole();
   const { pathname } = useLocation();
   const projectId = pathname.match(/^\/projects\/([^/]+)(?:\/|$)/)?.[1];
   const loadedProjectId = usePermissionStore((state) => state.project?.id);
@@ -26,9 +28,10 @@ export const PermissionGuard = ({
   }
   if (!permissionsReady) return <Outlet />;
 
-  const allowed = requireAll
+  const allowed = (requireAll
     ? permissions.every((code) => hasCapability(code))
-    : permissions.some((code) => hasCapability(code));
+    : permissions.some((code) => hasCapability(code)))
+    && !(hideFromClients && isClientView(hasCapability, isInternal));
 
   if (!allowed) {
     const fallback = projectId

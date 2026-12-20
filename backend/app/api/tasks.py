@@ -407,15 +407,15 @@ def list_tasks(
         if not user_has_project_access(db, current_user, project_id):
             raise HTTPException(status_code=403, detail="You do not have access to this project")
         require(db, current_user, VIEW, project_id)
-    query = query.filter(Task.project_id.in_(projects_with_permission(
-        db, current_user, VIEW, _accessible_project_ids(db, current_user),
-    )))
-    if not work_scope.sees_all_tasks(db, current_user, project_id) and not project_id:
-        raise HTTPException(status_code=400, detail="Select a project to list your work")
     if project_id:
-        query = work_scope.narrow_to_own_work(query, db, current_user, project_id)
-    if project_id:
-        query = query.filter(Task.project_id == project_id)
+        query = work_scope.narrow_to_own_work(
+            query.filter(Task.project_id == project_id), db, current_user, project_id,
+        )
+    else:
+        query = work_scope.narrow_to_own_work_across(
+            query, db, current_user,
+            projects_with_permission(db, current_user, VIEW, _accessible_project_ids(db, current_user)),
+        )
     query = _apply_task_filters(
         query, assignee_id=assignee_id, status=status, discipline=discipline,
         priority=priority, search=search, is_critical_path=is_critical_path,
@@ -430,8 +430,6 @@ def get_my_tasks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not project_id and not work_scope.sees_all_tasks(db, current_user, None):
-        raise HTTPException(status_code=400, detail="Select a project to list your work")
     query = db.query(Task).filter(Task.assignees.any(User.id == current_user.id))
     if project_id:
         if not user_has_project_access(db, current_user, project_id):

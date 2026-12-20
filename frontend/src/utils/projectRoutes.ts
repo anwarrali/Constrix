@@ -28,6 +28,13 @@ const MODULE_PERMISSIONS: Record<string, string> = {
   parties: "project.manage_parties",
 };
 
+// The client sees progress, milestones, site reports and photos, not the
+// engineering work behind them (tasks and the detailed schedule).
+export const CLIENT_HIDDEN_MODULES = new Set(["my-work", "tasks", "schedule"]);
+
+export const isClientView = (can: (code: string) => boolean, isInternal: boolean) =>
+  !isInternal && can("client_portal.view");
+
 export const portfolioProjectsPath = () => "/projects";
 
 export const projectWorkspaceBase = (projectId: string) =>

@@ -32,12 +32,15 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
   const boardRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startScroll: number } | null>(null);
-  const [metrics, setMetrics] = useState({ left: 0, width: 1, scrollWidth: 1 });
+  const [metrics, setMetrics] = useState({ left: 0, width: 1, scrollWidth: 1, rtl: false });
 
+  // In right-to-left layouts scrollLeft runs from 0 down to negative values, so
+  // positions are kept as a distance from the inline start and signed on write.
   const readMetrics = useCallback(() => {
     const board = boardRef.current;
     if (!board) return;
-    setMetrics({ left: board.scrollLeft, width: board.clientWidth, scrollWidth: board.scrollWidth });
+    const rtl = getComputedStyle(board).direction === "rtl";
+    setMetrics({ left: Math.abs(board.scrollLeft), width: board.clientWidth, scrollWidth: board.scrollWidth, rtl });
   }, []);
 
   useLayoutEffect(() => {
@@ -57,8 +60,9 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
       const board = boardRef.current;
       const track = trackRef.current;
       if (!state || !board || !track) return;
+      const sign = getComputedStyle(board).direction === "rtl" ? -1 : 1;
       const ratio = board.scrollWidth / Math.max(1, track.clientWidth);
-      board.scrollLeft = state.startScroll + (event.clientX - state.startX) * ratio;
+      board.scrollLeft = sign * Math.max(0, state.startScroll + sign * (event.clientX - state.startX) * ratio);
     };
     window.addEventListener("pointermove", drag);
     window.addEventListener("pointerup", stop);
@@ -72,7 +76,8 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
 
   if (isLoading) return <Loader text={t("common.loading")} />;
 
-  const move = (direction: number) => boardRef.current?.scrollBy({ left: direction * COLUMN_STEP, behavior: "smooth" });
+  const sign = metrics.rtl ? -1 : 1;
+  const move = (direction: number) => boardRef.current?.scrollBy({ left: sign * direction * COLUMN_STEP, behavior: "smooth" });
   const maxScroll = Math.max(0, metrics.scrollWidth - metrics.width);
   const atStart = metrics.left <= 1;
   const atEnd = metrics.left >= maxScroll - 1;
@@ -109,24 +114,32 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
             aria-controls="task-board-columns"
             aria-orientation="horizontal"
             aria-valuenow={Math.round(maxScroll ? (metrics.left / maxScroll) * 100 : 0)}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const towardRight = event.key === "ArrowRight";
+              move(towardRight === !metrics.rtl ? 1 : -1);
+            }}
             onPointerDown={(event) => {
               const board = boardRef.current;
               const track = trackRef.current;
               if (!board || !track) return;
               const bounds = track.getBoundingClientRect();
-              const thumbStart = bounds.left + (thumbLeft / 100) * bounds.width;
+              const fromStart = metrics.rtl ? bounds.right - event.clientX : event.clientX - bounds.left;
+              const thumbStart = (thumbLeft / 100) * bounds.width;
               const thumbEnd = thumbStart + (thumbWidth / 100) * bounds.width;
-              if (event.clientX < thumbStart || event.clientX > thumbEnd) {
-                const target = ((event.clientX - bounds.left) / bounds.width) * board.scrollWidth - board.clientWidth / 2;
-                board.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+              if (fromStart < thumbStart || fromStart > thumbEnd) {
+                const target = (fromStart / bounds.width) * board.scrollWidth - board.clientWidth / 2;
+                board.scrollTo({ left: sign * Math.max(0, target), behavior: "smooth" });
                 return;
               }
-              dragRef.current = { startX: event.clientX, startScroll: board.scrollLeft };
+              dragRef.current = { startX: event.clientX, startScroll: Math.abs(board.scrollLeft) };
             }}
           >
             <div
-              className="absolute top-0 h-2 bg-primary/60 transition-[left] duration-75"
-              style={{ width: `${thumbWidth}%`, left: `${thumbLeft}%` }}
+              className="absolute top-0 h-2 bg-primary/60 transition-[inset-inline-start] duration-75"
+              style={{ width: `${thumbWidth}%`, insetInlineStart: `${thumbLeft}%` }}
             />
           </div>
         )}
@@ -138,7 +151,7 @@ export const TaskBoard = ({ tasks, isLoading, onEdit, onDelete }: TaskBoardProps
         onWheel={(event) => {
           if (event.shiftKey && boardRef.current) {
             event.preventDefault();
-            boardRef.current.scrollLeft += event.deltaY;
+            boardRef.current.scrollLeft += sign * event.deltaY;
           }
         }}
         className="flex gap-4 overflow-x-auto pb-4 snap-x scroll-smooth"

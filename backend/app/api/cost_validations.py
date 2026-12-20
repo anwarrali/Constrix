@@ -36,6 +36,29 @@ def risk_for_variance(variance: float | None) -> CostRiskLevel | None:
 def _counted(status: CostValidationStatus, certified) -> float:
     return float(certified or 0) if status == CostValidationStatus.APPROVED else 0.0
 
+def _reads_all_claims(db: Session, user: User, project_id: uuid.UUID) -> bool:
+    return has_permission(db, user, "cost_validation.review", project_id) or has_permission(
+        db, user, "project.edit", project_id
+    )
+
+
+def _reads_certified_claims(db: Session, user: User, project_id: uuid.UUID) -> bool:
+    return has_permission(db, user, "client_portal.view", project_id)
+
+
+def _visible_claims(db: Session, user: User, project_id: uuid.UUID, query):
+    """Reviewers and project editors see every claim and a submitter sees their
+    own. The client, who pays, sees what the consultant has certified, never a
+    claim still under review. Everyone else sees none."""
+    if _reads_all_claims(db, user, project_id):
+        return query
+    if has_permission(db, user, "cost_validation.submit", project_id):
+        return query.filter(CostValidation.requested_by_id == user.id)
+    if _reads_certified_claims(db, user, project_id):
+        return query.filter(CostValidation.status == CostValidationStatus.APPROVED)
+    return None
+
+
 @router.get("", response_model=List[CostValidationOut])
 def list_cost_validations(
     project_id: Optional[uuid.UUID] = None,
@@ -51,7 +74,28 @@ def list_cost_validations(
         query = query.filter(CostValidation.project_id == project_id)
     if status:
         query = query.filter(CostValidation.status == status)
-    return query.all()
+    if project_id:
+        visible = _visible_claims(db, current_user, project_id, query)
+        return visible.all() if visible is not None else []
+    rows = query.all()
+    allowed: dict[uuid.UUID, str] = {}
+    result = []
+    for row in rows:
+        if row.project_id not in allowed:
+            allowed[row.project_id] = (
+                "all" if _reads_all_claims(db, current_user, row.project_id)
+                else "own" if has_permission(db, current_user, "cost_validation.submit", row.project_id)
+                else "certified" if _reads_certified_claims(db, current_user, row.project_id)
+                else "none"
+            )
+        scope = allowed[row.project_id]
+        if (
+            scope == "all"
+            or (scope == "own" and row.requested_by_id == current_user.id)
+            or (scope == "certified" and row.status == CostValidationStatus.APPROVED)
+        ):
+            result.append(row)
+    return result
 
 @router.get("/project/{project_id}", response_model=List[CostValidationOut])
 def get_cost_validations_by_project(
@@ -61,7 +105,12 @@ def get_cost_validations_by_project(
 ):
     if not user_has_project_access(db, current_user, project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
-    return db.query(CostValidation).filter(CostValidation.project_id == project_id).all()
+    visible = _visible_claims(
+        db, current_user, project_id, db.query(CostValidation).filter(CostValidation.project_id == project_id)
+    )
+    if visible is None:
+        raise HTTPException(status_code=403, detail="You do not have permission to view cost claims")
+    return visible.all()
 
 @router.get("/{validation_id}", response_model=CostValidationOut)
 def get_cost_validation_by_id(
@@ -74,6 +123,15 @@ def get_cost_validation_by_id(
         raise HTTPException(status_code=404, detail="Cost validation request not found")
     if not user_has_project_access(db, current_user, val.project_id):
         raise HTTPException(status_code=403, detail="You do not have access to this project")
+    certified_for_client = val.status == CostValidationStatus.APPROVED and _reads_certified_claims(
+        db, current_user, val.project_id
+    )
+    if (
+        not _reads_all_claims(db, current_user, val.project_id)
+        and val.requested_by_id != current_user.id
+        and not certified_for_client
+    ):
+        raise HTTPException(status_code=403, detail="You do not have permission to view this cost claim")
     return val
 
 @router.post("", response_model=CostValidationOut)
@@ -85,7 +143,8 @@ def create_cost_validation(
     project = db.query(Project).filter(Project.id == val_data.project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    require(db, current_user, "project.edit", val_data.project_id)
+    if not has_permission(db, current_user, "cost_validation.submit", val_data.project_id):
+        require(db, current_user, "project.edit", val_data.project_id)
         
     variance = variance_percentage(val_data.requested_cost, val_data.planned_amount)
     new_val = CostValidation(
@@ -125,6 +184,8 @@ def review_cost_validation(
         db, current_user, "cost_validation.review", val.project_id
     ) or not user_has_project_access(db, current_user, val.project_id):
         raise HTTPException(status_code=403, detail="Only an assigned consultant can certify payment claims")
+    if val.requested_by_id == current_user.id:
+        raise HTTPException(status_code=403, detail="You cannot review a cost claim you submitted")
     if review_data.status == CostValidationStatus.APPROVED and review_data.certified_amount is None:
         raise HTTPException(status_code=400, detail="certifiedAmount is required when approving a claim")
     if review_data.status == CostValidationStatus.PENDING:

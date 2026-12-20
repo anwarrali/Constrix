@@ -631,9 +631,9 @@ class _QuickActions extends StatelessWidget {
         (l10n.navMyActions, Icons.checklist_rounded, '/actions'),
       ],
       'owner' => [
+        (l10n.navReports, Icons.description_outlined, '/reports'),
         (l10n.navMyActions, Icons.checklist_rounded, '/actions'),
-        (l10n.navDesignChanges, Icons.architecture_rounded, '/design-changes'),
-        (l10n.navDocuments, Icons.folder_outlined, '/documents'),
+        (l10n.navMessages, Icons.forum_outlined, '/messages'),
       ],
       _ => [
         (l10n.navMyActions, Icons.checklist_rounded, '/actions'),

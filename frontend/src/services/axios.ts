@@ -106,7 +106,8 @@ axiosInstance.interceptors.response.use(
       window.dispatchEvent(new Event("permissions:stale"));
     }
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const authScreenRequest = /\/auth\/(login|forgot-password|reset-password)/.test(originalRequest?.url ?? "");
+    if (error.response?.status === 401 && !originalRequest._retry && !authScreenRequest) {
       originalRequest._retry = true;
       const tokens = getTokens();
 

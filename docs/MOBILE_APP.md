@@ -4,20 +4,22 @@
 
 The phone cannot use `127.0.0.1` or `localhost` to reach a backend running on a development computer. Those addresses point to the phone itself.
 
-The current development default is:
+The built-in default is `http://127.0.0.1:8000/api/v1`, which only works for a desktop build on the same computer. Always pass the address at build time:
 
-```text
-http://192.168.88.6:8000/api/v1
-```
+| Where the app runs | `API_BASE_URL` |
+| --- | --- |
+| Android emulator | `http://10.0.2.2:8000/api/v1` (the emulator's name for the host computer) |
+| Real phone, same Wi-Fi | `http://<computer Wi-Fi IPv4>:8000/api/v1` |
+| Real phone, deployed server | `https://<api host>/api/v1` |
 
-The backend must listen on `0.0.0.0:8000`, and the phone and computer must be connected to the same Wi-Fi network. Before building, verify `http://192.168.88.6:8000/health` in the phone browser.
-
-For another network or a deployed HTTPS server, always override the URL at build time:
+The computer's Wi-Fi address comes from the router and can change between days, so read it again with `ipconfig` (the IPv4 line under "Wireless LAN adapter Wi-Fi", not a VirtualBox or vEthernet adapter). Docker publishes port 8000 on every interface, and the phone and computer must be on the same Wi-Fi network. Before building, open `http://<that address>:8000/health` in the phone's browser; it must show `{"status":"healthy"}`.
 
 ```powershell
 flutter run --dart-define=API_BASE_URL=http://YOUR_COMPUTER_LAN_IP:8000/api/v1
 flutter build apk --release --dart-define=API_BASE_URL=https://YOUR_API_HOST/api/v1
 ```
+
+Plain `http` only works in a debug build (`flutter run`, or `flutter build apk --debug`). Release builds turn off cleartext traffic, so a release APK pointed at an `http://` LAN address fails with a connection error even when `/health` opens in the browser. Release builds need the deployed HTTPS address.
 
 For a development-only readiness screen, add
 `--dart-define=ENABLE_AI_DIAGNOSTICS=true` and open
