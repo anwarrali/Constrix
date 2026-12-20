@@ -132,7 +132,7 @@ On GitHub: the repository → **Settings → Deploy keys → Add deploy key**, p
 leave *Allow write access* unchecked. Then on the server:
 
 ```bash
-git clone git@github.com:anwarrali/smart_construction_platform.git ~/constrix
+git clone git@github.com:anwarrali/Constrix.git ~/constrix
 cd ~/constrix
 bash deploy/init-env.sh api.example.com https://app.example.com
 ```
