@@ -8,20 +8,21 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-constrix}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/production.env}
       POSTGRES_DB: ${POSTGRES_DB:-constrix}
-    # Defaults suit a 12 GB / 2-core VM shared with the backend and worker.
-    # On a different machine, override the PG_* values in deploy/production.env.
+    # Defaults suit an 8 GB / 4-core VPS (Contabo Cloud VPS) shared with the
+    # backend and worker. On a different machine, override the PG_* values in
+    # deploy/production.env.
     command:
       - postgres
       - -c
-      - shared_buffers=${PG_SHARED_BUFFERS:-2GB}
+      - shared_buffers=${PG_SHARED_BUFFERS:-1GB}
       - -c
-      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-6GB}
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-4GB}
       - -c
       - work_mem=${PG_WORK_MEM:-16MB}
       - -c
-      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-1GB}
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-512MB}
       - -c
-      - autovacuum_work_mem=${PG_AUTOVACUUM_WORK_MEM:-256MB}
+      - autovacuum_work_mem=${PG_AUTOVACUUM_WORK_MEM:-128MB}
       - -c
       - max_connections=${PG_MAX_CONNECTIONS:-100}
       - -c
@@ -29,7 +30,7 @@ services:
       - -c
       - min_wal_size=512MB
       - -c
-      - max_wal_size=2GB
+      - max_wal_size=1GB
       - -c
       - checkpoint_completion_target=0.9
       - -c
@@ -55,7 +56,7 @@ services:
       retries: 10
     # Parallel HNSW index builds keep the graph in shared memory, so this has
     # to be larger than maintenance_work_mem.
-    shm_size: 2gb
+    shm_size: 1gb
     logging: &logging
       driver: json-file
       options:

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# One-time preparation of a fresh Ubuntu server (22.04 or 24.04, arm64 or amd64).
+# One-time preparation of a fresh Ubuntu server (22.04 or 24.04, amd64 or arm64).
 #
-#   sudo bash deploy/setup-server.sh
+#   bash setup-server.sh          (as root, e.g. on a new Contabo VPS)
+#   sudo bash setup-server.sh     (as a sudo user, e.g. ubuntu on Oracle)
 #
-# Works on an Oracle Cloud VM and on an ordinary VPS (Contabo, Hetzner, ...).
+# Made for a Contabo Cloud VPS; also works on Oracle Cloud and other VPSes.
 # Environment overrides:
 #   SWAP_SIZE=4G          size of /swapfile (0 to skip)
 #   FIREWALL=auto         auto | iptables | ufw | none
@@ -24,9 +25,12 @@ echo "==> Architecture: $(dpkg --print-architecture) ($(uname -m))"
 
 echo "==> System update"
 export DEBIAN_FRONTEND=noninteractive
+# Ubuntu 24.04's needrestart would otherwise stop and ask which services to restart.
+export NEEDRESTART_MODE=a
+apt_opts=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 apt-get update -y
-apt-get upgrade -y
-apt-get install -y ca-certificates curl git cron unattended-upgrades fail2ban
+apt-get "${apt_opts[@]}" upgrade
+apt-get "${apt_opts[@]}" install ca-certificates curl git cron openssl unattended-upgrades fail2ban
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "==> Firewall (SSH, HTTP, HTTPS)"
@@ -73,10 +77,10 @@ case $FIREWALL in
     fi
     ;;
   ufw)
-    apt-get install -y ufw
+    apt-get "${apt_opts[@]}" install ufw
     ufw default deny incoming
     ufw default allow outgoing
-    ufw allow OpenSSH
+    ufw allow 22/tcp
     ufw allow 80/tcp
     ufw allow 443/tcp
     ufw allow 443/udp
@@ -101,13 +105,17 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
     > /etc/apt/sources.list.d/docker.list
   apt-get update -y
-  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  apt-get "${apt_opts[@]}" install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
 systemctl enable --now docker
 
 echo "==> Swap"
-if [[ $SWAP_SIZE != 0 ]] && ! swapon --show | grep -q /swapfile; then
-  fallocate -l "$SWAP_SIZE" /swapfile
+if [[ $SWAP_SIZE == 0 ]]; then
+  echo "    Skipping swap (SWAP_SIZE=0)."
+elif [[ -n $(swapon --show --noheadings) ]]; then
+  echo "    Swap already exists:"; swapon --show
+else
+  fallocate -l "$SWAP_SIZE" /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=$(( $(numfmt --from=iec "$SWAP_SIZE") / 1048576 )) status=none
   chmod 600 /swapfile
   mkswap /swapfile
   swapon /swapfile
@@ -124,10 +132,12 @@ usermod -aG docker "$DEPLOY_USER"
 deploy_home=$(getent passwd "$DEPLOY_USER" | cut -d: -f6)
 login_home=$(getent passwd "$login_user" | cut -d: -f6)
 install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$deploy_home/.ssh"
-# Oracle puts your key in /home/ubuntu/.ssh; most VPSes put it in /root/.ssh.
+# Contabo and most VPSes put your key in /root/.ssh; Oracle in /home/ubuntu/.ssh.
+key_copied=false
 for keys in "$login_home/.ssh/authorized_keys" /root/.ssh/authorized_keys; do
   if [[ -s $keys ]]; then
     install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$keys" "$deploy_home/.ssh/authorized_keys"
+    key_copied=true
     break
   fi
 done
@@ -140,7 +150,12 @@ CRON
 chmod 644 /etc/cron.d/constrix-backup
 
 echo
-echo "Done (firewall: ${FIREWALL}). Next, as the ${DEPLOY_USER} user (ssh ${DEPLOY_USER}@<server-ip>):"
-echo "  git clone <your repository URL> ~/constrix"
-echo "  cd ~/constrix && bash deploy/init-env.sh api.example.com"
-echo "  then follow DEPLOYMENT.md from step 4."
+echo "Done (firewall: ${FIREWALL}, architecture: $(dpkg --print-architecture))."
+if [[ $key_copied == true ]]; then
+  echo "Next, log in as ${DEPLOY_USER}:  ssh ${DEPLOY_USER}@<server-ip>"
+else
+  echo "WARNING: no SSH key was found in /root/.ssh/authorized_keys, so ${DEPLOY_USER}"
+  echo "cannot log in over SSH yet. Add your public key for root first (DEPLOYMENT.md,"
+  echo "step 2), then run this script again. Until then: su - ${DEPLOY_USER}"
+fi
+echo "Then follow DEPLOYMENT.md from step 4."
