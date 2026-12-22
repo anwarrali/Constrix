@@ -11,10 +11,11 @@ import { ConstrixLogo } from "../../brand/ConstrixLogo";
 
 const NAV_LINKS = [
   { to: ROUTES.HOME, labelKey: "landing.nav.home" },
-  { to: "#architecture", labelKey: "landing.nav.architecture" },
+  { to: "#features", labelKey: "landing.nav.features" },
   { to: "#workflow", labelKey: "landing.nav.workflow" },
   { to: "#mobile-ai", labelKey: "landing.nav.mobileAi" },
-  { to: "#example", labelKey: "landing.nav.example" },
+  { to: "#roles", labelKey: "landing.nav.roles" },
+  { to: "#architecture", labelKey: "landing.nav.architecture" },
 ];
 
 export const Navbar = () => {

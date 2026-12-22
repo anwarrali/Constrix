@@ -3,9 +3,9 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
-  AlertTriangle,
   ArrowDown,
   ArrowRight,
+  Banknote,
   Bell,
   Bot,
   BriefcaseBusiness,
@@ -18,13 +18,13 @@ import {
   CircleUserRound,
   ClipboardList,
   Cloud,
-  Database,
   FileCheck2,
   FileText,
+  FolderSearch,
   Gauge,
   HardHat,
   KeyRound,
-  Laptop,
+  Languages,
   Layers3,
   LockKeyhole,
   MessageSquareText,
@@ -38,10 +38,8 @@ import {
   Sparkles,
   TriangleAlert,
   UserCog,
-  Users,
   Workflow,
   XCircle,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { ROUTES } from "../../utils/constants";
@@ -236,92 +234,6 @@ const ArchitectureDiagram = () => {
   );
 };
 
-const OrganizationHierarchy = () => {
-  const { t, list } = useCopy();
-  const [focus, setFocus] = useState<"consultant" | "contractor">("contractor");
-  return (
-    <section id="team" className="landing-section bg-muted/25 scroll-mt-20">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.org.eyebrow")}
-          title={t("landing.org.title")}
-          description={t("landing.org.description")}
-        />
-        <div className="hierarchy-root">
-          <Building2 size={19} /> {t("landing.org.root")}
-        </div>
-        <div className="hierarchy-split" />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <button
-            className={`hierarchy-branch text-start ${focus === "consultant" ? "is-active" : ""}`}
-            onClick={() => setFocus("consultant")}
-          >
-            <div className="branch-title">
-              <ShieldCheck size={21} />
-              <span>
-                <small>{t("landing.org.ownerSide")}</small>
-                {t("landing.org.ownerCompany")}
-              </span>
-            </div>
-            <div className="branch-lead">
-              <BriefcaseBusiness size={18} />{" "}
-              {t("landing.org.consultantEngineers")}
-            </div>
-            <div className="discipline-grid">
-              {list("landing.org.consultantDisciplines").map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-            <p className="branch-purpose">
-              {t("landing.org.consultantPurpose")}
-            </p>
-          </button>
-          <button
-            className={`hierarchy-branch text-start ${focus === "contractor" ? "is-active" : ""}`}
-            onClick={() => setFocus("contractor")}
-          >
-            <div className="branch-title">
-              <HardHat size={21} />
-              <span>
-                <small>{t("landing.org.contractorSide")}</small>
-                {t("landing.org.contractorCompany")}
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="branch-lead">
-                <CircleUserRound size={18} /> {t("landing.org.projectManager")}
-              </div>
-              <div className="branch-lead">
-                <Users size={18} /> {t("landing.org.siteEngineers")}
-              </div>
-            </div>
-            <div className="discipline-grid">
-              {list("landing.org.contractorDisciplines").map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-            <p className="branch-purpose">
-              {t("landing.org.contractorPurpose")}
-            </p>
-          </button>
-        </div>
-        <div className="communication-bridge">
-          <MessageSquareText size={19} />
-          <span>{t("landing.org.contractorEngineers")}</span>
-          <div className="bridge-line">
-            <i />
-          </div>
-          <strong>{t("landing.org.bridge")}</strong>
-          <div className="bridge-line reverse">
-            <i />
-          </div>
-          <span>{t("landing.org.consultantEngineersShort")}</span>
-        </div>
-      </div>
-    </section>
-  );
-};
-
 const ROLE_KEYS = [
   "owner",
   "projectManager",
@@ -455,49 +367,6 @@ const TaskLifecycle = () => {
   );
 };
 
-const DependencyFlow = () => {
-  const { t } = useCopy();
-  return (
-    <section className="landing-section">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.dependency.eyebrow")}
-          title={t("landing.dependency.title")}
-        />
-        <div className="dependency-flow">
-          <div className="dependency-task done">
-            <span>{t("landing.dependency.task01")}</span>
-            <HardHat size={22} />
-            <strong>{t("landing.dependency.foundation")}</strong>
-            <em>
-              <Check size={14} /> {t("landing.dependency.approved")}
-            </em>
-          </div>
-          <FlowArrow label={t("landing.dependency.gate")} />
-          <div className="dependency-task current">
-            <span>{t("landing.dependency.task02")}</span>
-            <Activity size={22} />
-            <strong>{t("landing.dependency.concrete")}</strong>
-            <em>{t("landing.dependency.readyToStart")}</em>
-          </div>
-          <FlowArrow label={t("landing.dependency.gate")} />
-          <div className="dependency-task locked">
-            <span>{t("landing.dependency.task03")}</span>
-            <LockKeyhole size={22} />
-            <strong>{t("landing.dependency.columns")}</strong>
-            <em>{t("landing.dependency.blocked")}</em>
-          </div>
-        </div>
-        <p className="statement-line">
-          <LockKeyhole size={20} />
-          <strong>{t("landing.dependency.statementStrong")}</strong>{" "}
-          {t("landing.dependency.statementRest")}
-        </p>
-      </div>
-    </section>
-  );
-};
-
 const MobileFlow = () => {
   const { t, list } = useCopy();
   const [recording, setRecording] = useState(false);
@@ -576,18 +445,19 @@ const MobileFlow = () => {
             <div className="extraction-grid">
               <span>
                 <small>{t("landing.mobile.fieldTask")}</small>
-                {t("landing.dependency.foundation")}
+                {t("landing.mobile.taskValue")}
               </span>
               <span>
-                <small>{t("landing.mobile.fieldProgress")}</small>80%
+                <small>{t("landing.mobile.fieldProgress")}</small>
+                {t("landing.mobile.progressValue")}
               </span>
               <span>
-                <small>{t("landing.mobile.fieldIssue")}</small>
-                {t("landing.mobile.steelDelay")}
+                <small>{t("landing.mobile.fieldCost")}</small>
+                {t("landing.mobile.costValue")}
               </span>
               <span>
-                <small>{t("landing.mobile.fieldDelay")}</small>
-                {t("landing.mobile.twoHours")}
+                <small>{t("landing.mobile.fieldNext")}</small>
+                {t("landing.mobile.nextValue")}
               </span>
             </div>
             <div className="validation-flow">
@@ -614,16 +484,17 @@ const AILayer = () => {
   const { t } = useCopy();
   const modules = [
     { icon: Mic2, key: "voice" },
-    { icon: Zap, key: "taskUpdates" },
-    { icon: CalendarClock, key: "delay" },
-    { icon: FileCheck2, key: "summaries" },
+    { icon: SearchCheck, key: "askProject" },
+    { icon: Bot, key: "agents" },
+    { icon: Layers3, key: "ifcChecks" },
   ] as const;
   return (
-    <section className="landing-section">
+    <section id="ai" className="landing-section scroll-mt-20">
       <div className="landing-container">
         <SectionHeading
           eyebrow={t("landing.ai.eyebrow")}
           title={t("landing.ai.title")}
+          description={t("landing.ai.description")}
         />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {modules.map(({ icon, key }) => (
@@ -644,350 +515,6 @@ const AILayer = () => {
           <strong>{t("landing.ai.statementStrong")}</strong>{" "}
           {t("landing.ai.statementRest")}
         </p>
-      </div>
-    </section>
-  );
-};
-
-const InformationFlow = () => {
-  const { t, list } = useCopy();
-  const icons: LucideIcon[] = [
-    HardHat,
-    Smartphone,
-    Camera,
-    Bot,
-    ClipboardList,
-    Gauge,
-    SearchCheck,
-    CheckCircle2,
-    Bell,
-  ];
-  const steps = list("landing.infoFlow.steps");
-  return (
-    <section
-      id="information-flow"
-      className="landing-section bg-primary text-primary-foreground scroll-mt-20"
-    >
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.infoFlow.eyebrow")}
-          title={t("landing.infoFlow.title")}
-          description={t("landing.infoFlow.description")}
-        />
-        <div className="information-flow">
-          {steps.map((label, i) => {
-            const Icon = icons[i];
-            return (
-              <div className="information-node" key={label}>
-                <span>
-                  <Icon size={19} />
-                </span>
-                <strong>{label}</strong>
-                {i < steps.length - 1 && (
-                  <div className="animated-connector">
-                    <i />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const ContractorConsultantComparison = () => {
-  const { t, list } = useCopy();
-  return (
-    <section className="landing-section">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.comparison.eyebrow")}
-          title={t("landing.comparison.title")}
-        />
-        <div className="comparison-grid">
-          <div className="comparison-side contractor">
-            <HardHat size={28} />
-            <p>{t("landing.comparison.responsibleFor")}</p>
-            <h3>{t("landing.comparison.execution")}</h3>
-            <ul>
-              {list("landing.comparison.contractorItems").map((x) => (
-                <li key={x}>
-                  <Check size={15} />
-                  {x}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="comparison-middle">
-            {list("landing.comparison.middle").map((x, i, all) => (
-              <span key={x}>
-                {x}
-                {i < all.length - 1 && <ArrowDown />}
-              </span>
-            ))}
-          </div>
-          <div className="comparison-side consultant">
-            <SearchCheck size={28} />
-            <p>{t("landing.comparison.responsibleFor")}</p>
-            <h3>{t("landing.comparison.verification")}</h3>
-            <ul>
-              {list("landing.comparison.consultantItems").map((x) => (
-                <li key={x}>
-                  <Check size={15} />
-                  {x}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <div className="communication-loop">
-          {list("landing.comparison.loop").map((x, i, all) => (
-            <span key={x}>
-              {x}
-              {i < all.length - 1 && <ArrowRight className="rtl-flip" />}
-            </span>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const WebApplication = () => {
-  const { t, list } = useCopy();
-  const stats = list("landing.web.stats");
-  const tones = ["green", "blue", "amber", "red"];
-  const values = ["68%", "24", "5", "3"];
-  return (
-    <section className="landing-section bg-muted/25">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.web.eyebrow")}
-          title={t("landing.web.title")}
-          description={t("landing.web.description")}
-        />
-        <div className="dashboard-mockup">
-          <div className="dashboard-sidebar">
-            <Layers3 size={23} />
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="dashboard-content">
-            <div className="dashboard-toolbar">
-              <div>
-                <small>{t("landing.mobile.projectName")}</small>
-                <strong>{t("landing.web.commandCenter")}</strong>
-              </div>
-              <div className="avatar-stack">
-                <i />
-                <i />
-                <i />
-              </div>
-            </div>
-            <div className="dashboard-stats">
-              {stats.map((label, i) => (
-                <div key={label} className={`stat-${tones[i]}`}>
-                  <small>{label}</small>
-                  <strong>{values[i]}</strong>
-                </div>
-              ))}
-            </div>
-            <div className="dashboard-lower">
-              <div>
-                <div className="flex items-center justify-between">
-                  <strong>{t("landing.web.milestoneProgress")}</strong>
-                  <span>68%</span>
-                </div>
-                <div className="chart-bars">
-                  {[38, 60, 48, 78, 68, 88, 72].map((h, i) => (
-                    <i key={i} style={{ height: `${h}%` }} />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <strong>{t("landing.web.recentReports")}</strong>
-                {list("landing.web.reports").map((x, i) => (
-                  <p key={x}>
-                    <span>{i + 1}</span>
-                    {x}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const SystemViews = () => {
-  const { t, list } = useCopy();
-  const icons: LucideIcon[] = [
-    Smartphone,
-    Laptop,
-    SearchCheck,
-    Building2,
-    UserCog,
-  ];
-  return (
-    <section className="landing-section">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.views.eyebrow")}
-          title={t("landing.views.title")}
-        />
-        <div className="system-orbit">
-          <div className="orbit-center">
-            <Database size={30} />
-            <strong>{t("landing.views.centralData")}</strong>
-            <span>
-              <KeyRound size={14} /> {t("landing.views.rbac")}
-            </span>
-          </div>
-          {list("landing.views.items").map((view, i) => {
-            const Icon = icons[i];
-            return (
-              <div key={view} className={`orbit-view orbit-${i + 1}`}>
-                <Icon size={19} />
-                <span>{view}</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mx-auto mt-8 max-w-2xl text-center text-muted-foreground">
-          {t("landing.views.note")}
-        </p>
-      </div>
-    </section>
-  );
-};
-
-const ProjectExample = () => {
-  const { t, list } = useCopy();
-  const [selected, setSelected] = useState(1);
-  const titles = list("landing.example.activityTitles");
-  const statuses = list("landing.example.activityStatuses");
-  const progress = [100, 75, 0];
-  const tones = ["green", "blue", "amber"];
-  return (
-    <section
-      id="example"
-      className="landing-section landing-ink text-white scroll-mt-20"
-    >
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.example.eyebrow")}
-          title={t("landing.mobile.projectName")}
-          description={t("landing.example.description")}
-        />
-        <div className="example-grid">
-          <div className="space-y-3">
-            {titles.map((title, i) => (
-              <button
-                className={`project-activity ${selected === i ? "active" : ""}`}
-                onClick={() => setSelected(i)}
-                key={title}
-              >
-                <span className={`activity-icon ${tones[i]}`}>
-                  {i === 2 ? (
-                    <LockKeyhole size={18} />
-                  ) : (
-                    <CheckCircle2 size={18} />
-                  )}
-                </span>
-                <span>
-                  <strong>{title}</strong>
-                  <small>{statuses[i]}</small>
-                </span>
-                <b>{progress[i]}%</b>
-              </button>
-            ))}
-          </div>
-          <div className="project-detail">
-            <div className="flex items-start justify-between">
-              <div>
-                <small>{t("landing.example.selectedActivity")}</small>
-                <h3>{titles[selected]}</h3>
-              </div>
-              <span className={`status-pill ${tones[selected]}`}>
-                {statuses[selected]}
-              </span>
-            </div>
-            <div className="progress-track">
-              <i style={{ width: `${progress[selected]}%` }} />
-            </div>
-            {selected === 2 ? (
-              <div className="blocked-reason">
-                <LockKeyhole size={20} />
-                <span>
-                  <small>{t("landing.example.blockedBecause")}</small>
-                  {t("landing.example.blockedReason")}
-                </span>
-              </div>
-            ) : (
-              <p className="latest-update">
-                {t("landing.example.latestUpdate")}
-              </p>
-            )}
-            <div className="project-metrics">
-              <span>
-                <small>{t("landing.example.consultantReviews")}</small>
-                <strong>{t("landing.example.twoPending")}</strong>
-              </span>
-              <span>
-                <small>{t("landing.example.openIssues")}</small>
-                <strong>3</strong>
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const WhySection = () => {
-  const { t, list } = useCopy();
-  return (
-    <section className="landing-section">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.why.eyebrow")}
-          title={t("landing.why.title")}
-        />
-        <div className="problem-solution">
-          <div>
-            <span className="side-label problem">
-              <AlertTriangle size={16} /> {t("landing.why.todayProblem")}
-            </span>
-            {list("landing.why.problems").map((x) => (
-              <p key={x}>
-                <XCircle size={16} />
-                {x}
-              </p>
-            ))}
-          </div>
-          <div className="transformation-arrow">
-            <ArrowRight size={26} className="rtl-flip" />
-          </div>
-          <div>
-            <span className="side-label solution">
-              <CheckCircle2 size={16} /> {t("landing.why.solution")}
-            </span>
-            <h3>{t("landing.why.solutionTitle")}</h3>
-            {list("landing.why.solutions").map((x) => (
-              <p key={x}>
-                <CheckCircle2 size={16} />
-                {x}
-              </p>
-            ))}
-          </div>
-        </div>
       </div>
     </section>
   );
@@ -1049,28 +576,28 @@ const FEATURE_KEYS = [
   "scheduling",
   "siteReports",
   "fieldEvidence",
+  "costs",
   "communication",
   "ownerRequests",
-  "siteVisits",
   "documents",
   "ifc",
   "issues",
-  "approvals",
   "reminders",
+  "bilingual",
 ] as const;
 const FEATURE_ICONS: LucideIcon[] = [
   ClipboardList,
   CalendarClock,
   FileText,
   Camera,
+  Banknote,
   MessageSquareText,
   CircleUserRound,
-  CalendarClock,
-  Layers3,
+  FolderSearch,
   Building2,
   TriangleAlert,
-  FileCheck2,
   Bell,
+  Languages,
 ];
 
 const CoreFeatures = () => {
@@ -1099,66 +626,19 @@ const CoreFeatures = () => {
   );
 };
 
-const BimSection = () => {
-  const { t, list } = useCopy();
-  const icons: LucideIcon[] = [
-    Layers3,
-    ClipboardList,
-    CalendarClock,
-    Gauge,
-    TriangleAlert,
-  ];
-  return (
-    <section id="bim" className="landing-section scroll-mt-20">
-      <div className="landing-container">
-        <SectionHeading
-          eyebrow={t("landing.bim.eyebrow")}
-          title={t("landing.bim.title")}
-          description={t("landing.bim.description")}
-        />
-        <div className="bim-stack">
-          {list("landing.bim.inputs").map((label, i) => {
-            const Icon = icons[i];
-            return (
-              <div key={label} className="bim-input">
-                <Icon size={19} />
-                {label}
-              </div>
-            );
-          })}
-        </div>
-        <div className="bim-finding">
-          <div className="section-kicker">
-            <SearchCheck size={14} /> {t("landing.bim.exampleFinding")}
-          </div>
-          <p className="mt-2">
-            <strong>{t("landing.bim.findingStrong")}</strong>{" "}
-            {t("landing.bim.findingRest")}
-          </p>
-          <small>{t("landing.bim.findingMeta")}</small>
-        </div>
-        <div className="statement-line">
-          <ShieldCheck size={17} />
-          <span>{t("landing.bim.advisory")}</span>
-        </div>
-      </div>
-    </section>
-  );
-};
-
 const ACCOUNTABILITY_KEYS = [
   "audit",
-  "acknowledgements",
+  "accessByRole",
   "reviewChains",
-  "reminders",
+  "noSelfApproval",
   "humanAuthority",
   "traceable",
 ] as const;
 const ACCOUNTABILITY_ICONS: LucideIcon[] = [
   Activity,
-  Check,
+  LockKeyhole,
   FileCheck2,
-  Bell,
+  ShieldCheck,
   UserCog,
   Workflow,
 ];
@@ -1221,7 +701,7 @@ export const LandingPage = () => {
                 {t("landing.hero.openPlatform")}{" "}
                 <ArrowRight size={17} className="rtl-flip" />
               </Link>
-              <a href="#workflow" className="secondary-cta">
+              <a href="#features" className="secondary-cta">
                 {t("landing.hero.seeHow")} <ArrowDown size={17} />
               </a>
             </div>
@@ -1283,26 +763,20 @@ export const LandingPage = () => {
             <span>
               <Workflow size={17} /> {t("landing.hero.proofDecisions")}
             </span>
+            <span>
+              <Smartphone size={17} /> {t("landing.hero.proofMobile")}
+            </span>
           </div>
         </div>
       </section>
       <ProblemValue />
-      <TaskLifecycle />
-      <DependencyFlow />
       <CoreFeatures />
+      <TaskLifecycle />
+      <MobileFlow />
       <AILayer />
       <RolesSection />
-      <OrganizationHierarchy />
-      <BimSection />
-      <MobileFlow />
-      <InformationFlow />
       <AccountabilitySection />
-      <ContractorConsultantComparison />
-      <WebApplication />
-      <SystemViews />
-      <ProjectExample />
       <ArchitectureDiagram />
-      <WhySection />
       <section className="final-section">
         <div className="landing-container text-center">
           <div className="section-kicker">{t("landing.final.kicker")}</div>
@@ -1327,7 +801,7 @@ export const LandingPage = () => {
               {t("landing.hero.openPlatform")}{" "}
               <ArrowRight size={17} className="rtl-flip" />
             </Link>
-            <a href="#features" className="secondary-cta">
+            <a href="#workflow" className="secondary-cta">
               {t("landing.final.seeModules")} <ArrowDown size={17} />
             </a>
           </div>
